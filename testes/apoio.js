@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process');
 const net = require('node:net');
 const path = require('node:path');
 const M = require('../public/shared/map.js');
+const WP = require('../public/shared/weapons.js');
 
 const freePort = () => new Promise((ok, no) => {
   const s = net.createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); });
@@ -32,6 +33,7 @@ class Client {
       if (m.t === 's') this.snap = m; else this.msgs.push(m);
       if (m.t === 'w') this.welcome = m;
       if (m.t === 'sp' || m.t === 'cor') this.pos = { x: m.x, y: m.y, z: m.z };
+      if (m.t === 'sp' || m.t === 'gun') this.guns = m.guns;
       for (const w of [...this.waiters]) w();
     };
   }
@@ -50,8 +52,9 @@ class Client {
   state(yaw = 0, pitch = 0, w = 0) { this.send({ t: 'st', ...this.pos, yw: yaw, pt: pitch, w, ps: 0, ln: 0, sp: 0 }); }
   // anda em linha reta dentro do limite de velocidade que o servidor aceita
   async walkTo(x, z) {
-    for (;;) {
-      const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz), k = Math.min(1, 0.3 / (d || 1));
+    for (let last = performance.now(); ;) {
+      const n = performance.now(), step = Math.min(1, (n - last) / 1000 * 12 + 0.05); last = n;
+      const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz), k = Math.min(1, step / (d || 1));
       this.pos.x += dx * k; this.pos.z += dz * k; this.state();
       if (d < 0.3) return;
       await sleep(30);
@@ -59,4 +62,19 @@ class Client {
   }
 }
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
-module.exports = { startServer, startWithBots, Client, sleep, M };
+// Dois jogadores frente a frente: o atacante anda até um lado livre da vítima, que fica parada.
+async function duel(t, opts, loA = {}, loV = {}) {
+  const { port } = await startServer(t, ...opts);
+  const a = new Client(port, 'A', { lo: loA }), v = new Client(port, 'V', { lo: loV });
+  await Promise.all([a.ready(), v.ready()]);
+  M.setMap(a.welcome.map);
+  return { port, a, v, ...(await approach(a, v)) };
+}
+async function approach(a, v, gap = 1.4) {
+  const { x, y, z } = v.pos;
+  const [ox, oz] = [[0, gap], [gap, 0], [0, -gap], [-gap, 0]].find(([i, j]) => M.free(x + i, y + 0.05, z + j) && M.los([x, y + 1.2, z], [x + i, y + 1.6, z + j]));
+  a.pos.y = y;
+  await a.walkTo(x + ox, z + oz);
+  return { yaw: Math.atan2(ox, oz), back: Math.atan2(-ox, -oz) };   // yaw de A para V; o de V para A
+}
+module.exports = { startServer, startWithBots, Client, sleep, M, WP, duel, approach };

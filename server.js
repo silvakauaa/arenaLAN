@@ -13,7 +13,7 @@ const { execFile, exec } = require('node:child_process');
 /*INLINE*/ const WP = require('./public/shared/weapons.js');
 const { WORLD, setMap, MAP_LIST, POSTURES, PROTO, MAX_REWIND, MAX_SPEED, GRAVITY, PLAYER_COLORS, TEAM_NAMES,
         move, free, rayWorld, rayWorldHit, rayBox, playerBoxes, los, stepGrenade } = M;
-const { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, GRENADE_SPEED, MELEE, PERKS, STREAKS, SKINS, CAMOS, damageAt, partMult, reloadTime, reserveFor } = WP;
+const { WEAPONS, PRIMARIES, SECONDARIES, KNIFE, GUNGAME, ATTACHMENTS, tuned, isQuiet, GRENADES, GRENADE_SPEED, MELEE, PERKS, STREAKS, SKINS, CAMOS, damageAt, partMult, reloadTime, reserveFor } = WP;
 
 // ---------- Configuração (argumentos: porta bots dificuldade) ou arena-config.json ao lado do exe
 let sea = null;
@@ -44,10 +44,11 @@ const MODES = {
   tdm: { name: 'Mata-mata em equipe', teams: true, limit: Number(cfg.limiteEquipe || 75), time: 480 },
   dom: { name: 'Dominação', teams: true, limit: 200, time: 540 },
   kc: { name: 'Confirmação', teams: true, limit: 50, time: 480 },
+  gg: { name: 'Corrida Armada', teams: false, limit: GUNGAME.length, time: 480 },
 };
 const modeList = (() => {
   const m = String(argVal('modo') || cfg.modo || 'rotacao');
-  return m === 'rotacao' ? ['tdm', 'ffa', 'dom', 'kc'] : m.split(',').filter(x => MODES[x]);
+  return m === 'rotacao' ? ['tdm', 'gg', 'dom', 'ffa', 'kc'] : m.split(',').filter(x => MODES[x]);
 })();
 const mapList = (() => {
   const m = String(argVal('mapa') || cfg.mapa || 'rotacao');
@@ -197,11 +198,12 @@ function sanitizeLoadout(lo) {
     k: PERKS[lo.k | 0] ? lo.k | 0 : 0,
     sk: SKINS[lo.sk | 0] ? lo.sk | 0 : 0,
     cm: CAMOS[lo.cm | 0] ? lo.cm | 0 : 0,
+    a: ATTACHMENTS.map((list, i) => (Array.isArray(lo.a) && list[lo.a[i] | 0] ? lo.a[i] | 0 : 0)),
   };
 }
 function newPlayer(name, color, conn, bot, lo) {
   const p = { id: nextId++, name, color, conn, bot, team: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-              ps: 0, lean: 0, sprint: 0, hp: 100, alive: false, k: 0, d: 0, score: 0, streak: 0, avail: new Set(),
+              ps: 0, lean: 0, sprint: 0, hp: 100, alive: false, k: 0, d: 0, score: 0, streak: 0, step: 0, avail: new Set(),
               lo: sanitizeLoadout(lo), nextLo: null, guns: [], cur: 0, nadeCount: 0, respawnAt: 0, lastKiller: 0,
               token: '', nextMelee: 0, recentKills: [], dmgBy: new Map(), firedAt: -9, hist: [], lastSt: null, viol: 0, onGround: true,
               // bots
@@ -212,14 +214,36 @@ function newPlayer(name, color, conn, bot, lo) {
   return p;
 }
 function perkId(p) { return PERKS[p.lo.k].id; }
+// Na Corrida Armada todos usam a mesma arma, então os acessórios ficam de fora.
+const NO_ATT = [0, 0, 0];
+const attOf = p => (mode === 'gg' ? NO_ATT : p.lo.a);
+function makeGun(p, w) {
+  const T = tuned(WEAPONS[w], attOf(p));
+  return { w, T, mag: T.mag, res: reserveFor(T, perkId(p)), reloadEnd: 0, lastShot: -9, tat: -9, shots: 0 };
+}
+// Armas do momento: primária, secundária e faca; na Corrida Armada, só a do passo atual e a faca.
+function loadGuns(p) {
+  const list = mode === 'gg' ? [GUNGAME[Math.min(p.step, GUNGAME.length - 1)]] : [p.lo.p, p.lo.s];
+  if (!list.includes(KNIFE)) list.push(KNIFE);
+  p.guns = list.map(w => makeGun(p, w));
+  p.cur = 0;
+}
 function equip(p) {
   if (p.nextLo) { p.lo = p.nextLo; p.nextLo = null; }
-  const perk = perkId(p);
-  p.guns = [p.lo.p, p.lo.s].map(w => ({ w, mag: WEAPONS[w].mag, res: reserveFor(WEAPONS[w], perk), reloadEnd: 0, lastShot: -9, tat: -9 }));
-  p.cur = 0;
-  p.nadeCount = GRENADES[p.lo.g].count;
+  loadGuns(p);
+  p.nadeCount = mode === 'gg' ? 0 : GRENADES[p.lo.g].count;
 }
+const gunList = p => p.guns.map(g => [g.w, g.mag, g.res]);
 function gunOf(p, w) { return p.guns.find(g => g.w === w); }
+// Corrida Armada: muda o passo e, se estiver vivo, entrega a arma nova na hora.
+function setStep(p, step) {
+  if (step === p.step || step < 0) return;
+  p.step = step;
+  if (step === GUNGAME.length - 1) broadcast({ t: 'msg', m: `${p.name} está na última arma!` });
+  if (step >= GUNGAME.length || !p.alive) return;
+  loadGuns(p);
+  p.conn?.send({ t: 'gun', guns: gunList(p) });
+}
 
 // ---------- Times
 function assignTeam(p) {
@@ -255,7 +279,7 @@ function spawn(p) {
                      goal: null, path: [], state: 'patrol', lastSeen: null, heard: null, dmgBy: new Map(), streak: 0 });
   p.yaw = Math.atan2(p.x, p.z);
   p.lastSt = { t, x: p.x, y: p.y, z: p.z };
-  p.conn?.send({ t: 'sp', x: p.x, y: p.y, z: p.z, yaw: p.yaw, lo: p.lo, guns: p.guns.map(g => [g.w, g.mag, g.res]), nd: p.nadeCount });
+  p.conn?.send({ t: 'sp', x: p.x, y: p.y, z: p.z, yaw: p.yaw, lo: { ...p.lo, a: attOf(p) }, guns: gunList(p), nd: p.nadeCount });
 }
 
 // ---------- XP, medalhas e killstreaks
@@ -296,13 +320,16 @@ function onKill(v, a, w, head, opt) {
     if (opt.dist > 50) giveXp(a, 50, 'Longa distância', true);
     if (a.streak === 5) giveXp(a, 100, 'Sequência de 5', true);
     if (a.streak === 10) giveXp(a, 250, 'Imparável', true);
-    for (const S of STREAKS) if (a.streak === S.kills) { a.avail.add(S.id); a.conn?.send({ t: 'stk', i: S.id, on: 1 }); }
+    if (mode !== 'gg') for (const S of STREAKS) if (a.streak === S.kills) { a.avail.add(S.id); a.conn?.send({ t: 'stk', i: S.id, on: 1 }); }
     for (const [id, rec] of v.dmgBy) {
       const o = players.get(id);
       if (o && o !== a && t - rec.t < 8 && rec.amt >= 20) { o.score += 50; o.conn?.send({ t: 'xp', a: 50, r: 'Assistência' }); }
     }
-    if (md.teams && mode !== 'kc' && mode !== 'dom') teamScore[a.team]++;
-    if (mode === 'dom' && a.team) teamScore[a.team] += 0;   // em Dominação só bandeiras pontuam
+    if (mode === 'tdm') teamScore[a.team]++;   // em Dominação só bandeiras pontuam; em Confirmação, as plaquetas
+    if (mode === 'gg') {
+      if (w === KNIFE && v.step > 0) { setStep(v, v.step - 1); giveXp(a, 50, 'Rebaixou', true); }
+      setStep(a, a.step + 1);
+    }
   } else {
     a.score = Math.max(0, a.score - 50);
   }
@@ -316,7 +343,7 @@ function checkLimit() {
   const md = MODES[mode];
   if (state !== 'play') return;
   if (md.teams) { if (teamScore[1] >= md.limit || teamScore[2] >= md.limit) endMatch(); }
-  else for (const p of players.values()) if (p.k >= md.limit) { endMatch(); break; }
+  else for (const p of players.values()) if ((mode === 'gg' ? p.step : p.k) >= md.limit) { endMatch(); break; }
 }
 function sendKillcam(v, a, t) {
   const from = t - 3.5, pl = {};
@@ -428,7 +455,7 @@ function posAt(p, rt) {
 const shotStats = { recebidos: 0, aceitos: 0, cadencia: 0, municao: 0, recarga: 0, invalidos: 0 };
 function finishReload(g, t) {
   if (g.reloadEnd && t >= g.reloadEnd) {
-    const W = WEAPONS[g.w], take = Math.min(W.mag - g.mag, g.res);
+    const take = Math.min(g.T.mag - g.mag, g.res);
     g.mag += take; g.res -= take; g.reloadEnd = 0;
   }
 }
@@ -451,8 +478,8 @@ function traceShot(p, o, d, range, rt) {
 function onShot(p, m) {
   shotStats.recebidos++;
   if (state !== 'play' || !p.alive) return;
-  const w = m.w | 0, W = WEAPONS[w], g = gunOf(p, w);
-  if (!W || !g) { shotStats.invalidos++; return; }
+  const w = m.w | 0, g = gunOf(p, w), W = g?.T;
+  if (!W || W.melee) { shotStats.invalidos++; return; }
   const t = now();
   finishReload(g, t);
   if (g.reloadEnd) { shotStats.recarga++; return; }
@@ -469,8 +496,15 @@ function onShot(p, m) {
     dirs.push([d[0] / L, d[1] / L, d[2] / L]);
   }
   if (!dirs.length) { shotStats.invalidos++; return; }
-  g.tat = Math.max(t, g.tat) + W.rate;
-  g.lastShot = t; g.mag--; p.firedAt = t;
+  // Rajada: depois do último tiro dela (ou de uma pausa completa) a conta recomeça e o próximo espera burstGap.
+  let wait = W.rate;
+  if (W.burst) {
+    if (t - g.lastShot >= W.burstGap - 0.04) g.shots = 0;
+    if (++g.shots >= W.burst) { g.shots = 0; wait = W.burstGap; }
+  }
+  const quiet = w === p.lo.p && isQuiet(attOf(p));
+  g.tat = Math.max(t, g.tat) + wait;
+  g.lastShot = t; g.mag--; if (!quiet) p.firedAt = t;
   shotStats.aceitos++;
   const eye = [p.x, p.y + POSTURES[p.ps].eye, p.z];
   let o = eye;
@@ -490,16 +524,16 @@ function onShot(p, m) {
     if (r.hit.part === 'head' || (r.hit.part === 'torso' && e.part === 'limb')) e.part = r.hit.part;
     acc.set(r.hit.v, e);
   }
-  const ev = { t: 'fx', i: p.id, w, o: o.map(r2), e: ends, m: mats };
+  const ev = { t: 'fx', i: p.id, w, o: o.map(r2), e: ends, m: mats, q: quiet ? 1 : undefined };
   broadcast(ev, p);
   fxLog.push({ t, i: p.id, o: ev.o, e: ends });
-  hearSound(p.x, p.z, 45, p);
+  hearSound(p.x, p.z, quiet ? 14 : 45, p);
   for (const [v, e] of acc) damage(v, p, e.d, w, e.part, { dist: e.dist });
 }
 function onReload(p, m) {
   const g = gunOf(p, m.w | 0);
-  if (!g || !p.alive || g.reloadEnd || g.res <= 0 || g.mag >= WEAPONS[g.w].mag) return;
-  g.reloadEnd = now() + reloadTime(WEAPONS[g.w], g.mag === 0, perkId(p)) * 0.85;   // folga para latência
+  if (!g || !p.alive || g.reloadEnd || g.res <= 0 || g.mag >= g.T.mag) return;
+  g.reloadEnd = now() + reloadTime(g.T, g.mag === 0, perkId(p)) * 0.85;   // folga para latência
 }
 
 // O cliente interrompeu a recarga (trocou de arma, granada, escalada, coronhada): sem isto o servidor
@@ -511,14 +545,14 @@ function onReloadCancel(p, m) {
   g.reloadEnd = 0;
 }
 
-// ---------- Coronhada
+// ---------- Corpo a corpo: coronhada ou, com a faca na mão, facada (mesmas regras, golpe mais rápido)
 function onMelee(p, m) {
   const t = now();
   if (state !== 'play' || !p.alive || t < p.nextMelee - 0.08) return;
-  p.nextMelee = t + MELEE.rate;
-  const gun = p.guns[p.cur];
+  const gun = p.guns[p.cur], knife = gun?.w === KNIFE;
+  p.nextMelee = t + (knife ? WEAPONS[KNIFE].rate : MELEE.rate);
   if (gun) { finishReload(gun, t); gun.reloadEnd = 0; }
-  broadcast({ t: 'ml', i: p.id }, p);
+  broadcast({ t: 'ml', i: p.id, k: knife ? 1 : 0 }, p);
   const rt = Math.min(t, Math.max(t - MAX_REWIND, Number.isFinite(m.rt) ? m.rt : t));
   const eye = [p.x, p.y + POSTURES[p.ps].eye, p.z];
   const look = [-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch)];
@@ -538,7 +572,7 @@ function onMelee(p, m) {
   if (!best) return;
   const { v, s } = best, dx = s.x - p.x, dz = s.z - p.z, L = Math.hypot(dx, dz);
   const behind = L > 0.2 && (dx * -Math.sin(s.yaw) + dz * -Math.cos(s.yaw)) / L > 0.5;   // olhando para o mesmo lado do golpe
-  damage(v, p, behind ? MELEE.back : MELEE.dmg, 102, 'torso', { dist: L });
+  damage(v, p, behind ? MELEE.back : knife ? WEAPONS[KNIFE].dmg[0] : MELEE.dmg, knife ? KNIFE : 102, 'torso', { dist: L });
 }
 
 // ---------- Navegação dos bots (grafo de waypoints testado com a própria física)
@@ -629,7 +663,7 @@ function setGoal(b, g, t) {
 }
 function updateBot(b, dt, t) {
   if (!b.alive) return;
-  const W = WEAPONS[b.lo.p], g = b.guns[0];
+  const g = b.guns[0], W = g.T;
   finishReload(g, t);
   const eye = [b.x, b.y + POSTURES[b.ps].eye, b.z];
   if (t >= b.nextThink) {
@@ -696,6 +730,7 @@ function updateBot(b, dt, t) {
     mx = ux * fwd - uz * b.strafe * 0.8; mz = uz * fwd + ux * b.strafe * 0.8;
     speed *= 0.8;
     if (d > 25 && Math.sin(t * 0.7 + b.id) > 0.4) { b.ps = 1; speed *= 0.5; }
+    if (W.melee) mx = ux, mz = uz;
     if (d < MELEE.range * 0.85 && t >= b.reactAt && t >= b.nextMelee && Math.random() < 2.5 * SKILL * dt) onMelee(b, {});
     else if (t >= b.reactAt && t >= b.nextShot && t >= b.nextMelee && !g.reloadEnd && g.mag > 0) botShoot(b, T, Math.hypot(dx, T.y - b.y, dz), t, W, g);
   } else {
@@ -736,11 +771,11 @@ function botShoot(b, T, d, t, W, g) {
     const h = rayWorldHit(eye, dir, 150);
     ends.push([r2(eye[0] + dir[0] * h.t), r2(eye[1] + dir[1] * h.t), r2(eye[2] + dir[2] * h.t)]); mats.push(h.mat || '');
   }
-  const ev = { t: 'fx', i: b.id, w: b.lo.p, o: eye.map(r2), e: ends, m: mats };
+  const ev = { t: 'fx', i: b.id, w: g.w, o: eye.map(r2), e: ends, m: mats };
   broadcast(ev);
   fxLog.push({ t, i: b.id, o: ev.o, e: ends });
   hearSound(b.x, b.z, 45, b);
-  if (hitPart) damage(T, b, damageAt(W, d) * partMult(W, hitPart) * 0.6, b.lo.p, hitPart, { dist: d });
+  if (hitPart) damage(T, b, damageAt(W, d) * partMult(W, hitPart) * 0.6, g.w, hitPart, { dist: d });
 }
 
 // ---------- Objetivos (Dominação e Confirmação)
@@ -823,7 +858,7 @@ function startMatch(first) {
   flags = WORLD.flags.map(() => ({ owner: 0, cap: 0, prog: 0, contested: false }));
   balanceTeams();
   for (const p of players.values()) {
-    Object.assign(p, { k: 0, d: 0, score: 0, streak: 0, alive: false, respawnAt: 0, hist: [], lastKiller: 0, recentKills: [] });
+    Object.assign(p, { k: 0, d: 0, score: 0, streak: 0, step: 0, alive: false, respawnAt: 0, hist: [], lastKiller: 0, recentKills: [] });
     p.avail.clear();
   }
   if (!first) broadcast(welcomeInfo());
@@ -860,18 +895,19 @@ function endMatch() {
   state = 'end'; endAt = t + END_TIME;
   const list = [...players.values()].sort((a, b) => b.score - a.score || b.k - a.k);
   const mvp = list[0];
+  const first = mode === 'gg' ? [...list].sort((a, b) => b.step - a.step || b.k - a.k)[0] : [...list].sort((a, b) => b.k - a.k)[0];   // quem vence sem times
   let winTeam = 0;
   if (MODES[mode].teams) winTeam = teamScore[1] > teamScore[2] ? 1 : teamScore[2] > teamScore[1] ? 2 : 0;
-  const winner = MODES[mode].teams ? (winTeam ? TEAM_NAMES[winTeam] : 'Empate') : (list.sort((a, b) => b.k - a.k)[0]?.name || '-');
+  const winner = MODES[mode].teams ? (winTeam ? TEAM_NAMES[winTeam] : 'Empate') : (first?.name || '-');
   for (const p of players.values()) {
-    const won = MODES[mode].teams ? p.team === winTeam : p === list[0];
+    const won = MODES[mode].teams ? winTeam && p.team === winTeam : p === first;
     if (won) giveXp(p, 500, 'Vitória');
     if (p === mvp) giveXp(p, 250, 'MVP da partida', true);
     p.conn?.send({ t: 'xp', a: 150, r: 'Partida concluída' });
     p.alive = false;
   }
   openVote();
-  broadcast({ t: 'end', vote: vote ? vote.opts.map(o => ({ mode: MODES[o.mode].name, map: mapName(o.map) })) : null, win: winner, team: winTeam, mvp: mvp ? { id: mvp.id, name: mvp.name, k: mvp.k, d: mvp.d, s: mvp.score } : null,
+  broadcast({ t: 'end', vote: vote ? vote.opts.map(o => ({ mode: MODES[o.mode].name, map: mapName(o.map) })) : null, win: winner, team: winTeam, wid: MODES[mode].teams ? 0 : first?.id ?? 0, mvp: mvp ? { id: mvp.id, name: mvp.name, k: mvp.k, d: mvp.d, s: mvp.score } : null,
               next: { mode: MODES[modeList[(rot + 1) % modeList.length]].name, map: MAP_LIST.find(m => m.id === mapList[(rot + 1) % mapList.length])?.name } });
 }
 function welcomeInfo() {
@@ -885,7 +921,8 @@ function snapshot(t) {
   for (const q of players.values()) {
     const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0);
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
-            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm, q.conn ? q.conn.rtt : 0]);
+            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm, q.conn ? q.conn.rtt : 0,
+            mode === 'gg' ? q.step : 0, attOf(q).reduce((n, i, k) => n + i * 10 ** k, 0)]);   // 22: passo na Corrida Armada; 23: acessórios (mira + 10·cano + 100·pente)
   }
   const snap = { t: 's', ts: +t.toFixed(4), st: state, tl, p, sc: teamScore };
   if (mode === 'dom') snap.fl = flags.map(f => [f.owner, f.cap, Math.round(f.prog * 100), f.contested ? 1 : 0]);
@@ -927,7 +964,8 @@ function handleConn(rawConn) {
       me = newPlayer(name, color, conn, false, m.lo);
       const back = reclaim(m.tk);
       if (back && MODES[mode].teams && back.team) me.team = back.team; else assignTeam(me);
-      if (back) { Object.assign(me, { k: back.k, d: back.d, score: back.score }); for (const s of back.avail) me.avail.add(s); }
+      if (!back && mode === 'gg' && players.size > 1) me.step = Math.min(...[...players.values()].filter(p => p !== me).map(p => p.step));   // quem chega depois parte do último colocado
+      if (back) { Object.assign(me, { k: back.k, d: back.d, score: back.score, step: back.step }); for (const s of back.avail) me.avail.add(s); }
       me.token = crypto.randomBytes(12).toString('hex');
       conn.send({ ...welcomeInfo(), t: 'w', id: me.id, team: me.team, tk: me.token, back: back ? 1 : 0 });
       for (const s of me.avail) conn.send({ t: 'stk', i: s, on: 1 });
@@ -973,7 +1011,7 @@ function handleConn(rawConn) {
   rawConn.onclose = () => {
     if (!me) return;
     players.delete(me.id);
-    limbo.set(me.token, { k: me.k, d: me.d, score: me.score, team: me.team, avail: [...me.avail], until: now() + REJOIN_S });
+    limbo.set(me.token, { k: me.k, d: me.d, score: me.score, step: me.step, team: me.team, avail: [...me.avail], until: now() + REJOIN_S });
     for (const p of players.values()) { if (p.target === me) p.target = null; if (p.lastHurtBy === me) p.lastHurtBy = null; }
     broadcast({ t: 'msg', m: `${me.name} saiu` });
     console.log(`[-] ${me.name} saiu (${players.size} na sala)`);
@@ -1057,10 +1095,14 @@ server.on('upgrade', (req, socket) => {
   handleConn(c);
 });
 
+function botLoadout(i) {
+  return { p: pick(PRIMARIES), s: pick(SECONDARIES), g: Math.random() < 0.8 ? 0 : 1, k: i % PERKS.length, sk: (i * 3) % SKINS.length, cm: (i * 7) % CAMOS.length,
+           a: ATTACHMENTS.map(l => (Math.random() < 0.5 ? 0 : Math.floor(Math.random() * l.length))) };
+}
 startMatch(true);
 for (let i = 0; i < NBOTS; i++) {
   const b = newPlayer(`Bot ${BOT_NAMES[i % BOT_NAMES.length]}`, i % PLAYER_COLORS.length, null, true,
-                      { p: pick([0, 0, 1, 1, 2, 3]), s: 5, g: Math.random() < 0.8 ? 0 : 1, k: i % 4, sk: i % 6, cm: i % 7 });
+                      botLoadout(i));
   assignTeam(b);
 }
 
