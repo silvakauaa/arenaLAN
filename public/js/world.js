@@ -11,6 +11,7 @@ import { CSM } from 'three/addons/csm/CSM.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WORLD } from '../shared/map.js';
 import { preset, S } from './settings.js';
+import { buildDecor } from './decor.js';
 import { texture, TEX_SCALE, ROUGHNESS, METALNESS, GROUND_COLOR } from './textures.js';
 
 const P = preset();
@@ -150,7 +151,7 @@ function buildDetail(group) {
   const push = (key, geo, opts) => { if (!geos.has(key)) geos.set(key, { list: [], opts }); geos.get(key).list.push(geo); };
   for (const d of WORLD.detail) {
     if (d.t === 'barril') {
-      const g = new THREE.CylinderGeometry(0.45, 0.45, 1.2, 14); g.translate(d.x, d.y + 0.6, d.z);
+      const g = new THREE.CylinderGeometry(0.45, 0.45, 1.2, 10); g.translate(d.x, d.y + 0.6, d.z);
       push('barril' + d.c, g, { color: d.c, roughness: 0.6, metalness: 0.4 });
     } else if (d.t === 'poste') {
       const g1 = new THREE.CylinderGeometry(0.08, 0.1, 6, 8); g1.translate(d.x, 3, d.z);
@@ -183,7 +184,7 @@ function buildDetail(group) {
   }
 }
 export function buildMap() {
-  for (const c of [...mapGroup.children]) { mapGroup.remove(c); c.geometry?.dispose(); }
+  for (const c of [...mapGroup.children]) { mapGroup.remove(c); if (c.userData.shared) c.dispose(); else c.geometry?.dispose(); }
   const H = WORLD.half;
   // chão: dentro do mapa usa o material do mapa; fora, terra
   const groundGeo = new THREE.PlaneGeometry(H * 2 + 400, H * 2 + 400);
@@ -196,10 +197,11 @@ export function buildMap() {
   const ground = new THREE.Mesh(groundGeo, surfaceMaterial(WORLD.ground));
   ground.receiveShadow = true;
   mapGroup.add(ground);
+  const replaced = buildDecor(mapGroup, registerMaterial);
   // caixas mescladas por material
   const byMat = new Map();
   for (const b of WORLD.boxes) {
-    if (b[8] === 'oculta') continue;
+    if (b[8] === 'oculta' || replaced.has(b)) continue;
     const m = b[7] || 'concreto';
     if (!byMat.has(m)) byMat.set(m, []);
     byMat.get(m).push(boxGeometry(b));
@@ -211,14 +213,16 @@ export function buildMap() {
   }
   buildDetail(mapGroup);
   // montanhas distantes para o horizonte não ficar vazio
-  const hills = new THREE.Group();
   const hm = propMat('morro', { color: 0x7d8468, roughness: 1, flatShading: true });
-  for (let i = 0; i < 26; i++) {
-    const a = i / 26 * Math.PI * 2, r = H + 140 + Math.random() * 60;
-    const g = new THREE.ConeGeometry(25 + Math.random() * 35, 18 + Math.random() * 30, 6);
-    const m = new THREE.Mesh(g, hm); m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); hills.add(m);
+  const ridge = [];
+  for (let i = 0; i < 34; i++) {
+    const a = i / 34 * Math.PI * 2, r = H + 125 + Math.random() * 55;
+    const top = 10 + Math.random() * 22, rad = 26 + Math.random() * 26;
+    const g = new THREE.CylinderGeometry(rad * (0.25 + Math.random() * 0.3), rad, top, 7, 1, true); g.rotateY(Math.random() * 6);
+    g.translate(Math.cos(a) * r, top / 2 - 1, Math.sin(a) * r); ridge.push(g);
+    const cap = new THREE.ConeGeometry(g.parameters.radiusTop, top * 0.25, 7, 1, true); cap.translate(Math.cos(a) * r, top * 1.125 - 1, Math.sin(a) * r); ridge.push(cap);
   }
-  mapGroup.add(hills);
+  mapGroup.add(new THREE.Mesh(mergeGeometries(ridge), hm));
 }
 
 // ---------- Pós-processamento

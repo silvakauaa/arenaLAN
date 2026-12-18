@@ -90,6 +90,7 @@ function buildVila() {
       if (a > cur) add(cur, y0, za, a, y1, zb, col, mat);
       if (h0 > y0) add(a, y0, za, b, h0, zb, col, mat);
       if (h1 < y1) add(a, h1, za, b, y1, zb, col, mat);
+      detail.push({ t: 'vao', ax: 'x', a, b, y0: h0, y1: h1, c: (za + zb) / 2, e: zb - za });   // moldura (só visual)
       cur = b;
     }
     if (cur < xb) add(cur, y0, za, xb, y1, zb, col, mat);
@@ -100,6 +101,7 @@ function buildVila() {
       if (a > cur) add(xa, y0, cur, xb, y1, a, col, mat);
       if (h0 > y0) add(xa, y0, a, xb, h0, b, col, mat);
       if (h1 < y1) add(xa, h1, a, xb, y1, b, col, mat);
+      detail.push({ t: 'vao', ax: 'z', a, b, y0: h0, y1: h1, c: (xa + xb) / 2, e: xb - xa });
       cur = b;
     }
     if (cur < zb) add(xa, y0, cur, xb, y1, zb, col, mat);
