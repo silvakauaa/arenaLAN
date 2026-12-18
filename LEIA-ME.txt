@@ -8,20 +8,28 @@ QUEM HOSPEDA (um PC só)
 
 AMIGOS NA MESMA REDE
   Não precisam do .exe. Abram no Chrome ou Edge o endereço que aparece em
-  "Amigos na LAN" (ex.: http://192.168.0.10:3000). Na aba "Jogar" do menu
-  também aparecem outras salas encontradas na rede.
+  "Amigos na LAN" (ex.: http://192.168.0.10:3000).
+  Cada sala também tem um código de 5 letras, no canto do lobby. Em "Entrar por
+  ID" digite o código, o endereço, ou escolha uma sala da lista.
+
+LOBBY E GRUPO
+  "Adicionar amigo" mostra quem está na mesma sala. O grupo tem até 3 pessoas,
+  aparece junto no lobby e joga no mesmo time. Nomes ofensivos são recusados.
 
   Se ninguém conseguir conectar, o Firewall do Windows do PC que hospeda está
   bloqueando: na primeira execução, permita o acesso em "Redes privadas"
   (em PCs de empresa isso pode exigir a TI).
 
-MODOS (rodam em sequência; dá para fixar um no arena-config.json)
+MODOS (rodam em sequência; quem abriu o servidor pode trocar em "Selecionar modo")
   Mata-mata em equipe   Falcões x Lobos, 75 abates vencem.
   Todos contra todos    cada um por si, 25 abates vencem.
   Dominação             capture as bandeiras A, B e C; cada uma soma 1 ponto
                         por segundo para o time dono. 200 pontos vencem.
   Confirmação           cada abate derruba uma plaqueta: pegue as dos
                         inimigos para pontuar e as dos aliados para negar.
+  Personalizado         o dono da sala escolhe tipo de partida, tempo, limite,
+                        bots e armas permitidas. Se houver mais gente jogando,
+                        a troca vale na próxima partida.
 MAPAS
   Vila Industrial (galpão com mezanino, escritório de 2 andares, pátio de
   contêineres, docas) e Arena.
@@ -36,9 +44,14 @@ CONTROLES (todos podem ser trocados em Configurações > Teclas)
   Tab placar · T chat geral · Y chat da equipe · F3 desempenho · Esc menu/classes
 
 CLASSES, SKINS E PROGRESSO
-  Monte até 5 classes (primária, secundária, granada e vantagem). Na aba Jogar
-  escolha o uniforme (6 skins) e a camuflagem das armas (7). Novos itens são
-  liberados subindo de nível. O XP e os desbloqueios ficam salvos no navegador.
+  Monte até 5 classes (primária, secundária, granada e vantagem) em Classes.
+  Inventário: skins de cada arma e uniformes, com prévia em 3D.
+  Loja: 8 ofertas por dia, pagas só com moedas do jogo. Não existe compra com
+  dinheiro real. Você começa com 300 moedas e ganha jogando:
+    abate 10 · tiro na cabeça +5 · partida 30 · vitória 100 · minuto jogado 5
+  Parte das skins também é liberada subindo de nível.
+  Perfil: nível, abates, mortes, precisão e arma favorita.
+  Tudo fica salvo no navegador de cada um: limpar os dados do site apaga o progresso.
 
 CONFIGURAÇÃO (arena-config.json, ao lado do .exe)
   porta           porta do servidor (padrão 3000)

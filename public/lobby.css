@@ -146,6 +146,6 @@ body:has(#menu.pause:not(.hide)) #hud { opacity: 0; }
 .fav { display: flex; align-items: center; gap: 1rem; } .fav img { height: 2.2rem; } .fav span { color: var(--dim); } .fav b { font: 700 1.3rem var(--display); }
 #menu .skin span, #menu .skin small { font-family: inherit; } #menu .skin { font-family: inherit; }
 .p-perfil .nums { grid-template-columns: repeat(4, 1fr); }
-#menu .mode, #menu input, #menu select { font-family: inherit; }
+#menu .mode, #menu .cls, #menu input, #menu select { font-family: inherit; }
 .mode.full { grid-column: 1 / -1; } .custom { margin-top: .4rem; }
 #menu .tog[aria-pressed=false] { color: var(--dim); text-decoration: line-through; }

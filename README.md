@@ -2,7 +2,9 @@
 
 FPS tático original para jogar em rede local (LAN) pelo navegador — ou como um único `ArenaLAN.exe` no Windows.
 
-- **Modos:** Mata-mata em equipe, Todos contra todos, Dominação e Confirmação (em rotação).
+- **Visual:** low-poly estilizado, com a direção de arte em [ARTE.md](ARTE.md).
+- **Lobby 3D:** grupo de até 3 amigos da rede, código da sala, inventário, loja com moedas do jogo (sem dinheiro real) e perfil.
+- **Modos:** Mata-mata em equipe, Todos contra todos, Dominação, Confirmação e Personalizado (tempo, limite, bots e armas).
 - **Mapas:** Vila Industrial e Arena.
 - **Armas:** fuzil, SMG, escopeta, DMR, sniper e pistola, granadas de fragmentação e fumaça; recuo com padrão, mira, recarga animada.
 - **Movimento:** correr, corrida tática, agachar, deslizar, deitar, escalar bordas e inclinar.
@@ -38,12 +40,14 @@ Todo arquivo de `public/` é embutido automaticamente.
 | Pasta/arquivo | Conteúdo |
 |---|---|
 | `server.js` | servidor HTTP + WebSocket, partida, bots, lag compensation |
-| `public/shared/` | mapa, física e armas compartilhados entre servidor e cliente |
+| `server/` | lobby, grupos e código da sala |
+| `public/shared/` | mapa, física, armas e filtro de nomes compartilhados entre servidor e cliente |
 | `public/js/` | cliente Three.js (render, rig/animação, armas, HUD, áudio, rede) |
-| `public/assets/` | modelos e texturas CC0 |
+| `public/js/lobby/`, `public/js/ui/` | lobby 3D, grupo e páginas do menu |
+| `public/assets/` | modelos CC0 |
 | `build-exe.js` | empacotamento do `.exe` |
 
 ## Créditos e licenças
 
-Código original. Assets de terceiros em domínio público (CC0): Quaternius (soldado, animações e armas) e Poly Haven (texturas).
+Código original. Assets de terceiros em domínio público (CC0): Quaternius (soldado, animações e armas).
 Bibliotecas: three.js (MIT). Detalhes em [CREDITOS.txt](CREDITOS.txt).

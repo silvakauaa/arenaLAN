@@ -89,3 +89,53 @@ não representa uma Intel Iris Xe. Antes da otimização os soldados custavam ~3
   (quadril e mira), soldados em 3ª pessoa, rig na bancada de conversão (fuzil, pistola, SMG, sniper).
 - **Pendente**: mãos em 1ª pessoa usam o manequim (estilo low-poly, mãos largas); não há animações de fuzil próprias no pacote
   CC0, então a pose vem da mira de pistola + IK. Desempenho com 15 soldados animados precisa ser medido na sua GPU (F3).
+
+## Atualização: visual estilizado, lobby e progressão (2026-12-18)
+
+### O que mudou
+
+| Etapa | Entregue |
+|---|---|
+| 1 | Direção de arte em `ARTE.md`: paleta, materiais, luz, escala e orçamento de polígonos. |
+| 2 | Personagens low-poly estilizados, com 10 uniformes. |
+| 3 | Armas com 17 skins desenhadas por código, em 4 raridades. |
+| 4 | Cenário refeito nos dois mapas, com decoração, placas e relevo. As fotos do Poly Haven saíram do projeto. |
+| 5 | Lobby 3D, grupo de até 3, código da sala, "Entrar por ID", escolha de modo e filtro de nomes no cliente e no servidor. |
+| 6 | Inventário com prévia 3D, loja com 8 ofertas por dia e perfil. Moedas só do jogo, salvas no navegador. |
+| 7 | HUD, placar (nível e skin) e tela de fim com XP e moedas, no estilo do lobby. |
+| 8 | Modo Personalizado: tempo, limite, bots e armas, conferidos no servidor. |
+| 9 | Validação, build e documentos. |
+
+Erros antigos corrigidos: a mira vertical dos outros soldados aparecia invertida; a vitória no Todos contra todos
+não era contada para o vencedor certo; com as animações do Windows desligadas, XP e medalhas não apareciam.
+
+### O que foi validado
+
+- **Rede:** 7/7 testes com atraso artificial, no servidor de desenvolvimento e no `.exe`.
+- **Lobby:** convites, grupo cheio, mesmo time, troca de modo, saída da partida e nomes ofensivos (script com 4 clientes).
+- **Personalizado:** regras inválidas recusadas, bots, armas, limite e uma partida de 1 minuto até o fim e a seguinte.
+- **Código da sala:** dois servidores no mesmo PC se encontraram pelo anúncio da rede.
+- **Dois navegadores no `.exe`**, um deles pelo IP da rede: convite aceito, mesmo time e um vendo o outro na partida.
+- **`.exe` em pasta limpa:** lobby, inventário, loja, perfil, modo e partida sem erros no navegador.
+- **Telas** conferidas por captura em 1920x1080 e, em parte, 1366x768.
+
+FPS em 1920x1080, Intel UHD Graphics, Chrome headless limitado a 60, 16 jogadores, câmera parada no ponto de nascimento:
+
+| Qualidade | Vila: média / 1% pior | Arena: média / 1% pior |
+|---|---|---|
+| Baixo | 60 / 42 | 59 / 45 |
+| Médio | 60 / 40 | 60 / 40 |
+| Alto | 20 / 10 | 25 / 12 |
+| Ultra | 6 / 3 | não medido |
+
+Em vídeo integrado, use Médio ou Baixo.
+
+### O que está pendente
+
+1. Jogar entre dois PCs de verdade, com o Firewall liberado em "Redes privadas".
+2. Ouvir o som e sentir a mira com mouse real.
+3. FPS durante combate pesado: a medição foi com a câmera parada.
+4. Quem entra de outro PC não deve conseguir trocar o modo. A regra existe no servidor, mas não deu para testar com um PC só.
+5. `server.js` tem cerca de 1.100 linhas. Só o lobby foi separado; a divisão do resto ficou de fora.
+6. O progresso fica no navegador e pode ser editado por quem souber. Não afeta a partida, só skins e nível.
+7. O `.exe` testado é anterior a um ajuste de fonte na lista de classes do lobby. O próximo `npm run build` já inclui.
