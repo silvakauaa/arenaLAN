@@ -43,7 +43,7 @@ export function updateKillcam(dt) {
       if (id === data.k) continue;
       const r = G.roster.find(x => x[0] === id);
       const m = makeSoldier(r ? r[1] : '?', r ? r[2] : 0, r ? r[14] : 0, false, r ? r[19] | 0 : 0, r ? r[20] | 0 : 0);
-      setGun(m, r ? r[9] : 0);
+      setGun(m, r ? r[9] : 0, r ? r[20] | 0 : 0);
       temps.set(id, m);
     }
     for (const o of G.others.values()) o.model.root.visible = false;

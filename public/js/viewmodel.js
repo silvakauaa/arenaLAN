@@ -130,10 +130,11 @@ vmCamera.add(VM.root);
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d');
   const grd = x.createRadialGradient(64, 64, 2, 64, 64, 60);
-  grd.addColorStop(0, 'rgba(255,250,220,1)'); grd.addColorStop(0.25, 'rgba(255,200,90,0.9)'); grd.addColorStop(1, 'rgba(255,120,20,0)');
+  grd.addColorStop(0, 'rgba(255,240,180,1)'); grd.addColorStop(0.5, 'rgba(255,178,40,0.95)'); grd.addColorStop(1, 'rgba(255,90,10,0.35)');
   x.fillStyle = grd;
-  x.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, r = i % 2 ? 26 : 62; x.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } x.fill();
-  const tex = new THREE.CanvasTexture(c);
+  x.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = i % 2 ? 20 : i % 4 ? 44 : 63; x.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } x.fill();
+  x.fillStyle = '#fffbe6'; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, r = i % 2 ? 11 : 24; x.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } x.fill();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; VM.flashTex = tex;
   VM.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   VM.flash.visible = false;
 }
@@ -247,13 +248,15 @@ function boxVmKick(W) {
 
 // ======================================================================
 // 1ª pessoa com os braços do rig (manequim CC0) e armas reais (CC0) — usado quando os assets carregaram.
-import { A as AS, gunWithCamo } from './assets.js';
+import { A as AS } from './assets.js';
+import { buildGun } from './gunskins.js';
+import { S } from './settings.js';
 import * as R from './rig.js';
 import { GUN_SPECS } from './gunspecs.js';
-import { SKINS, CAMOS } from '../shared/weapons.js';
+import { SKINS } from '../shared/weapons.js';
 
-export const FP = { rig: null, holder: null, id: null, sightOff: new THREE.Vector3(), cur: -1, skin: 0, camo: 0, accent: 0xffb21a, eyeFix: new THREE.Vector3() };
-const HIPS = { pistola: [0.11, -0.13, -0.36], smg: [0.12, -0.15, -0.35], fuzil: [0.13, -0.155, -0.35], escopeta: [0.13, -0.155, -0.34], dmr: [0.14, -0.16, -0.33], sniper: [0.14, -0.16, -0.32] };
+export const FP = { rig: null, holder: null, id: null, sightOff: new THREE.Vector3(), cur: -1, skin: 0, camo: 0, camo2: 0, accent: 0xffb21a, eyeFix: new THREE.Vector3() };
+const HIPS = { pistola: [0.13, -0.17, -0.44], smg: [0.16, -0.2, -0.46], fuzil: [0.17, -0.2, -0.42], escopeta: [0.17, -0.2, -0.43], dmr: [0.18, -0.21, -0.48], sniper: [0.18, -0.22, -0.48] };
 const S2 = { swayX: 0, swayY: 0, bob: 0, kickZ: 0, kickRX: 0, kickRZ: 0, sprint: 0, land: 0, inspect: 0, lean: 0, pump: 0 };
 function fpBuild(skin = 0) {
   if (FP.rig) VM.root.remove(FP.rig.root);
@@ -265,17 +268,17 @@ function fpBuild(skin = 0) {
   VM.root.add(FP.rig.root);
   FP.skin = skin; FP.id = null;
 }
-export function setFirstPersonLook(skin, camo) {
+export function setFirstPersonLook(skin, camo, camo2 = 0) {
   if (!AS.ok) return;
   if (!FP.rig || skin !== FP.skin) fpBuild(skin);
-  if (camo !== FP.camo) { FP.camo = camo; FP.id = null; }
+  if (camo !== FP.camo || camo2 !== FP.camo2) { FP.camo = camo; FP.camo2 = camo2; FP.id = null; }
   const i = VM.cur; VM.cur = -1; if (i >= 0) showWeapon(i);
 }
 function fpShow(i) {
   const id = WEAPONS[i].id;
   if (FP.id === id) return;
   if (!FP.rig) fpBuild(FP.skin);
-  const g = gunWithCamo(id, CAMOS[FP.camo]);
+  const g = buildGun(id, WEAPONS[i].slot === 1 ? FP.camo2 : FP.camo, true);
   R.attachGun(FP.rig, g, GUN_SPECS[id]);
   FP.holder = FP.rig.gun;
   FP.holder.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
@@ -291,7 +294,7 @@ function fpShow(i) {
   if (VM.flash.parent) VM.flash.parent.remove(VM.flash);
   FP.holder.userData.muzzle.add(VM.flash);
   VM.flash.position.set(0, 0, 0);
-  VM.flash.scale.setScalar(0.15 / FP.holder.userData.muzzle.getWorldScale(new THREE.Vector3()).x);
+  FP.flashK = FP.holder.userData.muzzle.getWorldScale(new THREE.Vector3()).x;
   FP.id = id;
 }
 function fpUpdate(dt, s, time) {
@@ -330,7 +333,7 @@ function fpUpdate(dt, s, time) {
   FP.holder.updateMatrixWorld(true);
   // braços: pose base + IK até a arma; na recarga a mão esquerda vai ao carregador e volta
   R.updateMixer(FP.rig, dt);
-  let extra = null, wLeft = S2.sprint > 0.6 ? 0.6 : 1;
+  let extra = null, magDrop = 0; const wLeft = S2.sprint > 0.6 ? 0.6 : 1;
   if (s.reload >= 0 && FP.holder.userData.mag) {
     const r = s.reload;
     const magW = FP.holder.userData.mag.getWorldPosition(new THREE.Vector3());
@@ -339,9 +342,13 @@ function fpUpdate(dt, s, time) {
     let k = 0, drop = 0;
     if (r < 0.25) k = r / 0.25; else if (r < 0.45) { k = 1; drop = (r - 0.25) / 0.2; } else if (r < 0.65) { k = 1; drop = 1 - (r - 0.45) / 0.2; } else if (r < 0.8) k = 1 - (r - 0.65) / 0.15;
     extra = toMag.multiplyScalar(k).add(new THREE.Vector3(0, -0.22 * Math.sin(drop * Math.PI / 2), 0.05 * drop));
+    magDrop = r > 0.22 && r < 0.66 ? Math.sin(drop * Math.PI / 2) : 0;
   }
+  // o carregador acompanha a mão: sai, some fora da tela e volta cheio
+  const mag = FP.holder.userData.magMesh;
+  if (mag) { mag.position.y = -magDrop * 0.3 / (mag.parent.scale.x || 1); mag.rotation.z = -magDrop * 0.4; }
   R.handsToGun(FP.rig, wLeft, extra);
-  vmCamera.fov = lerp(54, W.scope ? 38 : 44, ads);
+  vmCamera.fov = lerp(64, W.scope ? 38 : 46, ads);
   vmCamera.updateProjectionMatrix();
 }
 const _w = new THREE.Vector3();
@@ -361,8 +368,10 @@ export function showWeapon(i) {
   showBoxWeapon(i);
 }
 export function muzzleFlash() {
-  VM.flashT = 0.045; VM.flash.visible = true; VM.flash.material.rotation = Math.random() * Math.PI;
-  if (!AS.ok) { const s = 0.12 + Math.random() * 0.08; VM.flash.scale.set(s, s, s); }
+  VM.flashT = 0.05; VM.flash.visible = true; VM.flash.material.rotation = Math.random() * Math.PI;
+  VM.flash.material.opacity = S.lessFlash ? 0.3 : 1;
+  if (AS.ok) VM.flash.scale.setScalar((0.16 + Math.random() * 0.09) / FP.flashK);
+  else { const s = 0.12 + Math.random() * 0.08; VM.flash.scale.set(s, s, s); }
 }
 export const muzzleWorld = out => (AS.ok ? fpPoint('muzzle', out) : boxMuzzleWorld(out));
 export const portWorld = out => (AS.ok ? fpPoint('sight', out) : boxPortWorld(out));

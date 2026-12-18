@@ -138,11 +138,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 #cross .t { top: calc(-1 * var(--gap) - 9px); } #cross .b { top: var(--gap); }
 #cross .l { left: calc(-1 * var(--gap) - 9px); } #cross .r { left: var(--gap); }
 #cross .c { width: 2px; height: 2px; left: -1px; top: -1px; }
-#hit { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; transform: rotate(45deg); opacity: 0; }
+#hit { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; filter: drop-shadow(0 0 2px #000); transform: rotate(45deg); opacity: 0; }
 #hit::before, #hit::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
-#hit::before { left: 12px; top: 0; width: 2px; height: 26px; clip-path: polygon(0 0,100% 0,100% 35%,0 35%,0 65%,100% 65%,100% 100%,0 100%); }
-#hit::after { top: 12px; left: 0; height: 2px; width: 26px; clip-path: polygon(0 0,35% 0,35% 100%,0 100%,0 0,65% 0,100% 0,100% 100%,65% 100%); }
-#hit.show { opacity: 1; }
+#hit::before { left: 11px; top: 0; width: 4px; height: 26px; clip-path: polygon(0 0,100% 0,100% 35%,0 35%,0 65%,100% 65%,100% 100%,0 100%); }
+#hit::after { top: 11px; left: 0; height: 4px; width: 26px; clip-path: polygon(0 0,35% 0,35% 100%,0 100%,0 0,65% 0,100% 0,100% 100%,65% 100%); }
+#hit.show { opacity: 1; animation: hitPop .14s ease-out; }
+#hit.kill.show { animation: hitKill .3s ease-out; }
+@keyframes hitPop { from { transform: rotate(45deg) scale(1.7); } }
+@keyframes hitKill { from { transform: rotate(45deg) scale(2.6); } 60% { transform: rotate(45deg) scale(1.25); } }
 #hit.head::before, #hit.head::after { background: #ffd76a; }
 #hit.kill::before, #hit.kill::after { background: #ff3b3b; }
 .dmgnum { position: absolute; font-weight: 800; font-size: 15px; color: #fff; animation: dnum .7s ease-out forwards; }

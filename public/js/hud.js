@@ -155,6 +155,7 @@ function drawNadeWarn() {
 let hitT = -9;
 on('hm', m => {
   const h = $('hit');
+  h.className = ''; void h.offsetWidth;   // reinicia a animação a cada acerto
   h.className = m.k ? 'kill show' : m.p === 'head' ? 'head show' : 'show';
   hitT = G.nowS;
   hitSfx(m.k ? 'kill' : m.p === 'head' ? 'head' : 'body');
@@ -266,7 +267,7 @@ export function updateHud(dt) {
   cross.style.setProperty('--gap', `${Math.max(4, spreadPx)}px`);
   cross.style.opacity = me.alive && !G.killcam ? Math.max(0, 1 - wh.adsK * 2.2) * (me.sprintK > 0.5 ? 0.2 : 1) : 0;
   $('scope').classList.toggle('hide', !(wh.Wd.scope && wh.adsK > 0.92 && me.alive && !G.killcam));
-  if (G.nowS - hitT > 0.12) $('hit').classList.remove('show');
+  if (G.nowS - hitT > ($('hit').classList.contains('kill') ? 0.35 : 0.16)) $('hit').classList.remove('show');
   drawDamage(); drawNadeWarn();
   for (let i = mortarMarks.length - 1; i >= 0; i--) if (mortarMarks[i].until < G.nowS) mortarMarks.splice(i, 1);
   // nome do inimigo na mira

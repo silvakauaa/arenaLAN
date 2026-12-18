@@ -18,7 +18,7 @@ export const renderer = new THREE.WebGLRenderer({ antialias: P.aa, powerPreferen
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * P.pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;   // preserva a cor viva das skins
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = P.shadows > 0;
 renderer.shadowMap.type = P.post ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
@@ -74,7 +74,7 @@ scene.add(sky);
   scene.environmentIntensity = 0.35;
   pmrem.dispose();
 }
-const hemi = new THREE.HemisphereLight(0xdde9ee, 0x8a7c62, 1.55);
+const hemi = new THREE.HemisphereLight(0xdde9ee, 0xa39679, 2.3);
 scene.add(hemi);
 
 const materials = [];
@@ -98,7 +98,7 @@ if (!csm) {
 }
 // luzes da cena da arma
 vmScene.add(new THREE.HemisphereLight(0xe6eef2, 0x8a7c62, 1.9));
-const vmSun = new THREE.DirectionalLight(0xffe9c4, 2.4); vmScene.add(vmSun, vmSun.target);
+const vmSun = new THREE.DirectionalLight(0xffe9c4, 2.4); vmSun.position.set(-0.5, 0.9, 0.7); vmScene.add(vmSun, vmSun.target);   // de cima e de trás: ilumina o lado que o jogador vê
 vmScene.environment = scene.environment;
 vmScene.environmentIntensity = 0.45;
 
@@ -137,7 +137,7 @@ function boxGeometry(b) {
   const cols = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
     const top = pos.getY(i) > b[4] - 0.01, side = Math.abs(nrm.getY(i)) < 0.5;
-    const k = side ? (top ? 1.08 : onFloor ? 0.66 : 0.86) : 1.06;
+    const k = side ? (top ? 1.08 : onFloor ? 0.72 : 0.9) : 1.06;
     cols[i * 3] = c.r * k; cols[i * 3 + 1] = c.g * k; cols[i * 3 + 2] = c.b * k;
   }
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
@@ -238,7 +238,7 @@ const GradeShader = {
       c += vec3(-0.008, 0.0, 0.012) * (1.0 - l) + vec3(0.012, 0.006, -0.01) * l;
       vec2 d = vUv - 0.5;
       float v = smoothstep(0.85, 0.2, length(d) * (1.0 + vignette));
-      c *= mix(1.0, v, 0.55);
+      c *= mix(1.0, v, 0.22);
       c = mix(c, vec3(0.55, 0.0, 0.0), damage * smoothstep(0.2, 0.75, length(d)) * 0.7);
       c += (hash(vUv * 731.0) - 0.5) * grain;
       c = mix(c, vec3(1.0), flash);
@@ -307,7 +307,6 @@ export function render(dt, time) {
     sun.target.position.copy(_snap);
   }
   csm?.update();
-  vmSun.position.copy(SUN_DIR);
   sky.position.copy(camera.position);
   if (composer) {
     grade.uniforms.time.value = time % 100;

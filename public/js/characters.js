@@ -173,10 +173,11 @@ function animateBoxSoldier(m, st, speed, dt) {
 
 // ======================================================================
 // Soldado com o rig animado (manequim CC0) — usado quando os assets carregaram.
-import { A, gunWithCamo } from './assets.js';
+import { A } from './assets.js';
+import { buildGun } from './gunskins.js';
 import * as R from './rig.js';
 import { GUN_SPECS } from './gunspecs.js';
-import { SKINS, CAMOS } from '../shared/weapons.js';
+import { SKINS } from '../shared/weapons.js';
 import { soldierMaterial } from './soldier.js';
 registerMaterial(soldierMaterial);
 
@@ -202,13 +203,13 @@ function makeRigSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   return { kind: 'rig', root, body, rig, label, marker, death, gunId: -1, gun: null, camo: cm, skin: sk, deadT: 0, ps: 0, lean: 0, speed: 0, far: 0,
            vy: 0, air: 0, kick: 0, ready: 1, reload: -1, breath: Math.random() * 6 };
 }
-function setRigGun(m, w) {
-  if (m.gunId === w) return;
+function setRigGun(m, w, cm = m.camo) {
+  if (m.gunId === w && m.camo === cm) return;
+  m.camo = cm;
   const id = WEAPONS[w]?.id || 'fuzil';
-  const g = gunWithCamo(id, CAMOS[m.camo]);
+  const g = buildGun(id, m.camo);
   if (!g) return;
   R.attachGun(m.rig, g, GUN_SPECS[id]);
-  m.rig.gun.traverse(o => { if (o.isMesh) { o.castShadow = true; [].concat(o.material).forEach(registerMaterial); } });
   m.gun = { g: m.rig.gun, tip: m.rig.gun.userData.muzzle };
   m.gunId = w;
 }
@@ -310,5 +311,5 @@ function animateRigSoldier(m, st, speed, dt) {
 export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   return A.ok ? makeRigSoldier(name, colorIdx, team, ally, sk, cm) : makeBoxSoldier(name, colorIdx, team, ally);
 }
-export function setGun(m, w) { return m.kind === 'rig' ? setRigGun(m, w) : setBoxGun(m, w); }
+export function setGun(m, w, cm) { return m.kind === 'rig' ? setRigGun(m, w, cm) : setBoxGun(m, w); }
 export function animateSoldier(m, st, speed, dt) { return m.kind === 'rig' ? animateRigSoldier(m, st, speed, dt) : animateBoxSoldier(m, st, speed, dt); }

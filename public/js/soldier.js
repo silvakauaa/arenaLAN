@@ -66,7 +66,7 @@ function palette(look) {
     H: [mix(main, 0x1c1f18, 0.12), mix(main, 0x1c1f18, 0.3), mix(main, 0xe8dfc2, 0.12)],   // capacete
     V: mix(joints, accent, 0.5),                 // colete: leva a cor do jogador/time
     J: mix(joints, 0x8b7d5e, 0.25),              // bolsos, joelheiras, mochila
-    A: C(accent), B: C(0x4a3a2b), K: C(0x23262a), G: mix(joints, 0x2c2f2d, 0.5), S: C(0xd9a582), E: C(0x1a1512), L: C(0x9fd4e6),
+    A: C(accent), B: C(0x4a3a2b), K: C(0x2f3338), G: mix(joints, 0x8d7f61, 0.55), S: C(0xd9a582), E: C(0x1a1512), L: C(0x9fd4e6),
   };
 }
 
@@ -78,11 +78,11 @@ function arm(b, B, s, fingers) {
   b.tube('lowerarm' + S, 'U', [[P(0.445), 0.057, 0.058], [P(0.53), 0.058, 0.057], [P(0.69), 0.042, 0.042]], 7);
   b.box('lowerarm' + S, 'J', [0.47 * s, y, z - 0.058], [0.11, 0.095, 0.035]);                                // cotoveleira
   b.tube('lowerarm' + S, 'K', [[P(0.665), 0.047, 0.046], [P(0.705), 0.046, 0.045]], 7);                      // punho da luva
-  b.tube('hand' + S, 'G', [[P(0.7), 0.034, 0.04], [P(0.76), 0.028, 0.05], [P(0.855), 0.024, 0.053]], 7);
+  b.tube('hand' + S, 'G', [[P(0.7), 0.036, 0.042], [P(0.76), 0.034, 0.054], [P(0.87), 0.029, 0.057]], 7);
   b.box('hand' + S, 'K', [0.825 * s, y + 0.024, z], [0.05, 0.016, 0.092], { tx: 0.8, tz: 0.9 });             // proteção dos dedos
   for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) {
     const J = [1, 2, 3].map(i => B[`${f}_0${i}${S}`]); J.push(B[`${f}_04_leaf${S}`] || J[2].clone().add(J[2].clone().sub(J[1])));
-    const r = f === 'thumb' ? 0.0165 : f === 'pinky' ? 0.0125 : 0.0145;
+    const r = (f === 'thumb' ? 0.0165 : f === 'pinky' ? 0.0125 : 0.0145) * (fingers > 4 ? 1.25 : 1);
     for (let i = 0; i < 3; i++) b.tube(`${f}_0${i + 1}${S}`, i === 2 && f !== 'thumb' ? 'K' : 'G', [[J[i], r * (1 - i * 0.07)], [J[i + 1], r * (0.95 - i * 0.07)]], fingers);
   }
 }
@@ -154,4 +154,5 @@ export function soldierGeometry(skeleton, look, part = 'corpo') {
   geoCache.set(key, g);
   return g;
 }
-export const soldierMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0.02 });
+const mk = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0.02 });
+export const soldierMaterial = mk(), armsMaterial = mk();   // os braços da 1ª pessoa ficam fora das sombras em cascata

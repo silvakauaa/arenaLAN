@@ -4,7 +4,7 @@
 // - Mão esquerda vai ao guarda-mão por IK analítica de dois ossos.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { soldierGeometry, soldierMaterial } from './soldier.js';
+import { soldierGeometry, soldierMaterial, armsMaterial } from './soldier.js';
 
 const UPPER = /^(spine_0[23]|neck_01|Head|clavicle_[lr]|upperarm_[lr]|lowerarm_[lr]|hand_[lr]|(index|middle|pinky|ring|thumb)_0\d(_leaf)?_[lr])$/;
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
@@ -40,7 +40,7 @@ export function createRig(T, look, part = 'corpo') {
   for (const extra of meshes.splice(1)) extra.parent.remove(extra);
   const body = meshes[0];
   body.geometry = soldierGeometry(body.skeleton, look, part);
-  body.material = soldierMaterial;
+  body.material = part === 'corpo' ? soldierMaterial : armsMaterial;
   body.castShadow = true; body.receiveShadow = false;
   body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.9);
   const mixer = new THREE.AnimationMixer(root);
@@ -78,6 +78,7 @@ export function attachGun(rig, gunScene, spec) {
   if (rig.gun) rig.gun.parent?.remove(rig.gun);
   const holder = new THREE.Group();
   const model = gunScene.clone(true);
+  holder.userData.magMesh = gunScene.userData.magMesh ? model.children[gunScene.children.indexOf(gunScene.userData.magMesh)] : null;
   const box = new THREE.Box3().setFromObject(model);
   const s = spec.len / (box.max.x - box.min.x);
   model.scale.setScalar(s);

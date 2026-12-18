@@ -112,14 +112,26 @@ export function impact(p, nrm, mat) {
   const nx = nrm ? nrm[0] : 0, ny = nrm ? nrm[1] : 1, nz = nrm ? nrm[2] : 0;
   for (let i = 0; i < n(mat === 'metal' ? 4 : 8); i++)
     dust.spawn(p[0], p[1], p[2], nx * rand(0.5, 2) + rand(-0.6, 0.6), ny * rand(0.5, 2) + rand(0, 0.8), nz * rand(0.5, 2) + rand(-0.6, 0.6),
-               rand(0.5, 1.1), 0.05, rand(0.25, 0.5), c[0], c[1], c[2], 0.75, 1.5, 2.5);
-  const sparks = mat === 'metal' ? 10 : mat === 'concreto' || mat === 'tijolo' ? 3 : 0;
+               rand(0.5, 1.1), 0.08, rand(0.35, 0.7), c[0], c[1], c[2], 0.75, 1.5, 2.5);
+  const sparks = mat === 'metal' ? 14 : mat === 'concreto' || mat === 'tijolo' ? 5 : 0;
   for (let i = 0; i < n(sparks); i++)
     glow.spawn(p[0], p[1], p[2], nx * rand(2, 6) + rand(-3, 3), ny * rand(2, 6) + rand(0, 3), nz * rand(2, 6) + rand(-3, 3),
-               rand(0.12, 0.3), 0.04, 0.01, 1, 0.75, 0.35, 1, 14, 1);
+               rand(0.15, 0.38), 0.07, 0.015, 1, 0.75, 0.35, 1, 14, 1);
   if (mat === 'madeira') for (let i = 0; i < n(4); i++)
     dust.spawn(p[0], p[1], p[2], nx * 3 + rand(-1, 1), ny * 3 + rand(0, 2), nz * 3 + rand(-1, 1), 0.6, 0.04, 0.03, 0.42, 0.28, 0.14, 1, 12, 0.5);
   if (nrm) addDecal(p, nrm);
+}
+// clarão da boca do cano dos outros jogadores (sprites reaproveitados)
+const flashes = [];
+export function muzzleSprite(p, map, dim) {
+  let f = flashes.find(q => q.t <= 0);
+  if (!f) {
+    if (flashes.length >= 10) return;
+    f = { s: new THREE.Sprite(new THREE.SpriteMaterial({ map, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })), t: 0 };
+    scene.add(f.s); flashes.push(f);
+  }
+  f.t = 0.055; f.s.visible = true; f.s.position.copy(p); f.s.material.rotation = Math.random() * 3; f.s.material.opacity = dim ? 0.35 : 1;
+  f.s.scale.setScalar(rand(0.45, 0.75));
 }
 export function blood(p) {
   for (let i = 0; i < n(7); i++)
@@ -127,7 +139,7 @@ export function blood(p) {
 }
 
 // ---------- Tracers (cilindros aditivos que viajam rápido)
-const tracerGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 5, 1, true).rotateX(Math.PI / 2);
+const tracerGeo = new THREE.CylinderGeometry(0.022, 0.008, 1, 5, 1, true).rotateX(Math.PI / 2);
 const tracers = [];
 for (let i = 0; i < 40; i++) {
   const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -144,7 +156,7 @@ function updateTracers(dt) {
   for (const tr of tracers) {
     if (!tr.m.visible) continue;
     tr.t += dt;
-    const head = Math.min(tr.len, tr.t * 420), tail = Math.max(0, head - 4.5);
+    const head = Math.min(tr.len, tr.t * 420), tail = Math.max(0, head - 6.5);
     if (tail >= tr.len - 0.01) { tr.m.visible = false; continue; }
     tr.m.position.copy(tr.a).addScaledVector(tr.d, (head + tail) / 2);
     tr.m.lookAt(_p.copy(tr.m.position).add(tr.d));
@@ -173,7 +185,7 @@ let shellNext = 0;
 export function ejectShell(pos, right, up, floorY, shotgun) {
   const s = shells[shellNext]; shellNext = (shellNext + 1) % shells.length;
   s.m.position.copy(pos); s.m.visible = true; s.t = 1.6; s.floor = floorY;
-  s.m.scale.setScalar(shotgun ? 2.2 : 1);
+  s.m.scale.setScalar(shotgun ? 1.5 : 0.7);
   s.v.copy(right).multiplyScalar(rand(1.8, 2.8)).addScaledVector(up, rand(1.5, 2.5));
   s.w.set(rand(-20, 20), rand(-20, 20), rand(-20, 20));
 }
@@ -274,5 +286,6 @@ function updateNades(dt) {
 // fumaça saindo da granada de fumaça antes de estourar / rastro da frag
 export function update(dt) {
   dust.update(dt); glow.update(dt);
+  for (const f of flashes) if (f.t > 0 && (f.t -= dt) <= 0) f.s.visible = false;
   updateTracers(dt); updateLights(dt); updateShells(dt); updateSmokes(dt); updateNades(dt);
 }

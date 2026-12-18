@@ -10,9 +10,9 @@ function ensure(r) {
   const sk = r[19] | 0, cm = r[20] | 0;
   let o = G.others.get(id);
   const ally = G.teams && team === G.team;
-  if (o && (o.team !== team || o.ally !== ally || o.sk !== sk || o.cm !== cm)) { removeSoldier(o.model); G.others.delete(id); o = null; }
+  if (o && (o.team !== team || o.ally !== ally || o.sk !== sk)) { removeSoldier(o.model); G.others.delete(id); o = null; }
   if (!o) {
-    o = { id, name, team, ally, sk, cm, model: makeSoldier(name, color, team, ally, sk, cm), buf: [], c: null, alive: false, step: 0, lastPos: null, silent: false };
+    o = { id, name, team, ally, sk, model: makeSoldier(name, color, team, ally, sk, cm), buf: [], c: null, alive: false, step: 0, lastPos: null, silent: false };
     G.others.set(id, o);
   }
   return o;
@@ -28,7 +28,7 @@ on('s', m => {
                  firing: !!(r[18] & 2), reloading: !!(r[18] & 8), aim: !!(r[18] & 16) });
     if (o.buf.length > 40) o.buf.shift();
     o.w = r[9]; o.silent = !!(r[18] & 1); o.firing = !!(r[18] & 2); o.bot = !!r[12];
-    setGun(o.model, o.w);
+    setGun(o.model, o.w, r[20] | 0);
   }
   for (const [id, o] of G.others) if (!seen.has(id)) { removeSoldier(o.model); G.others.delete(id); }
 });

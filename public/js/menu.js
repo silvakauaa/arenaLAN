@@ -3,7 +3,7 @@ import { G, $, esc, hex, emit, on } from './state.js';
 import { S, saveSettings, PRESETS, KEY_LABELS, keyName, DEFAULT_KEYS } from './settings.js';
 import { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, PERKS, SKINS, CAMOS } from '../shared/weapons.js';
 import { PLAYER_COLORS } from '../shared/map.js';
-import { PROG, levelInfo, level, unlocked, MAX_LEVEL } from './progression.js';
+import { PROG, levelInfo, level, unlocked, ownsCamo, ownsSkin, MAX_LEVEL } from './progression.js';
 import { setVolumes, uiSfx } from './audio.js';
 import { send } from './net.js';
 
@@ -17,13 +17,17 @@ const DEFAULT_CLASSES = [
 if (!Array.isArray(S.classes) || S.classes.length !== 5) S.classes = DEFAULT_CLASSES.map(c => ({ ...c }));
 if (!S.name) S.name = 'Soldado' + Math.floor(Math.random() * 900 + 100);
 
+// skin equipada em cada arma (antes era uma camuflagem só para todas)
+S.gunSkin ||= Object.fromEntries(WEAPONS.map(w => [w.id, S.camo | 0]));
+export function gunSkin(w) { const i = S.gunSkin[WEAPONS[w].id] | 0; return ownsCamo(WEAPONS[w].id, CAMOS[i]) ? i : 0; }
 // loadout efetivo: troca itens ainda bloqueados pelo padrão
 export function currentLoadout() {
   const c = S.classes[S.classIdx] || S.classes[0];
+  const p = unlocked(WEAPONS[c.p]) ? c.p : 0, s = SECONDARIES.includes(c.s) ? c.s : 5;
   return {
-    p: unlocked(WEAPONS[c.p]) ? c.p : 0, s: SECONDARIES.includes(c.s) ? c.s : 5,
+    p, s,
     g: unlocked(GRENADES[c.g]) ? c.g : 0, k: unlocked(PERKS[c.k]) ? c.k : 0,
-    sk: unlocked(SKINS[S.skin | 0]) ? S.skin | 0 : 0, cm: unlocked(CAMOS[S.camo | 0]) ? S.camo | 0 : 0,
+    sk: ownsSkin(SKINS[S.skin | 0]) ? S.skin | 0 : 0, cm: gunSkin(p), cs: gunSkin(s),
   };
 }
 
@@ -62,15 +66,15 @@ function render() {
     body.innerHTML = `
       <label>Seu nome</label><input id="name" maxlength="16" value="${esc(S.name)}">
       <label>Cor (modo todos contra todos)</label><div id="swatches">${PLAYER_COLORS.map((c, i) => `<button class="sw ${i === S.color ? 'on' : ''}" data-i="${i}" aria-label="Cor ${i + 1}" aria-pressed="${i === S.color}" style="background:${hex(c)}"></button>`).join('')}</div>
-      <label>Uniforme</label><div class="classPick">${SKINS.map((k, i) => chip('skin', i, k.name, k.main, !unlocked(k) && k.unlock)).join('')}</div>
-      <label>Camuflagem das armas</label><div class="classPick">${CAMOS.map((k, i) => chip('camo', i, k.name, k.color ?? 0x2e3135, !unlocked(k) && k.unlock)).join('')}</div>
+      <label>Uniforme</label><div class="classPick">${SKINS.map((k, i) => (k.unlock ? chip('skin', i, k.name, k.main, !unlocked(k) && k.unlock) : '')).join('')}</div>
+      <label>Camuflagem das armas</label><div class="classPick">${CAMOS.map((k, i) => (k.unlock ? chip('camo', i, k.name, k.colors[0], !unlocked(k) && k.unlock) : '')).join('')}</div>
       <label>Classe</label><div class="classPick">${S.classes.map((c, i) => `<button class="cls ${i === S.classIdx ? 'on' : ''}" data-i="${i}">${esc(c.name)}<small>${esc(WEAPONS[currentLoadoutOf(c).p].name)}</small></button>`).join('')}</div>
       <label>Salas na rede local</label><div id="servers"><small>Procurando...</small></div>
       <div class="keys">WASD mover · Shift correr (2x: corrida tática) · C agachar/deslizar · Z deitar · Espaço pular/escalar · Q/E inclinar<br>
       Botão direito mirar · R recarregar · G granada · 1/2 armas · 4/5/6 sequências · I inspecionar · Tab placar · T/Y chat · F3 desempenho</div>`;
     $('name').oninput = e => { S.name = e.target.value.trim().slice(0, 16); };
     for (const d of body.querySelectorAll('.sw')) d.onclick = () => { S.color = +d.dataset.i; render(); };
-    for (const d of body.querySelectorAll('.chip:not(.lock)')) d.onclick = () => { S[d.dataset.k] = +d.dataset.i; saveSettings(); sendLoadout(); render(); };
+    for (const d of body.querySelectorAll('.chip:not(.lock)')) d.onclick = () => { S[d.dataset.k] = +d.dataset.i; if (d.dataset.k === 'camo') for (const w of WEAPONS) S.gunSkin[w.id] = S.camo; saveSettings(); sendLoadout(); render(); };
     for (const d of body.querySelectorAll('.cls')) d.onclick = () => { S.classIdx = +d.dataset.i; saveSettings(); sendLoadout(); render(); };
     loadServers();
   } else if (tab === 'classes') {

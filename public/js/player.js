@@ -183,10 +183,12 @@ function tryFire() {
   const rc = Wd.recoil, idx = Math.min(W.burst - 1, rc.v.length - 1);
   const mul = (1 - W.adsK * 0.15) * (me.ps === 2 ? 0.6 : me.ps === 1 ? 0.85 : 1);
   W.recP += rc.v[idx] * rc.scale * mul;
-  W.recY += (rc.drift + (Math.random() - 0.5) * 2 * rc.h) * rc.scale * 0.6 * mul;
-  W.camP += rc.scale * 1.4; W.camY += (Math.random() - 0.5) * rc.scale;
+  // lateral: desenho fixo por arma (dá para aprender e compensar) com uma pitada de acaso
+  const side = rc.p ? rc.p[(W.burst - 1) % rc.p.length] : rc.drift;
+  W.recY += (side + (Math.random() - 0.5) * 0.5 * rc.h) * rc.scale * 0.8 * mul;
+  W.camP += rc.scale * 1.4 * S.shake; W.camY += (Math.random() - 0.5) * rc.scale * S.shake;
   vmKick(Wd); muzzleFlash();
-  if (!(Wd.scope && W.adsK > 0.8)) FX.flashLight(muzzle, 4, 0.05, 9);
+  if (!(Wd.scope && W.adsK > 0.8)) FX.flashLight(muzzle, S.lessFlash ? 1 : 4, 0.05, 9);
   AU.shot(Wd.sound, null, true);
   const ejectDelay = Wd.id === 'escopeta' ? 0.35 : Wd.id === 'sniper' ? 0.55 : 0;
   const eject = () => { camera.updateMatrixWorld(true); FX.ejectShell(portWorld(new THREE.Vector3()), _b.set(Math.cos(me.yaw), 0, -Math.sin(me.yaw)), new THREE.Vector3(0, 1, 0), me.pos.y, Wd.id === 'escopeta'); };
@@ -201,7 +203,7 @@ on('sp', m => {
   me.lo = m.lo;
   W.slots = m.guns.map(([w, mag, res]) => ({ w, mag, res }));
   W.cur = 0; W.nades = m.nd; W.reloadEnd = 0; W.nadeAt = 0; W.recP = W.recY = 0; W.burst = 0; W.switchStart = t();
-  setFirstPersonLook(m.lo.sk | 0, m.lo.cm | 0);
+  setFirstPersonLook(m.lo.sk | 0, m.lo.cm | 0, m.lo.cs | 0);
   showWeapon(W.slots[0].w);
   AU.setLowHealth(false);
   post.damage = 0;
@@ -217,7 +219,7 @@ on('kill', m => {
 });
 on('stk', m => { if (m.on) { W.avail.add(m.i); AU.uiSfx('chime'); } else W.avail.delete(m.i); });
 on('end', () => { me.alive = false; W.trigger = false; });
-export function addShake(a) { W.shake = Math.min(0.12, W.shake + a); }
+export function addShake(a) { W.shake = Math.min(0.12, W.shake + a * S.shake); }
 
 // ---------- Atualização por quadro
 const baseVFov = () => 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(S.fov) / 2) / (16 / 9)));

@@ -82,7 +82,9 @@ function buildBuffers() {
   BUF.cloth = buffer(0.3, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 1200, sr); for (let i = 0; i < n; i++) d[i] *= Math.sin(Math.PI * i / n) * 1.2; });
   BUF.hit = buffer(0.06, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.sin(2 * Math.PI * 2100 * t) * 0.5 + (Math.random() * 2 - 1) * 0.5) * Math.exp(-t * 110); } });
   BUF.head = buffer(0.18, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = Math.sin(2 * Math.PI * 3200 * t) * Math.exp(-t * 28) * 0.7 + (Math.random() * 2 - 1) * Math.exp(-t * 200) * 0.4; } });
-  BUF.kill = buffer(0.35, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = Math.sin(2 * Math.PI * 160 * t) * Math.exp(-t * 18) * 0.9 + Math.sin(2 * Math.PI * 2600 * t) * Math.exp(-t * 14) * 0.35; } });
+  BUF.kill = buffer(0.35, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr, n2 = t - 0.07;   // pancada grave + duas notas subindo
+    d[i] = Math.sin(2 * Math.PI * (170 - t * 220) * t) * Math.exp(-t * 16) * 0.95 + Math.sin(2 * Math.PI * 1560 * t) * Math.exp(-t * 22) * 0.3
+         + (n2 > 0 ? Math.sin(2 * Math.PI * 2340 * n2) * Math.exp(-n2 * 13) * 0.38 : 0) + (Math.random() * 2 - 1) * Math.exp(-t * 150) * 0.35; } });
   BUF.hurt = buffer(0.25, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 300, sr); for (let i = 0; i < n; i++) d[i] *= 4 * Math.exp(-i / sr * 14); });
   BUF.bounce = click(2600, 0.06, 0.3);
   BUF.whistle = buffer(1.6, (d, n, sr) => { let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr, f = 1500 - t * 600; ph += 2 * Math.PI * f / sr; d[i] = Math.sin(ph) * 0.35 * Math.min(1, t * 3); } });
@@ -145,7 +147,7 @@ export function explosionSound(pos) { play(BUF.boom, { pos, gain: 2.2, rev: 0.8,
 export function whistle(pos) { play(BUF.whistle, { pos, gain: 1.2, ref: 15, occl: false }); }
 export function bounce(pos) { play(BUF.bounce, { pos, gain: 0.5, rate: rand(0.8, 1.2), ref: 2 }); }
 export function reloadSfx(kind) { play(BUF[kind] || BUF.tick, { gain: 0.6, rate: rand(0.95, 1.05) }); }
-export function hitSfx(kind) { play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.6 : 0.8 }); }
+export function hitSfx(kind) { play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.7 : 1 }); }
 export function uiSfx(kind) { play(kind === 'chime' ? BUF.chime : BUF.tick, { busName: 'ui', gain: 0.5 }); }
 export function hurtSfx() { play(BUF.hurt, { gain: 0.8 }); }
 export function emptySfx() { play(BUF.empty, { gain: 0.6 }); }

@@ -6,7 +6,7 @@ export const MAX_LEVEL = 40;
 export const PROG = (() => {
   let p = {};
   try { p = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { p = {}; }
-  return { xp: 0, kills: 0, deaths: 0, headshots: 0, matches: 0, wins: 0, medals: {}, ...p };
+  return { xp: 0, kills: 0, deaths: 0, headshots: 0, matches: 0, wins: 0, medals: {}, owned: [], ...p };
 })();
 const save = () => localStorage.setItem(KEY, JSON.stringify(PROG));
 export const xpForLevel = n => 600 + (n - 1) * 220;   // XP para ir do nível n ao n+1
@@ -17,6 +17,9 @@ export function levelInfo(xp = PROG.xp) {
 }
 export const level = () => levelInfo().lvl;
 export const unlocked = item => (item?.unlock ?? 1) <= level();
+// skins: liberadas pelo nível ou compradas. A posse das skins de arma é por arma ("fuzil:tigre"); uniforme usa "uni:telha".
+export const ownsCamo = (weaponId, c) => !!c && ((c.unlock ?? 99) <= level() || PROG.owned.includes(`${weaponId}:${c.id}`));
+export const ownsSkin = s => !!s && ((s.unlock ?? 99) <= level() || PROG.owned.includes(`uni:${s.id}`));
 
 on('xp', m => {
   const before = level();

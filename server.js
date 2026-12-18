@@ -178,7 +178,8 @@ function sanitizeLoadout(lo) {
     g: GRENADES[lo.g | 0] ? lo.g | 0 : 0,
     k: PERKS[lo.k | 0] ? lo.k | 0 : 0,
     sk: SKINS[lo.sk | 0] ? lo.sk | 0 : 0,
-    cm: CAMOS[lo.cm | 0] ? lo.cm | 0 : 0,
+    cm: CAMOS[lo.cm | 0] ? lo.cm | 0 : 0,   // skin da primária
+    cs: CAMOS[lo.cs | 0] ? lo.cs | 0 : 0,   // skin da secundária
   };
 }
 function newPlayer(name, color, conn, bot, lo) {
@@ -798,7 +799,7 @@ function snapshot(t) {
     const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0)
       | (q.guns[q.cur]?.reloadEnd > t ? 8 : 0) | (q.aim || (q.bot && q.target) ? 16 : 0);   // 8 recarregando, 16 mirando
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
-            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm]);
+            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.cur === 1 ? q.lo.cs : q.lo.cm]);
   }
   const snap = { t: 's', ts: +t.toFixed(4), st: state, tl, p, sc: teamScore };
   if (mode === 'dom') snap.fl = flags.map(f => [f.owner, f.cap, Math.round(f.prog * 100), f.contested ? 1 : 0]);
@@ -949,7 +950,7 @@ server.on('upgrade', (req, socket) => {
 startMatch(true);
 for (let i = 0; i < NBOTS; i++) {
   const b = newPlayer(`Bot ${BOT_NAMES[i % BOT_NAMES.length]}`, i % PLAYER_COLORS.length, null, true,
-                      { p: pick([0, 0, 1, 1, 2, 3]), s: 5, g: Math.random() < 0.8 ? 0 : 1, k: i % 4, sk: i % 6, cm: i % 7 });
+                      { p: pick([0, 0, 1, 1, 2, 3]), s: 5, g: Math.random() < 0.8 ? 0 : 1, k: i % 4, sk: i % 6, cm: i % 3 ? Math.floor(Math.random() * CAMOS.length) : 0 });
   assignTeam(b);
 }
 

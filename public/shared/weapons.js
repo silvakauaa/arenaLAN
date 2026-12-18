@@ -5,17 +5,17 @@
 // head/limb: multiplicadores por parte do corpo (tronco = 1).
 // spread (radianos): hip = sem mira, ads = mirando, move/air = somados andando/no ar.
 // ads: segundos para mirar; fov: campo de visão mirando; mobility: multiplicador de velocidade.
-// recoil.v: padrão vertical fixo por tiro (repete o último); h: aleatório horizontal; drift: tendência lateral.
+// recoil.v: padrão vertical fixo por tiro (repete o último); p: padrão lateral fixo (em ciclo); h: parte aleatória; drift: tendência lateral sem p.
 export const WEAPONS = [
   { id: 'fuzil', name: 'AR-7 "Carcará"', cls: 'Fuzil de assalto', slot: 0, unlock: 1,
     dmg: [27, 20], range: [28, 65], head: 1.6, limb: 0.85, rate: 0.092, mag: 30, reserve: 120, reload: 2.0, reloadEmpty: 2.5,
     auto: true, pellets: 1, spread: { hip: 0.038, ads: 0.0015, move: 0.022, air: 0.06 }, ads: 0.22, fov: 55,
-    mobility: 0.95, adsMove: 0.7, recoil: { v: [0.9, 1.0, 1.15, 1.25, 1.3, 1.35, 1.4], h: 0.45, drift: 0.12, scale: 0.0082, recover: 10 },
+    mobility: 0.95, adsMove: 0.7, recoil: { v: [0.9, 1.0, 1.15, 1.25, 1.3, 1.35, 1.4], h: 0.45, drift: 0.12, p: [0, 0.1, 0.3, 0.45, 0.4, 0.1, -0.3, -0.5, -0.55, -0.3, 0.2, 0.5], scale: 0.0082, recover: 10 },
     tracer: 0xffd38a, sound: 0 },
   { id: 'smg', name: 'SMG "Vespa"', cls: 'Submetralhadora', slot: 0, unlock: 1,
     dmg: [24, 14], range: [12, 35], head: 1.45, limb: 0.9, rate: 0.066, mag: 32, reserve: 160, reload: 1.7, reloadEmpty: 2.1,
     auto: true, pellets: 1, spread: { hip: 0.03, ads: 0.006, move: 0.012, air: 0.04 }, ads: 0.15, fov: 62,
-    mobility: 1.06, adsMove: 0.85, recoil: { v: [0.7, 0.75, 0.8, 0.85], h: 0.7, drift: -0.1, scale: 0.0075, recover: 12 },
+    mobility: 1.06, adsMove: 0.85, recoil: { v: [0.7, 0.75, 0.8, 0.85], h: 0.7, drift: -0.1, p: [0, -0.2, 0.35, -0.5, 0.5, -0.6, 0.6, -0.3], scale: 0.0075, recover: 12 },
     tracer: 0xffe2a8, sound: 1 },
   { id: 'escopeta', name: 'Escopeta "Trovão"', cls: 'Escopeta', slot: 0, unlock: 2,
     dmg: [17, 4], range: [7, 24], head: 1.25, limb: 0.9, rate: 0.82, mag: 6, reserve: 30, reload: 2.3, reloadEmpty: 2.8,
@@ -60,24 +60,46 @@ export const STREAKS = [
   { id: 'drone', name: 'Drone de reconhecimento', kills: 7, dur: 30, desc: 'Marca os inimigos através das paredes' },
 ];
 
-// Skins de uniforme (cor principal, cor das juntas/equipamento) e camuflagens de arma; liberadas por nível.
+// Raridades das skins (cor usada na interface e preço em moedas do jogo).
+export const RARITIES = {
+  comum: { name: 'Comum', color: 0xb8c2c8, price: 150 }, rara: { name: 'Rara', color: 0x3fa7ff, price: 400 },
+  epica: { name: 'Épica', color: 0xb45cff, price: 900 }, lendaria: { name: 'Lendária', color: 0xffb21a, price: 2000 },
+};
+// Skins de uniforme (cor principal, cor das juntas/equipamento). unlock = nível que libera de graça; sem unlock = só na loja.
+// A ordem não pode mudar: o índice é salvo no navegador e viaja na rede. Novidades entram no fim.
 export const SKINS = [
-  { id: 'padrao', name: 'Padrão', main: 0x5b6450, joints: 0x2a2c28, unlock: 1 },
-  { id: 'deserto', name: 'Deserto', main: 0x9a8562, joints: 0x4a3f30, unlock: 3 },
-  { id: 'urbano', name: 'Urbano', main: 0x5f646b, joints: 0x26282c, unlock: 5 },
-  { id: 'floresta', name: 'Floresta', main: 0x3f5a35, joints: 0x232b1f, unlock: 8 },
-  { id: 'noturno', name: 'Noturno', main: 0x2d3340, joints: 0x14161b, unlock: 12 },
-  { id: 'artico', name: 'Ártico', main: 0xb9bec2, joints: 0x4c5257, unlock: 16 },
+  { id: 'padrao', name: 'Padrão', main: 0x5b6450, joints: 0x2a2c28, unlock: 1, rar: 'comum' },
+  { id: 'deserto', name: 'Deserto', main: 0x9a8562, joints: 0x4a3f30, unlock: 3, rar: 'comum' },
+  { id: 'urbano', name: 'Urbano', main: 0x5f646b, joints: 0x26282c, unlock: 5, rar: 'comum' },
+  { id: 'floresta', name: 'Floresta', main: 0x3f5a35, joints: 0x232b1f, unlock: 8, rar: 'rara' },
+  { id: 'noturno', name: 'Noturno', main: 0x2d3340, joints: 0x14161b, unlock: 12, rar: 'rara' },
+  { id: 'artico', name: 'Ártico', main: 0xb9bec2, joints: 0x4c5257, unlock: 16, rar: 'epica' },
+  { id: 'telha', name: 'Telha', main: 0xa34b34, joints: 0x3a2620, rar: 'rara' },
+  { id: 'mare', name: 'Maré', main: 0x2b7f92, joints: 0x1c3038, rar: 'rara' },
+  { id: 'ametista', name: 'Ametista', main: 0x6a4aa0, joints: 0x2a2238, rar: 'epica' },
+  { id: 'onix', name: 'Ônix dourado', main: 0x24252a, joints: 0xc99a2e, rar: 'lendaria' },
 ];
+// Skins de arma: pintadas em canvas no cliente (pattern + colors). Valem para qualquer arma; a posse é por arma.
 export const CAMOS = [
-  { id: 'padrao', name: 'Padrão', color: null, unlock: 1 },
-  { id: 'areia', name: 'Areia', color: 0xa58f68, unlock: 2 },
-  { id: 'oliva', name: 'Oliva', color: 0x55603f, unlock: 4 },
-  { id: 'cinza', name: 'Cinza urbano', color: 0x7b8086, unlock: 6 },
-  { id: 'vermelho', name: 'Vermelho', color: 0x8a2b25, unlock: 10 },
-  { id: 'azul', name: 'Cobalto', color: 0x2c4f7c, unlock: 14 },
-  { id: 'ouro', name: 'Ouro', color: 0xc9a227, metal: true, unlock: 20 },
+  { id: 'padrao', name: 'Padrão', unlock: 1, rar: 'comum', colors: [0x5d6650] },
+  { id: 'areia', name: 'Areia', unlock: 2, rar: 'comum', pattern: 'camo', colors: [0xb59c70, 0x94794f, 0xcdb88c, 0x7a6444] },
+  { id: 'oliva', name: 'Oliva', unlock: 4, rar: 'comum', pattern: 'camo', colors: [0x6b7a4a, 0x46552f, 0x8c9a64, 0x33402a] },
+  { id: 'cinza', name: 'Cinza urbano', unlock: 6, rar: 'comum', pattern: 'pixel', colors: [0x8b929a, 0x5c636b, 0xb2b8be, 0x3d434a] },
+  { id: 'vermelho', name: 'Vermelho', unlock: 10, rar: 'rara', pattern: 'solido', colors: [0xd0342c] },
+  { id: 'azul', name: 'Cobalto', unlock: 14, rar: 'rara', pattern: 'solido', colors: [0x2667d8] },
+  { id: 'ouro', name: 'Ouro', unlock: 20, rar: 'lendaria', pattern: 'prisma', metal: true, colors: [0xf2bb30, 0xffd866, 0xd99a1c, 0xffe9a0] },
+  { id: 'mata', name: 'Mata Fechada', rar: 'comum', pattern: 'camo', colors: [0x3f8a45, 0x1f5a34, 0x86b84a, 0x173a28] },
+  { id: 'lagoa', name: 'Pixel Lagoa', rar: 'rara', pattern: 'pixel', colors: [0x1fa3a8, 0x0f5f78, 0x7be0d0, 0x123a4c] },
+  { id: 'tigre', name: 'Tigre', rar: 'rara', pattern: 'tigre', colors: [0xff8a1f, 0x2a1a14, 0x40261a] },
+  { id: 'obra', name: 'Zona de Obra', rar: 'rara', pattern: 'obra', colors: [0xffc61a, 0x22242a] },
+  { id: 'poente', name: 'Poente', rar: 'epica', pattern: 'degrade', colors: [0x5a2bd6, 0xe0358f, 0xff7a2f, 0xffd34a] },
+  { id: 'ressaca', name: 'Ressaca', rar: 'epica', pattern: 'ondas', colors: [0x0b3f8a, 0x1476d4, 0x2fc3f0, 0xd8f6ff] },
+  { id: 'prisma', name: 'Prisma', rar: 'epica', pattern: 'prisma', colors: [0x7a3cff, 0xff4fa8, 0x2fd3ff, 0x3a1f8f, 0xffffff] },
+  { id: 'circuito', name: 'Circuito', rar: 'epica', pattern: 'circuito', glow: 0.45, colors: [0x0e2420, 0x27f09a, 0x9dffd0] },
+  { id: 'magma', name: 'Magma', rar: 'lendaria', pattern: 'magma', glow: 0.55, colors: [0x2a1512, 0xc2330f, 0xffb02a] },
+  { id: 'aurora', name: 'Aurora', rar: 'lendaria', pattern: 'degrade', glow: 0.35, colors: [0x16e0a0, 0x1fa8ff, 0x8a4bff, 0xff5fd0] },
 ];
+export const priceOf = item => RARITIES[item.rar].price;
 
 export function damageAt(W, dist) {
   if (dist <= W.range[0]) return W.dmg[0];

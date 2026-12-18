@@ -88,7 +88,8 @@ on('fx', m => {
       FX.impact(e, h.n, mat);
     }
   });
-  FX.flashLight(_from, 3, 0.05, 8);
+  FX.muzzleSprite(_from, VM.flashTex, S.lessFlash);
+  FX.flashLight(_from, S.lessFlash ? 1 : 3, 0.05, 8);
   AU.shot(Wd.sound, m.o, false);
   // estalo de bala passando perto
   const me = G.me.pos, e0 = m.e[0];
