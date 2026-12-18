@@ -21,7 +21,7 @@ import './progression.js';
 // carrega modelos/texturas (com progresso) e monta o mapa de fundo do menu
 const assets = await loadAssets(p => {
   $('ldFill').style.width = Math.round(p * 100) + '%';
-  $('ldText').textContent = p < 0.5 ? 'Carregando soldados e armas… ' + Math.round(p * 100) + '%' : 'Carregando texturas… ' + Math.round(p * 100) + '%';
+  $('ldText').textContent = 'Carregando soldados e armas… ' + Math.round(p * 100) + '%';
 });
 $('ldText').textContent = 'Montando o mapa…';
 if (!assets.ok) { $('notice').textContent = 'Alguns modelos não carregaram — usando o visual simplificado. O jogo funciona normalmente.'; $('notice').classList.remove('hide'); }

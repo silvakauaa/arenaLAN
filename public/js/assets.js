@@ -1,12 +1,11 @@
-// Carrega os assets CC0 (soldado animado, armas, texturas fotográficas) antes de entrar no jogo.
+// Carrega os assets CC0 (esqueleto animado do soldado e armas) antes de entrar no jogo.
 // Se algo falhar, o jogo continua com o visual procedural (fallback).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepareTemplate } from './rig.js';
 import { GUN_SPECS } from './gunspecs.js';
 
-export const A = { soldier: null, guns: {}, tex: {}, ok: false };
-const TEX = ['concreto', 'tijolo', 'asfalto', 'metal', 'madeira', 'terra'];
+export const A = { soldier: null, guns: {}, ok: false };
 
 // materiais das armas vêm do OBJ (Phong); converte para PBR com o mesmo tom
 function toStandard(scene) {
@@ -33,21 +32,13 @@ function toStandard(scene) {
 
 export async function loadAssets(onProgress = () => {}) {
   const loader = new GLTFLoader();
-  const texLoader = new THREE.TextureLoader();
   const jobs = [];
   let done = 0;
-  const total = 1 + Object.keys(GUN_SPECS).length + TEX.length * 2;
+  const total = 1 + Object.keys(GUN_SPECS).length;
   const tick = () => onProgress(++done / total);
   jobs.push(loader.loadAsync('/assets/modelos/soldado.glb').then(g => { A.soldier = prepareTemplate(g); tick(); }));
   for (const [id, sp] of Object.entries(GUN_SPECS))
     jobs.push(loader.loadAsync(`/assets/armas/${sp.file}.glb`).then(g => { A.guns[id] = toStandard(g.scene); tick(); }));
-  for (const t of TEX) for (const k of ['cor', 'nor'])
-    jobs.push(texLoader.loadAsync(`/assets/texturas/${t}_${k}.jpg`).then(tx => {
-      tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = 8;
-      if (k === 'cor') tx.colorSpace = THREE.SRGBColorSpace;
-      (A.tex[t] ||= {})[k === 'cor' ? 'map' : 'normalMap'] = tx;
-      tick();
-    }));
   const res = await Promise.allSettled(jobs);
   const fails = res.filter(r => r.status === 'rejected');
   if (fails.length) console.warn('Assets que falharam (usando visual procedural):', fails.map(f => f.reason?.message || f.reason));

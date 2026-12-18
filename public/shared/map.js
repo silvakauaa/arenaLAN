@@ -150,7 +150,7 @@ function buildVila() {
   detail.push({ t: 'cano', a: [-46.5, 6.2, -14], b: [-46.5, 6.2, 14], r: 0.2 }, { t: 'cano', a: [-23.5, 5.5, -14], b: [-23.5, 5.5, -3], r: 0.12 });
 
   // --- Escritório (leste): 2 andares com escada interna
-  const OX0 = 26, OX1 = 42, OZ0 = -10, OZ1 = 10, F1 = 3.5, F2 = 6.8, BR = 0x8a5a48;
+  const OX0 = 26, OX1 = 42, OZ0 = -10, OZ1 = 10, F1 = 3.5, F2 = 6.8, BR = 0x9c6f5b;
   wallX(OX0, OX1, OZ0, OZ0 + T, 0, F1, [D(33, 35.5), J(28, 31), J(38, 40.5)], BR, 'tijolo');
   wallX(OX0, OX1, OZ1 - T, OZ1, 0, F1, [J(30, 33), J(37, 40)], BR, 'tijolo');
   wallZ(OZ0 + T, OZ1 - T, OX0, OX0 + T, 0, F1, [D(-6, -3.5), J(-1, 1), D(2, 4.5)], BR, 'tijolo');
@@ -177,10 +177,10 @@ function buildVila() {
   barrier(-14, 0, false); barrier(14, 0, false);
 
   // --- Fileira norte: casas e galpões com portas e janelas
-  building(-40, 26, -30, 36, 3.6, 0x8a5a48, 'tijolo', { s: [D(-36, -34), J(-33, -31)], e: [D(30, 32)], n: [J(-38, -35)], w: [J(29, 32)] });
+  building(-40, 26, -30, 36, 3.6, 0x9c6f5b, 'tijolo', { s: [D(-36, -34), J(-33, -31)], e: [D(30, 32)], n: [J(-38, -35)], w: [J(29, 32)] });
   building(-22, 28, -12, 38, 3.4, 0x9a968d, 'concreto', { s: [D(-18, -16), J(-14.5, -13)], w: [D(31, 33)], e: [J(31, 34)] });
   building(-4, 24, 6, 32, 3.8, 0x6f7b7e, 'metal', { s: [[-2, 4, 0, 3.2]], e: [J(27, 29)] });
-  building(14, 28, 24, 38, 3.6, 0x8a5a48, 'tijolo', { s: [D(17, 19), J(20.5, 22.5)], e: [D(32, 34)], w: [J(31, 34)] });
+  building(14, 28, 24, 38, 3.6, 0x9c6f5b, 'tijolo', { s: [D(17, 19), J(20.5, 22.5)], e: [D(32, 34)], w: [J(31, 34)] });
   building(30, 24, 40, 34, 3.4, 0x9a968d, 'concreto', { s: [D(34, 36), J(31.5, 33)], w: [D(27, 29)], n: [J(33, 36)] });
   crate(0, 28, 1.4, 1.4); crate(2, 29.5, 1.2, 2.4); crate(-17, 34, 1.2, 1.2); crate(19, 33, 1.3, 1.3);
   // --- Rua norte (linha de visão longa)

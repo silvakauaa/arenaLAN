@@ -11,16 +11,16 @@ import { CSM } from 'three/addons/csm/CSM.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WORLD } from '../shared/map.js';
 import { preset, S } from './settings.js';
-import { texture, TEX_SCALE, ROUGHNESS, METALNESS } from './textures.js';
+import { texture, TEX_SCALE, ROUGHNESS, METALNESS, GROUND_COLOR } from './textures.js';
 
 const P = preset();
 export const renderer = new THREE.WebGLRenderer({ antialias: P.aa, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * P.pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NeutralToneMapping;   // preserva a cor viva das skins
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = P.shadows > 0;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = P.post ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
 
 export const scene = new THREE.Scene();
@@ -33,14 +33,14 @@ export const vmCamera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight
 vmScene.add(vmCamera);
 
 // ---------- Céu e luz
-export const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(52), THREE.MathUtils.degToRad(140));
-const HORIZON = new THREE.Color(0xb7c4cc);
-scene.fog = new THREE.FogExp2(HORIZON, 0.0045);
+export const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(48), THREE.MathUtils.degToRad(140));
+const HORIZON = new THREE.Color(0xd8d2c0);   // névoa quente de poeira (ver ARTE.md)
+scene.fog = new THREE.FogExp2(HORIZON, 0.0062);
 // céu em gradiente (zênite, horizonte, chão) com halo do sol; profundidade forçada ao plano distante
 function makeSky() {
-  return new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), new THREE.ShaderMaterial({
+  return new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x3f6fa8) }, horizon: { value: HORIZON.clone() }, bottom: { value: new THREE.Color(0x6b6a60) },
+    uniforms: { top: { value: new THREE.Color(0x6e97a8) }, horizon: { value: HORIZON.clone() }, bottom: { value: new THREE.Color(0x8a7c62) },
                 sun: { value: SUN_DIR.clone() }, sunColor: { value: new THREE.Color(0xfff2d6) } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: `uniform vec3 top, horizon, bottom, sun, sunColor; varying vec3 vDir;
@@ -48,7 +48,14 @@ function makeSky() {
         float h = vDir.y;
         vec3 c = h > 0.0 ? mix(horizon, top, pow(smoothstep(0.0, 0.65, h), 0.8)) : mix(horizon, bottom, smoothstep(0.0, 0.25, -h));
         float s = max(dot(normalize(vDir), normalize(sun)), 0.0);
-        c += sunColor * (pow(s, 600.0) * 6.0 + pow(s, 12.0) * 0.25);
+        // nuvens em dois tons, sem textura
+        if (h > 0.02) {
+          vec2 q = vDir.xz / (h + 0.25) * 1.6;
+          float n = sin(q.x * 1.7 + sin(q.y * 1.3) * 1.2) * sin(q.y * 2.1 + sin(q.x * 0.9)) + 0.35 * sin(q.x * 5.0 + q.y * 3.0);
+          float k = smoothstep(0.5, 0.95, n);
+          c = mix(c, vec3(0.93, 0.91, 0.85), k * 0.35 * smoothstep(0.02, 0.2, h));
+        }
+        c += sunColor * (pow(s, 600.0) * 3.0 + pow(s, 10.0) * 0.18);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -64,10 +71,10 @@ scene.add(sky);
   const skyScene = new THREE.Scene();
   skyScene.add(makeSky());
   scene.environment = pmrem.fromScene(skyScene, 0.04).texture;
-  scene.environmentIntensity = 0.9;
+  scene.environmentIntensity = 0.35;
   pmrem.dispose();
 }
-const hemi = new THREE.HemisphereLight(0xdfe9f3, 0x7a6e5e, 1.3);
+const hemi = new THREE.HemisphereLight(0xdde9ee, 0x8a7c62, 1.55);
 scene.add(hemi);
 
 const materials = [];
@@ -75,12 +82,12 @@ let csm = null, sun = null;
 if (P.csm) {
   try {
     csm = new CSM({ maxFar: 140, cascades: 3, mode: 'practical', parent: scene, shadowMapSize: P.shadowSize,
-                    lightDirection: SUN_DIR.clone().negate(), camera, lightIntensity: 2.6, lightMargin: 60 });
-    for (const l of csm.lights) { l.color.set(0xfff1dc); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.08; }
+                    lightDirection: SUN_DIR.clone().negate(), camera, lightIntensity: 2.7, lightMargin: 60 });
+    for (const l of csm.lights) { l.color.set(0xffe9c4); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.08; }
   } catch (e) { console.warn('CSM indisponível, usando sombra simples', e); csm = null; }
 }
 if (!csm) {
-  sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+  sun = new THREE.DirectionalLight(0xffe9c4, 2.7);
   sun.castShadow = P.shadows > 0;
   if (sun.castShadow) {
     sun.shadow.mapSize.set(P.shadowSize, P.shadowSize);
@@ -90,8 +97,8 @@ if (!csm) {
   scene.add(sun, sun.target);
 }
 // luzes da cena da arma
-vmScene.add(new THREE.HemisphereLight(0xd8e2ec, 0x4a4236, 1.5));
-const vmSun = new THREE.DirectionalLight(0xfff1dc, 2.0); vmScene.add(vmSun, vmSun.target);
+vmScene.add(new THREE.HemisphereLight(0xe6eef2, 0x8a7c62, 1.9));
+const vmSun = new THREE.DirectionalLight(0xffe9c4, 2.4); vmScene.add(vmSun, vmSun.target);
 vmScene.environment = scene.environment;
 vmScene.environmentIntensity = 0.45;
 
@@ -107,8 +114,8 @@ function surfaceMaterial(name) {
   if (matCache.has(name)) return matCache.get(name);
   const t = texture(name);
   const m = registerMaterial(new THREE.MeshStandardMaterial({
-    map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), vertexColors: true,
-    roughness: ROUGHNESS[name] ?? 0.9, metalness: METALNESS[name] ?? 0, envMapIntensity: 0.7,
+    map: t.map, vertexColors: true,
+    roughness: ROUGHNESS[name] ?? 0.9, metalness: METALNESS[name] ?? 0,
   }));
   matCache.set(name, m);
   return m;
@@ -125,9 +132,14 @@ function boxGeometry(b) {
     if (nx > 0.5) uv.setXY(i, z / sc, y / sc); else if (ny > 0.5) uv.setXY(i, x / sc, z / sc); else uv.setXY(i, x / sc, y / sc);
   }
   g.translate((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
-  const c = new THREE.Color(b[6] ?? 0xffffff).lerp(new THREE.Color(0xffffff), 0.35);
+  // base escurecida e topo mais claro: dá leitura de volume sem oclusão de ambiente
+  const c = new THREE.Color(b[6] ?? 0xffffff).lerp(new THREE.Color(0xb9b3a4), 0.22), onFloor = b[1] < 0.05;
   const cols = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
+  for (let i = 0; i < pos.count; i++) {
+    const top = pos.getY(i) > b[4] - 0.01, side = Math.abs(nrm.getY(i)) < 0.5;
+    const k = side ? (top ? 1.08 : onFloor ? 0.66 : 0.86) : 1.06;
+    cols[i * 3] = c.r * k; cols[i * 3 + 1] = c.g * k; cols[i * 3 + 2] = c.b * k;
+  }
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   return g;
 }
@@ -178,7 +190,8 @@ export function buildMap() {
   groundGeo.rotateX(-Math.PI / 2);
   const gsc = TEX_SCALE[WORLD.ground] || 8, uv = groundGeo.attributes.uv, gp = groundGeo.attributes.position;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, gp.getX(i) / gsc, gp.getZ(i) / gsc);
-  const cols = new Float32Array(gp.count * 3).fill(1);
+  const gc = new THREE.Color(GROUND_COLOR[WORLD.ground] ?? 0xffffff), cols = new Float32Array(gp.count * 3);
+  for (let i = 0; i < gp.count; i++) cols.set([gc.r, gc.g, gc.b], i * 3);
   groundGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   const ground = new THREE.Mesh(groundGeo, surfaceMaterial(WORLD.ground));
   ground.receiveShadow = true;
@@ -199,7 +212,7 @@ export function buildMap() {
   buildDetail(mapGroup);
   // montanhas distantes para o horizonte não ficar vazio
   const hills = new THREE.Group();
-  const hm = propMat('morro', { color: 0x6d7a68, roughness: 1, flatShading: true });
+  const hm = propMat('morro', { color: 0x7d8468, roughness: 1, flatShading: true });
   for (let i = 0; i < 26; i++) {
     const a = i / 26 * Math.PI * 2, r = H + 140 + Math.random() * 60;
     const g = new THREE.ConeGeometry(25 + Math.random() * 35, 18 + Math.random() * 30, 6);
@@ -263,8 +276,29 @@ addEventListener('resize', () => {
   gtao?.setSize(innerWidth, innerHeight);
 });
 
+// ---------- Resolução automática (só sem pós-processamento): baixa a escala quando o FPS cai e sobe devagar quando sobra
+export const res = { scale: 1, t: 0, n: 0, good: 0, cap: 1 };
+function autoResolution(dt) {
+  if (!S.autoRes || composer || document.hidden) return;
+  res.t += dt; res.n++;
+  if (res.t < 1) return;
+  const fps = res.n / res.t; res.t = 0; res.n = 0;
+  let s = res.scale;
+  if (fps < 52) { res.good = 0; res.cap = Math.max(0.6, s - 0.05); s = Math.max(0.6, s - 0.1); }
+  else if (fps > 57 && ++res.good >= 6 && s < res.cap) { res.good = 0; s = Math.min(res.cap, s + 0.05); }
+  if (s !== res.scale) { res.scale = s; renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * P.pixelRatio * s); }
+}
+const damageEl = document.getElementById('damageFx');
+let damageShown = -1;
+// soma as chamadas das duas cenas (mundo e arma) no contador do F3
+renderer.info.autoReset = false;
+
 const _snap = new THREE.Vector3();
 export function render(dt, time) {
+  autoResolution(dt);
+  renderer.info.reset();
+  // sem pós-processamento, o vermelho de dano é uma camada de CSS (custa quase nada)
+  if (!composer && damageEl) { const v = Math.round(post.damage * 50) / 50; if (v !== damageShown) { damageShown = v; damageEl.style.opacity = v; } }
   // sombra simples acompanha o jogador (com "snap" ao texel para não tremer)
   if (sun) {
     const step = 90 / (P.shadowSize || 1024);
