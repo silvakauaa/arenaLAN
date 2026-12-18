@@ -6,6 +6,7 @@
 <title>Arena LAN</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/lobby.css">
+<link rel="stylesheet" href="/hud.css">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script type="importmap">{ "imports": { "three": "/lib/three.module.js", "three/addons/": "/lib/addons/" } }</script>
 </head>
@@ -39,15 +40,15 @@
       <div id="nades"></div>
     </div>
   </div>
-  <div id="hpBar"><div id="hpFill"></div></div>
+  <div id="hpBar"><span id="hpNum">100</span><div class="track"><div id="hpFill"></div></div></div>
   <div id="chatLog"></div>
-  <div id="chatBox"><span id="chatMode">TODOS:</span><input id="chatInput" maxlength="90" autocomplete="off"></div>
-  <div id="killcamBar" class="hide">KILLCAM · <span id="kcName"></span> <small>[Espaço] pular</small></div>
+  <div id="chatBox"><span id="chatMode">Todos:</span><input id="chatInput" maxlength="90" autocomplete="off"></div>
+  <div id="killcamBar" class="hide">Visão de <span id="kcName"></span><small>[Espaço] pular</small></div>
   <div id="fps" class="hide"></div>
 </div>
 
 <div id="death" class="hide"><div class="big">ELIMINADO</div><div id="deathby"></div><div id="deatht"></div><small>[Esc] trocar de classe</small></div>
-<div id="board" class="hide"><div id="boardTitle"></div><div id="boardBody"></div></div>
+<div id="board" class="hide"><div id="boardTitle"></div><div id="boardBody"></div><div id="endGain" class="hide"></div></div>
 
 <div id="menu" class="hide">
   <header id="topMenu">

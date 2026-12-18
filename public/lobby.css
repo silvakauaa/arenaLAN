@@ -25,7 +25,7 @@ html { font-size: clamp(12.5px, 1.48vh, 24px); }
 
 /* barra do topo */
 #topMenu { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 1.2rem; padding: 1.1rem 2rem; }
-#menu h1 { font-size: 2rem; letter-spacing: 0; font-style: italic; font-weight: 700; color: var(--tx); margin-right: 1.4rem; white-space: nowrap; }
+#menu h1 { font-size: 2rem; letter-spacing: 0; font-style: italic; font-weight: 700; color: var(--tx); margin: 0 1.4rem 0 0; white-space: nowrap; }
 #menu h1 b { background: var(--acc); color: var(--ink); padding: 0 .5rem; margin-left: .35rem; clip-path: polygon(.35rem 0, 100% 0, calc(100% - .35rem) 100%, 0 100%); }
 #menu #tabs { display: flex; gap: .3rem; margin: 0 auto 0 0; }
 #menu #tabs button { background: none; border: 0; color: var(--tx); font: italic 700 1.35rem var(--display); letter-spacing: 0; text-transform: uppercase; padding: .5rem 1.1rem; border-radius: 0; position: relative; }
@@ -132,9 +132,9 @@ body:has(#menu.pause:not(.hide)) #hud { opacity: 0; }
 .coin { display: inline-flex; align-items: center; gap: .4rem; font: 700 1.25rem var(--display); font-variant-numeric: tabular-nums; }
 .coin::before { content: ''; width: .95em; height: .95em; border-radius: 50%; background: radial-gradient(circle, #ffe08a 0 32%, #c97f06 34% 46%, var(--acc) 48%); box-shadow: 0 0 0 .1em rgba(0,0,0,.35); }
 .cats { clear: both; padding-top: .6rem; } #menu .cats .opt { padding: .45rem .8rem; }
-.show { position: relative; height: 15rem; margin: 1rem 0; background: linear-gradient(100deg, #22303a, #141c21 70%); overflow: hidden; } .show.uni { height: auto; min-height: 8rem; }
-.show > div { position: relative; display: grid; gap: .35rem; justify-items: start; padding: 1rem 1.3rem; pointer-events: none; } .show > div > * { pointer-events: auto; } .show b { font: italic 700 1.7rem/1.1 var(--display); } .show em { font-style: normal; color: var(--bad); }
-.show .btn { margin-top: .5rem; display: flex; gap: .8rem; align-items: center; } .btn .coin::before { background: radial-gradient(circle, #fff3cc 0 32%, #7a4b00 34% 46%, #fff3cc 48%); }
+#menu .show { position: relative; height: 15rem; margin: 1rem 0; background: linear-gradient(100deg, #22303a, #141c21 70%); overflow: hidden; } #menu .show.uni { height: auto; min-height: 8rem; }
+#menu .show > div { position: relative; display: grid; gap: .35rem; justify-items: start; padding: 1rem 1.3rem; pointer-events: none; } #menu .show > div > * { pointer-events: auto; } #menu .show b { font: italic 700 1.7rem/1.1 var(--display); } #menu .show em { font-style: normal; color: var(--bad); }
+#menu .show .btn { margin-top: .5rem; display: flex; gap: .8rem; align-items: center; } .btn .coin::before { background: radial-gradient(circle, #fff3cc 0 32%, #7a4b00 34% 46%, #fff3cc 48%); }
 .gunView { position: absolute; inset: 0; width: 100% !important; height: 100% !important; cursor: grab; } .gunView:active { cursor: grabbing; }
 .rar { font-style: normal; font-weight: 700; padding: .1rem .6rem; background: var(--r); color: #14100a; }
 .skins { display: grid; grid-template-columns: repeat(4, 1fr); gap: .7rem; }
@@ -146,3 +146,6 @@ body:has(#menu.pause:not(.hide)) #hud { opacity: 0; }
 .fav { display: flex; align-items: center; gap: 1rem; } .fav img { height: 2.2rem; } .fav span { color: var(--dim); } .fav b { font: 700 1.3rem var(--display); }
 #menu .skin span, #menu .skin small { font-family: inherit; } #menu .skin { font-family: inherit; }
 .p-perfil .nums { grid-template-columns: repeat(4, 1fr); }
+#menu .mode, #menu input, #menu select { font-family: inherit; }
+.mode.full { grid-column: 1 / -1; } .custom { margin-top: .4rem; }
+#menu .tog[aria-pressed=false] { color: var(--dim); text-decoration: line-through; }
