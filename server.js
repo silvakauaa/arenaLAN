@@ -13,7 +13,7 @@ const { execFile, exec } = require('node:child_process');
 /*INLINE*/ const WP = require('./public/shared/weapons.js');
 const { WORLD, setMap, MAP_LIST, POSTURES, PROTO, MAX_REWIND, MAX_SPEED, GRAVITY, PLAYER_COLORS, TEAM_NAMES,
         move, free, rayWorld, rayWorldHit, rayBox, playerBoxes, los, stepGrenade } = M;
-const { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, GRENADE_SPEED, PERKS, STREAKS, damageAt, partMult, reloadTime, reserveFor } = WP;
+const { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, GRENADE_SPEED, PERKS, STREAKS, SKINS, CAMOS, damageAt, partMult, reloadTime, reserveFor } = WP;
 
 // ---------- Configuração (argumentos: porta bots dificuldade) ou arena-config.json ao lado do exe
 let sea = null;
@@ -60,7 +60,8 @@ const PUB = path.join(__dirname, 'public');
 const THREE_BUILD = path.join(__dirname, 'node_modules', 'three', 'build');
 const THREE_ADDONS = path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-                '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+                '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+                '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg' };
 const cache = new Map();
 function diskPath(route) {
   let base = PUB, rel = route;
@@ -176,6 +177,8 @@ function sanitizeLoadout(lo) {
     s: SECONDARIES.includes(lo.s | 0) ? lo.s | 0 : SECONDARIES[0],
     g: GRENADES[lo.g | 0] ? lo.g | 0 : 0,
     k: PERKS[lo.k | 0] ? lo.k | 0 : 0,
+    sk: SKINS[lo.sk | 0] ? lo.sk | 0 : 0,
+    cm: CAMOS[lo.cm | 0] ? lo.cm | 0 : 0,
   };
 }
 function newPlayer(name, color, conn, bot, lo) {
@@ -794,7 +797,7 @@ function snapshot(t) {
   for (const q of players.values()) {
     const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0);
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
-            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits]);
+            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm]);
   }
   const snap = { t: 's', ts: +t.toFixed(4), st: state, tl, p, sc: teamScore };
   if (mode === 'dom') snap.fl = flags.map(f => [f.owner, f.cap, Math.round(f.prog * 100), f.contested ? 1 : 0]);
@@ -945,7 +948,7 @@ server.on('upgrade', (req, socket) => {
 startMatch(true);
 for (let i = 0; i < NBOTS; i++) {
   const b = newPlayer(`Bot ${BOT_NAMES[i % BOT_NAMES.length]}`, i % PLAYER_COLORS.length, null, true,
-                      { p: pick([0, 0, 1, 1, 2, 3]), s: 0, g: Math.random() < 0.8 ? 0 : 1, k: i % 4 });
+                      { p: pick([0, 0, 1, 1, 2, 3]), s: 5, g: Math.random() < 0.8 ? 0 : 1, k: i % 4, sk: i % 6, cm: i % 7 });
   assignTeam(b);
 }
 

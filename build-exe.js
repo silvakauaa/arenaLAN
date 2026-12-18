@@ -7,7 +7,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const ROOT = __dirname, DIST = path.join(ROOT, 'dist'), TMP = path.join(DIST, 'build');
+// --saida=pasta permite gerar em outra pasta (ex.: quando o ArenaLAN.exe de dist/ está aberto)
+const outArg = (process.argv.find(a => a.startsWith('--saida=')) || '').slice(8);
+const ROOT = __dirname, DIST = path.join(ROOT, outArg || 'dist'), TMP = path.join(DIST, 'build');
 const PUB = path.join(ROOT, 'public'), ADDONS = path.join(ROOT, 'node_modules/three/examples/jsm');
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(TMP, { recursive: true });

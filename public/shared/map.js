@@ -15,7 +15,7 @@ export const PLAYER_H = POSTURES[0].h;
 export const EYE = POSTURES[0].eye;
 
 // ---------- Rede
-export const PROTO = 3;           // versão do protocolo; cliente e servidor precisam bater
+export const PROTO = 4;           // versão do protocolo; cliente e servidor precisam bater
 export const INTERP_DELAY = 0.1;  // s: outros jogadores são desenhados 100 ms no passado
 // s: quanto o servidor pode "voltar no tempo" para validar um tiro. Precisa cobrir INTERP_DELAY + ping:
 // 0,35 s aceita ping de até ~250 ms (na LAN o ping costuma ser < 10 ms).

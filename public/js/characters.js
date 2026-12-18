@@ -71,7 +71,7 @@ function gunModel(w) {
 }
 
 const SKIN = 0xc99a78;
-export function makeSoldier(name, colorIdx, team, ally) {
+function makeBoxSoldier(name, colorIdx, team, ally) {
   const tc = team ? TEAM_COLORS[team] : PLAYER_COLORS[colorIdx] ?? 0xcccccc;
   // uniforme: camuflagem por time (cinza-azulado x areia) e colete escuro
   const uni = mat(team === 2 ? 0x7a6c52 : team === 1 ? 0x56605f : 0x5d6152);
@@ -126,7 +126,7 @@ export function makeSoldier(name, colorIdx, team, ally) {
   return { root, body, hips, spine, head, arms, gunHolder, L, R, label, marker, gunId: -1, gun: null,
            phase: 0, ps: 0, deadT: 0, speed: 0, lean: 0 };
 }
-export function setGun(m, w) {
+function setBoxGun(m, w) {
   if (m.gunId === w) return;
   if (m.gun) m.gunHolder.remove(m.gun.g);
   m.gun = gunModel(w); m.gun.g.traverse(o => { o.castShadow = true; });
@@ -135,7 +135,7 @@ export function setGun(m, w) {
 export function removeSoldier(m) { scene.remove(m.root); }
 
 // st: {x,y,z,yaw,pitch,ps,lean,alive}, speed em m/s
-export function animateSoldier(m, st, speed, dt) {
+function animateBoxSoldier(m, st, speed, dt) {
   m.root.position.set(st.x, st.y, st.z);
   m.root.rotation.y = st.yaw;
   m.ps = damp(m.ps, st.ps, 10, dt);
@@ -170,3 +170,142 @@ export function animateSoldier(m, st, speed, dt) {
   m.body.position.z = prone * 0.95;   // o corpo gira pelos pés; recua para centralizar como as hitboxes
   if (prone > 0.5) { m.L.hip.rotation.x = sw * 0.3; m.R.hip.rotation.x = -sw * 0.3; m.L.knee.rotation.x = 0; m.R.knee.rotation.x = 0; m.arms.rotation.x = 1.3 + st.pitch * 0.5; }
 }
+
+// ======================================================================
+// Soldado com o rig animado (manequim CC0) — usado quando os assets carregaram.
+import { A, gunWithCamo } from './assets.js';
+import * as R from './rig.js';
+import { GUN_SPECS } from './gunspecs.js';
+import { SKINS, CAMOS } from '../shared/weapons.js';
+
+const UP = new THREE.Vector3(0, 1, 0);
+function rotateBoneWorld(bone, axisW, ang) {
+  const pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  const q = new THREE.Quaternion().setFromAxisAngle(axisW, ang);
+  const wq = bone.getWorldQuaternion(new THREE.Quaternion());
+  bone.quaternion.copy(pq.invert().multiply(q.multiply(wq)));
+  bone.updateMatrixWorld(true);
+}
+const gearMat = new Map();
+function gm(c, rough = 0.8, metal = 0.05) { const k = `${c}|${rough}`; if (!gearMat.has(k)) gearMat.set(k, registerMaterial(new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal }))); return gearMat.get(k); }
+// capacete, colete e faixas posicionados no mundo (pose de repouso) e presos aos ossos
+function addGear(rig, skin, teamColor) {
+  const b = rig.bones;
+  rig.mixer.update(0); rig.root.updateMatrixWorld(true);
+  const put = (bone, mesh, worldPos) => { mesh.position.copy(worldPos); mesh.castShadow = true; rig.root.add(mesh); mesh.updateMatrixWorld(true); bone.attach(mesh); };
+  const head = b.Head.getWorldPosition(new THREE.Vector3());
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), gm(skin.joints, 0.6));
+  helmet.scale.set(1, 0.85, 1.12);
+  put(b.Head, helmet, head.clone().add(new THREE.Vector3(0, 0.13, 0.0)));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.012, 6, 20), gm(skin.joints, 0.6)); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1.12, 1);
+  put(b.Head, rim, head.clone().add(new THREE.Vector3(0, 0.13, 0.0)));
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.2), gm(teamColor, 0.6));
+  put(b.Head, band, head.clone().add(new THREE.Vector3(0.13, 0.17, 0)));
+  const chest = b.spine_03.getWorldPosition(new THREE.Vector3());
+  const vest = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.34, 0.28), gm(skin.joints, 0.85));
+  put(b.spine_03, vest, chest.clone().add(new THREE.Vector3(0, 0.05, 0.02)));
+  for (const [x, z] of [[-0.1, 0.16], [0.1, 0.16], [0, 0.16]]) {
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.05), gm(skin.main, 0.9));
+    put(b.spine_03, pouch, chest.clone().add(new THREE.Vector3(x, -0.03, z)));
+  }
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.14), gm(skin.main, 0.9));
+  put(b.spine_03, pack, chest.clone().add(new THREE.Vector3(0, 0.0, -0.19)));
+  for (const s of ['l', 'r']) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.11), gm(teamColor, 0.6));
+    const p = b['upperarm_' + s].getWorldPosition(new THREE.Vector3()).lerp(b['lowerarm_' + s].getWorldPosition(new THREE.Vector3()), 0.35);
+    put(b['upperarm_' + s], arm, p);
+  }
+}
+function makeRigSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
+  const skin = SKINS[sk] || SKINS[0];
+  const tc = team ? TEAM_COLORS[team] : PLAYER_COLORS[colorIdx] ?? 0xcccccc;
+  const rig = R.createRig(A.soldier, { main: skin.main, joints: skin.joints });
+  for (const m of rig.meshes) registerMaterial(m.material);
+  addGear(rig, skin, tc);
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body); body.add(rig.root);
+  const label = nameSprite(name, tc); label.visible = !!ally; root.add(label);
+  const marker = markerSprite(); root.add(marker);
+  const death = rig.mixer.clipAction(A.soldier.clips.Death01);
+  death.setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true; death.setEffectiveWeight(0);
+  scene.add(root);
+  return { kind: 'rig', root, body, rig, label, marker, death, gunId: -1, gun: null, camo: cm, skin: sk, deadT: 0, ps: 0, lean: 0, speed: 0, far: 0 };
+}
+function setRigGun(m, w) {
+  if (m.gunId === w) return;
+  const id = WEAPONS[w]?.id || 'fuzil';
+  const g = gunWithCamo(id, CAMOS[m.camo]);
+  if (!g) return;
+  R.attachGun(m.rig, g, GUN_SPECS[id]);
+  m.rig.gun.traverse(o => { if (o.isMesh) { o.castShadow = true; [].concat(o.material).forEach(registerMaterial); } });
+  m.gun = { g: m.rig.gun, tip: m.rig.gun.userData.muzzle };
+  m.gunId = w;
+}
+const REF = { Walk_Loop: 1.5, Jog_Fwd_Loop: 4.2, Sprint_Loop: 7.5, Crouch_Fwd_Loop: 1.6 };
+function animateRigSoldier(m, st, speed, dt) {
+  const rig = m.rig;
+  m.root.position.set(st.x, st.y, st.z);
+  m.root.rotation.y = st.yaw + Math.PI;           // o rig olha para +Z; o jogo usa -Z como frente
+  m.ps = damp(m.ps, st.ps, 10, dt);
+  m.lean = damp(m.lean, st.lean || 0, 10, dt);
+  m.speed = damp(m.speed, speed, 8, dt);
+  // morte: clipe completo uma vez
+  if (!st.alive) {
+    if (m.deadT === 0) {
+      for (const a of [...Object.values(rig.lower), ...Object.values(rig.upper)]) a.setEffectiveWeight(0);
+      m.death.reset(); m.death.setEffectiveWeight(1); m.death.play();
+      if (m.gun) m.gun.g.visible = false;
+    }
+    m.deadT += dt;
+    m.body.rotation.x = 0; m.body.position.set(0, 0, 0);
+    rig.mixer.update(dt);
+    m.root.visible = m.deadT < 3.2;
+    return;
+  }
+  if (m.deadT > 0) { m.deadT = 0; m.death.stop(); m.death.setEffectiveWeight(0); if (m.gun) m.gun.g.visible = true; rig.lowW = {}; rig.upW = {}; }
+  m.root.visible = true;
+  // distante: atualiza a animação com menos frequência
+  const camD = m.root.position.distanceTo(scene.userData.camPos || m.root.position);
+  m.far += dt;
+  if (camD > 55 && m.far < 0.1) return;
+  const step = m.far; m.far = 0;
+  // direção do movimento em relação ao olhar (strafe: quadril vira, tronco continua mirando)
+  const prev = m.prevPos || { x: st.x, z: st.z };
+  const mvx = st.x - prev.x, mvz = st.z - prev.z; m.prevPos = { x: st.x, z: st.z };
+  let rel = 0, back = false;
+  if (m.speed > 0.6 && Math.hypot(mvx, mvz) > 1e-4) {
+    const ang = Math.atan2(-mvx, -mvz);              // yaw do movimento (mesma convenção do jogo)
+    rel = ((ang - st.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    if (Math.abs(rel) > Math.PI * 0.6) { back = true; rel = ((rel + Math.PI * 2) % (Math.PI * 2)) - Math.PI; rel = rel > 0 ? rel - Math.PI : rel + Math.PI; }
+    rel = Math.max(-1.1, Math.min(1.1, rel));
+  }
+  m.hip = damp(m.hip || 0, rel, 8, step);
+  const crouch = m.ps > 0.5, prone = m.ps > 1.5;
+  const sp = m.speed;
+  let clip = crouch ? (sp > 0.5 ? 'Crouch_Fwd_Loop' : 'Crouch_Idle_Loop') : sp < 0.5 ? 'Idle_Loop' : sp < 3 ? 'Walk_Loop' : sp < 6.4 ? 'Jog_Fwd_Loop' : 'Sprint_Loop';
+  if (prone) clip = 'Crouch_Idle_Loop';
+  R.blend(rig, 'lower', { [clip]: 1 }, step, 10);
+  if (REF[clip]) rig.lower[clip].timeScale = (back ? -1 : 1) * Math.max(0.6, Math.min(1.7, sp / REF[clip]));
+  R.blend(rig, 'upper', { Pistol_Aim_Neutral: 1 }, step, 10);
+  rig.mixer.update(step);
+  rig.root.updateMatrixWorld(true);
+  const rq = rig.root.getWorldQuaternion(new THREE.Quaternion());
+  const right = new THREE.Vector3(-1, 0, 0).applyQuaternion(rq), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(rq);
+  // quadril gira para a direção do passo; o tronco desfaz o giro para continuar mirando
+  if (Math.abs(m.hip) > 0.01) { rotateBoneWorld(rig.bones.pelvis, UP, m.hip); rotateBoneWorld(rig.bones.spine_01, UP, -m.hip); }
+  // mira para cima/baixo e inclinação pelo tronco
+  const pitch = Math.max(-1.1, Math.min(1.1, st.pitch || 0));
+  rotateBoneWorld(rig.bones.spine_02, right, -pitch * 0.5);
+  rotateBoneWorld(rig.bones.spine_03, right, -pitch * 0.5);
+  if (Math.abs(m.lean) > 0.01) rotateBoneWorld(rig.bones.spine_02, fwd, m.lean * 0.35);
+  // deitado: corpo inteiro tomba para a frente
+  const pr = Math.max(0, Math.min(1, m.ps - 1));
+  m.body.rotation.x = pr * 1.35; m.body.position.set(0, pr * 0.1, -pr * 0.9);
+  R.handsToGun(rig, 1);
+}
+// ---------- Dispatchers: rig quando disponível, caixas como reserva
+export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
+  return A.ok ? makeRigSoldier(name, colorIdx, team, ally, sk, cm) : makeBoxSoldier(name, colorIdx, team, ally);
+}
+export function setGun(m, w) { return m.kind === 'rig' ? setRigGun(m, w) : setBoxGun(m, w); }
+export function animateSoldier(m, st, speed, dt) { return m.kind === 'rig' ? animateRigSoldier(m, st, speed, dt) : animateBoxSoldier(m, st, speed, dt); }

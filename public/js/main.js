@@ -4,7 +4,8 @@ import { G, on, emit, $ } from './state.js';
 import { S, saveSettings } from './settings.js';
 import { setMap, rayWorldHit } from '../shared/map.js';
 import { WEAPONS } from '../shared/weapons.js';
-import { renderer, camera, buildMap, render } from './world.js';
+import { renderer, camera, buildMap, render, scene } from './world.js';
+import { loadAssets } from './assets.js';
 import * as FX from './fx.js';
 import * as AU from './audio.js';
 import { connect, disconnect } from './net.js';
@@ -17,7 +18,8 @@ import { showMenu, hideMenu, currentLoadout, menuOpen } from './menu.js';
 import { VM } from './viewmodel.js';
 import './progression.js';
 
-// mapa de fundo do menu
+// carrega modelos/texturas (com progresso) e monta o mapa de fundo do menu
+await loadAssets(p => { $('loading').textContent = 'CARREGANDO… ' + Math.round(p * 100) + '%'; });
 setMap('arena'); buildMap(); G.mapId = 'arena'; emit('mapready', { map: 'arena', mode: 'tdm' });
 $('loading').classList.add('hide');
 
@@ -102,7 +104,7 @@ on('mort', m => { AU.whistle([m.x, 30, m.z]); });
 
 // modo de teste: entra sozinho e expõe o estado para inspeção automatizada
 if (G.test) {
-  window.__arena = { G, W, keys, S, camera, renderer };
+  window.__arena = { G, W, keys, S, camera, renderer, VM, FP: (await import('./viewmodel.js')).FP };
   setTimeout(() => emit('play'), 300);
 }
 
@@ -124,6 +126,7 @@ function frame() {
     const a = G.nowS * 0.04;
     camera.position.set(Math.sin(a) * 38, 16, Math.cos(a) * 38); camera.lookAt(0, 2, 0);
   }
+  scene.userData.camPos = camera.position;
   FX.update(dt);
   updateHud(dt);
   AU.setListener(camera);

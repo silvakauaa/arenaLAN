@@ -74,3 +74,18 @@ não representa uma Intel Iris Xe. Antes da otimização os soldados custavam ~3
 - A fumaça bloqueia a visão dos bots; para humanos é só visual (como deve ser).
 - O progresso (XP/desbloqueios) fica no navegador de cada jogador; não há conta nem servidor externo.
 - O `.exe` contém o Node.js com a assinatura digital invalidada pelo empacotamento: o SmartScreen/antivírus pode avisar.
+
+## Atualização: modelos, mãos, skins e texturas reais (2026-12-18)
+
+- **Soldados animados** (manequim CC0 da Quaternius, 65 ossos): andar/trotar/correr/agachar com velocidade da animação
+  casada com a velocidade real, andar para trás e de lado (quadril gira, tronco segue a mira), mira para cima/baixo pelo
+  tronco, inclinar, deitar e animação de morte. Capacete, colete, mochila e faixas do time presos aos ossos.
+- **Mãos em 1ª pessoa**: braços do mesmo rig; as duas mãos vão até a arma por IK de dois ossos (empunhadura e guarda-mão),
+  com a mão esquerda indo ao carregador na recarga. Armas reais (CC0) com ponto de mira medido em cada modelo.
+- **Skins**: 6 uniformes e 7 camuflagens de arma, liberados por nível e visíveis para todos (protocolo 4).
+- **Texturas fotográficas** (Poly Haven, CC0) reduzidas para 512 px; as procedurais ficam como reserva.
+- **Peso**: +2,5 MB de assets no total (soldado 1,2 MB com animações enxutas de 4,6 → 1,2 MB; armas 0,74 MB; texturas 0,54 MB).
+- **Validado**: 7/7 testes de rede no protocolo 4; jogo carrega sem erros de JavaScript; capturas conferidas de 1ª pessoa
+  (quadril e mira), soldados em 3ª pessoa, rig na bancada de conversão (fuzil, pistola, SMG, sniper).
+- **Pendente**: mãos em 1ª pessoa usam o manequim (estilo low-poly, mãos largas); não há animações de fuzil próprias no pacote
+  CC0, então a pose vem da mira de pistola + IK. Desempenho com 15 soldados animados precisa ser medido na sua GPU (F3).

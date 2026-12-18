@@ -35,9 +35,10 @@ CONTROLES (todos podem ser trocados em Configurações > Teclas)
   4 radar · 5 morteiro (no ponto da mira) · 6 drone (sequências de abates: 3, 5 e 7)
   Tab placar · T chat geral · Y chat da equipe · F3 desempenho · Esc menu/classes
 
-CLASSES E PROGRESSO
-  Monte até 5 classes (primária, secundária, granada e vantagem). O XP e os
-  desbloqueios ficam salvos no navegador de cada jogador.
+CLASSES, SKINS E PROGRESSO
+  Monte até 5 classes (primária, secundária, granada e vantagem). Na aba Jogar
+  escolha o uniforme (6 skins) e a camuflagem das armas (7). Novos itens são
+  liberados subindo de nível. O XP e os desbloqueios ficam salvos no navegador.
 
 CONFIGURAÇÃO (arena-config.json, ao lado do .exe)
   porta           porta do servidor (padrão 3000)

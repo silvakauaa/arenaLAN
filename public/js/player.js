@@ -6,7 +6,7 @@ import { camera, post } from './world.js';
 import { send, renderTime } from './net.js';
 import { POSTURES, GRAVITY, move, free, findMantle, groundMaterial, rayWorldHit, rayWorld, rayBox, playerBoxes } from '../shared/map.js';
 import { WEAPONS, GRENADES, GRENADE_SPEED, PERKS, reloadTime } from '../shared/weapons.js';
-import { buildViewmodels, showWeapon, muzzleFlash, updateViewmodel, vmKick, muzzleWorld, portWorld } from './viewmodel.js';
+import { buildViewmodels, showWeapon, muzzleFlash, updateViewmodel, vmKick, muzzleWorld, portWorld, setFirstPersonLook } from './viewmodel.js';
 import * as FX from './fx.js';
 import * as AU from './audio.js';
 
@@ -201,6 +201,7 @@ on('sp', m => {
   me.lo = m.lo;
   W.slots = m.guns.map(([w, mag, res]) => ({ w, mag, res }));
   W.cur = 0; W.nades = m.nd; W.reloadEnd = 0; W.nadeAt = 0; W.recP = W.recY = 0; W.burst = 0; W.switchStart = t();
+  setFirstPersonLook(m.lo.sk | 0, m.lo.cm | 0);
   showWeapon(W.slots[0].w);
   AU.setLowHealth(false);
   post.damage = 0;

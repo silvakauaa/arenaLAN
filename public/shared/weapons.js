@@ -60,6 +60,25 @@ export const STREAKS = [
   { id: 'drone', name: 'Drone de reconhecimento', kills: 7, dur: 30, desc: 'Marca os inimigos através das paredes' },
 ];
 
+// Skins de uniforme (cor principal, cor das juntas/equipamento) e camuflagens de arma; liberadas por nível.
+export const SKINS = [
+  { id: 'padrao', name: 'Padrão', main: 0x5b6450, joints: 0x2a2c28, unlock: 1 },
+  { id: 'deserto', name: 'Deserto', main: 0x9a8562, joints: 0x4a3f30, unlock: 3 },
+  { id: 'urbano', name: 'Urbano', main: 0x5f646b, joints: 0x26282c, unlock: 5 },
+  { id: 'floresta', name: 'Floresta', main: 0x3f5a35, joints: 0x232b1f, unlock: 8 },
+  { id: 'noturno', name: 'Noturno', main: 0x2d3340, joints: 0x14161b, unlock: 12 },
+  { id: 'artico', name: 'Ártico', main: 0xb9bec2, joints: 0x4c5257, unlock: 16 },
+];
+export const CAMOS = [
+  { id: 'padrao', name: 'Padrão', color: null, unlock: 1 },
+  { id: 'areia', name: 'Areia', color: 0xa58f68, unlock: 2 },
+  { id: 'oliva', name: 'Oliva', color: 0x55603f, unlock: 4 },
+  { id: 'cinza', name: 'Cinza urbano', color: 0x7b8086, unlock: 6 },
+  { id: 'vermelho', name: 'Vermelho', color: 0x8a2b25, unlock: 10 },
+  { id: 'azul', name: 'Cobalto', color: 0x2c4f7c, unlock: 14 },
+  { id: 'ouro', name: 'Ouro', color: 0xc9a227, metal: true, unlock: 20 },
+];
+
 export function damageAt(W, dist) {
   if (dist <= W.range[0]) return W.dmg[0];
   if (dist >= W.range[1]) return W.dmg[1];

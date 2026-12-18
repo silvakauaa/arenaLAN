@@ -181,3 +181,5 @@ input[type=checkbox] { width: auto; }
 #board tr.me td { color: #ffd76a; font-weight: 700; }
 #board small { opacity: .55; font-size: 10px; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; }
+.chip.lock { opacity: .45; cursor: not-allowed; }
+.chip .dot { margin-right: 6px; }

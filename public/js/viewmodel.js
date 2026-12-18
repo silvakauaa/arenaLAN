@@ -137,7 +137,7 @@ vmCamera.add(VM.root);
   VM.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   VM.flash.visible = false;
 }
-export function buildViewmodels() {
+function buildBoxViewmodels() {
   for (let i = 0; i < WEAPONS.length; i++) {
     const g = new THREE.Group();
     const spec = BUILD[WEAPONS[i].id](g);
@@ -149,13 +149,13 @@ export function buildViewmodels() {
     VM.guns.set(i, { g, spec, hands });
   }
 }
-export function showWeapon(i) {
+function showBoxWeapon(i) {
   for (const [k, v] of VM.guns) v.g.visible = k === i;
   VM.cur = i;
   const v = VM.guns.get(i);
   if (v && VM.flash.parent !== v.g) { v.g.add(VM.flash); VM.flash.position.set(...v.spec.muzzle); }
 }
-export function muzzleFlash() {
+function boxMuzzleFlash() {
   VM.flashT = 0.045;
   VM.flash.visible = true;
   VM.flash.material.rotation = Math.random() * Math.PI;
@@ -164,22 +164,22 @@ export function muzzleFlash() {
 }
 // posição da boca do cano / janela de ejeção no mundo (o vmCamera "coincide" com a câmera principal)
 const _v = new THREE.Vector3();
-export function vmToWorld(local, out = new THREE.Vector3()) {
+function boxVmToWorld(local, out = new THREE.Vector3()) {
   const v = VM.guns.get(VM.cur);
   if (!v) return out.copy(camera.position);
   v.g.updateWorldMatrix(true, false);
   _v.set(...local).applyMatrix4(v.g.matrixWorld);   // coordenadas da cena da arma (= espaço da câmera)
   return out.copy(_v).applyMatrix4(camera.matrixWorld);
 }
-export const muzzleWorld = out => vmToWorld(VM.guns.get(VM.cur)?.spec.muzzle || [0, 0, -0.5], out);
-export const portWorld = out => vmToWorld(VM.guns.get(VM.cur)?.spec.port || [0, 0, 0], out);
+const boxMuzzleWorld = out => boxVmToWorld(VM.guns.get(VM.cur)?.spec.muzzle || [0, 0, -0.5], out);
+const boxPortWorld = out => boxVmToWorld(VM.guns.get(VM.cur)?.spec.port || [0, 0, 0], out);
 
 // estado de animação (molas)
 const A = { swayX: 0, swayY: 0, bob: 0, kickZ: 0, kickRX: 0, kickRZ: 0, sprint: 0, land: 0, inspect: 0, switchK: 0, leanK: 0, pump: 0 };
 const HIP = new THREE.Vector3(0.19, -0.19, -0.52);
 // s: { ads, sprint, speed, ground, lookDX, lookDY, reload (0..1 ou -1), reloadEmpty, switching (0..1), inspect (0..1 ou -1),
 //      land, lean, crouch, breath, scoped, visible }
-export function updateViewmodel(dt, s, time) {
+function updateBoxViewmodel(dt, s, time) {
   const v = VM.guns.get(VM.cur);
   if (!v) return;
   VM.root.visible = s.visible && !s.scoped;
@@ -236,11 +236,140 @@ export function updateViewmodel(dt, s, time) {
   vmCamera.fov = lerp(54, WEAPONS[VM.cur].scope ? 38 : 44, ads);
   vmCamera.updateProjectionMatrix();
 }
-export function vmKick(W) {
+function boxVmKick(W) {
   const r = W.recoil;
   A.kickZ += 0.035 + r.scale * 2.2;
   A.kickRX += r.scale * 6 * (0.8 + Math.random() * 0.4);
   A.kickRZ += (Math.random() - 0.5) * r.h * 0.04;
   if (W.id === 'escopeta') A.pump = 0.45;
   if (W.id === 'sniper') A.pump = 0.6;
+}
+
+// ======================================================================
+// 1ª pessoa com os braços do rig (manequim CC0) e armas reais (CC0) — usado quando os assets carregaram.
+import { A as AS, gunWithCamo } from './assets.js';
+import * as R from './rig.js';
+import { GUN_SPECS } from './gunspecs.js';
+import { SKINS, CAMOS } from '../shared/weapons.js';
+
+export const FP = { rig: null, holder: null, id: null, sightOff: new THREE.Vector3(), cur: -1, skin: 0, camo: 0, eyeFix: new THREE.Vector3() };
+const HIPS = { pistola: [0.11, -0.13, -0.36], smg: [0.12, -0.15, -0.35], fuzil: [0.13, -0.155, -0.35], escopeta: [0.13, -0.155, -0.34], dmr: [0.14, -0.16, -0.33], sniper: [0.14, -0.16, -0.32] };
+const S2 = { swayX: 0, swayY: 0, bob: 0, kickZ: 0, kickRX: 0, kickRZ: 0, sprint: 0, land: 0, inspect: 0, lean: 0, pump: 0 };
+function fpBuild(skin = 0) {
+  if (FP.rig) VM.root.remove(FP.rig.root);
+  const sk = SKINS[skin] || SKINS[0];
+  FP.rig = R.createRig(AS.soldier, { main: sk.main, joints: sk.joints });
+  for (const m of FP.rig.meshes) m.castShadow = false;
+  FP.rig.root.rotation.y = Math.PI;
+  FP.rig.root.scale.setScalar(0.9);
+  VM.root.add(FP.rig.root);
+  FP.skin = skin; FP.id = null;
+}
+export function setFirstPersonLook(skin, camo) {
+  if (!AS.ok) return;
+  if (!FP.rig || skin !== FP.skin) fpBuild(skin);
+  if (camo !== FP.camo) { FP.camo = camo; FP.id = null; }
+  const i = VM.cur; VM.cur = -1; if (i >= 0) showWeapon(i);
+}
+function fpShow(i) {
+  const id = WEAPONS[i].id;
+  if (FP.id === id) return;
+  if (!FP.rig) fpBuild(FP.skin);
+  const g = gunWithCamo(id, CAMOS[FP.camo]);
+  R.attachGun(FP.rig, g, GUN_SPECS[id]);
+  FP.holder = FP.rig.gun;
+  FP.holder.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+  // olho na origem: alinha a cabeça do rig (pose de repouso) com a câmera
+  FP.rig.root.position.set(0, 0, 0); VM.root.updateMatrixWorld(true);
+  const eye = FP.rig.bones.Head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.08, -0.12));
+  const local = VM.root.worldToLocal(eye.clone());
+  FP.rig.root.position.sub(local);
+  // a arma passa a viver no espaço da câmera
+  VM.root.add(FP.holder);
+  FP.holder.position.set(0, 0, 0); FP.holder.quaternion.set(0, 1, 0, 0); FP.holder.updateMatrixWorld(true);
+  FP.sightOff.copy(FP.holder.worldToLocal(FP.holder.userData.sight.getWorldPosition(new THREE.Vector3())));
+  if (VM.flash.parent) VM.flash.parent.remove(VM.flash);
+  FP.holder.userData.muzzle.add(VM.flash);
+  VM.flash.position.set(0, 0, 0);
+  VM.flash.scale.setScalar(0.15 / FP.holder.userData.muzzle.getWorldScale(new THREE.Vector3()).x);
+  FP.id = id;
+}
+function fpUpdate(dt, s, time) {
+  if (!FP.holder) return;
+  VM.root.visible = s.visible && !s.scoped;
+  if (VM.flashT > 0) { VM.flashT -= dt; if (VM.flashT <= 0) VM.flash.visible = false; }
+  const id = FP.id, W = WEAPONS[VM.cur];
+  const ads = s.ads, hip = 1 - ads;
+  S2.swayX = damp(S2.swayX, clamp(-s.lookDX * 0.0016, -0.07, 0.07), 9, dt);
+  S2.swayY = damp(S2.swayY, clamp(-s.lookDY * 0.0016, -0.07, 0.07), 9, dt);
+  if (s.ground) S2.bob += dt * (s.speed * 1.35 + 0.5);
+  const bobAmp = Math.min(1, s.speed / 6) * (0.15 + 0.85 * hip);
+  S2.sprint = damp(S2.sprint, s.sprint, 10, dt);
+  S2.land = damp(S2.land, 0, 8, dt); if (s.land) S2.land = Math.min(S2.land + s.land, 0.1);
+  S2.kickZ = damp(S2.kickZ, 0, 16, dt); S2.kickRX = damp(S2.kickRX, 0, 14, dt); S2.kickRZ = damp(S2.kickRZ, 0, 12, dt);
+  S2.lean = damp(S2.lean, s.lean, 10, dt);
+  S2.inspect = damp(S2.inspect, s.inspect > 0 ? Math.sin(Math.min(1, s.inspect) * Math.PI) : 0, 6, dt);
+  // rotação da arma: frente = -Z (quaternion de 180° em Y) + sway/recuo/corrida/recarga
+  let rx = S2.kickRX + S2.swayY * 1.2 * hip - S2.sprint * 0.5, ry = S2.swayX * 1.6 * hip + S2.sprint * 0.7 + S2.inspect * 0.9, rz = S2.kickRZ + S2.sprint * 0.3 + S2.lean * 0.2 * hip + S2.inspect * 0.5;
+  let reloadTilt = 0;
+  if (s.reload >= 0) { reloadTilt = Math.sin(Math.min(1, s.reload * 1.1) * Math.PI); rz += reloadTilt * 0.55; rx += reloadTilt * 0.25; }
+  if (s.switching > 0) rx -= Math.sin(s.switching * Math.PI) * 1.1;
+  if (S2.pump > 0) { S2.pump -= dt; const k = Math.sin(Math.max(0, Math.min(1, 1 - S2.pump / 0.5)) * Math.PI); rx += k * 0.12; }
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, Math.PI + ry, rz, 'YXZ'));
+  FP.holder.quaternion.copy(q);
+  // posição: quadril -> mira (ponto de mira da arma no eixo da câmera)
+  const hipP = new THREE.Vector3(...(HIPS[id] || HIPS.fuzil));
+  const adsP = new THREE.Vector3(0, 0, -(W.scope ? 0.24 : id === 'pistola' ? 0.3 : 0.22)).sub(FP.sightOff.clone().applyQuaternion(q));
+  const pos = hipP.lerp(adsP, ads);
+  pos.x += Math.sin(S2.bob) * 0.012 * bobAmp + S2.swayX * 0.4 * hip + S2.sprint * 0.03;
+  pos.y += -Math.abs(Math.cos(S2.bob)) * 0.014 * bobAmp + Math.sin(time * 1.4) * 0.002 * hip + S2.swayY * 0.3 * hip - S2.land - S2.sprint * 0.06 - reloadTilt * 0.04;
+  pos.z += S2.kickZ;
+  if (s.switching > 0) pos.y -= Math.sin(s.switching * Math.PI) * 0.25;
+  if (s.breath) { pos.x += Math.sin(time * 1.1) * 0.0025 * s.breath; pos.y += Math.sin(time * 2.2) * 0.0018 * s.breath; }
+  FP.holder.position.copy(pos);
+  FP.holder.updateMatrixWorld(true);
+  // braços: pose base + IK até a arma; na recarga a mão esquerda vai ao carregador e volta
+  FP.rig.mixer.update(dt);
+  let extra = null, wLeft = S2.sprint > 0.6 ? 0.6 : 1;
+  if (s.reload >= 0 && FP.holder.userData.mag) {
+    const r = s.reload;
+    const magW = FP.holder.userData.mag.getWorldPosition(new THREE.Vector3());
+    const foreW = FP.holder.userData.fore.getWorldPosition(new THREE.Vector3());
+    const toMag = magW.sub(foreW);
+    let k = 0, drop = 0;
+    if (r < 0.25) k = r / 0.25; else if (r < 0.45) { k = 1; drop = (r - 0.25) / 0.2; } else if (r < 0.65) { k = 1; drop = 1 - (r - 0.45) / 0.2; } else if (r < 0.8) k = 1 - (r - 0.65) / 0.15;
+    extra = toMag.multiplyScalar(k).add(new THREE.Vector3(0, -0.22 * Math.sin(drop * Math.PI / 2), 0.05 * drop));
+  }
+  R.handsToGun(FP.rig, wLeft, extra);
+  vmCamera.fov = lerp(54, W.scope ? 38 : 44, ads);
+  vmCamera.updateProjectionMatrix();
+}
+const _w = new THREE.Vector3();
+function fpPoint(k, out) {
+  const o = FP.holder?.userData[k];
+  if (!o) return out.copy(camera.position);
+  VM.root.updateMatrixWorld(true);
+  return out.copy(o.getWorldPosition(_w)).applyMatrix4(camera.matrixWorld);
+}
+// ---------- Dispatchers
+export function buildViewmodels() { buildBoxViewmodels(); }
+export function showWeapon(i) {
+  if (AS.ok) {
+    for (const [, v] of VM.guns) v.g.visible = false;
+    VM.cur = i; fpShow(i); return;
+  }
+  showBoxWeapon(i);
+}
+export function muzzleFlash() {
+  VM.flashT = 0.045; VM.flash.visible = true; VM.flash.material.rotation = Math.random() * Math.PI;
+  if (!AS.ok) { const s = 0.12 + Math.random() * 0.08; VM.flash.scale.set(s, s, s); }
+}
+export const muzzleWorld = out => (AS.ok ? fpPoint('muzzle', out) : boxMuzzleWorld(out));
+export const portWorld = out => (AS.ok ? fpPoint('sight', out) : boxPortWorld(out));
+export function updateViewmodel(dt, s, time) { return AS.ok ? fpUpdate(dt, s, time) : updateBoxViewmodel(dt, s, time); }
+export function vmKick(W) {
+  if (!AS.ok) return boxVmKick(W);
+  const r = W.recoil;
+  S2.kickZ += 0.03 + r.scale * 2; S2.kickRX += r.scale * 5 * (0.8 + Math.random() * 0.4); S2.kickRZ += (Math.random() - 0.5) * r.h * 0.04;
+  if (W.id === 'escopeta' || W.id === 'sniper') S2.pump = 0.5;
 }

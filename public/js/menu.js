@@ -1,7 +1,7 @@
 // Menu principal / pausa: jogar (com salas da LAN), classes, configurações (inclusive teclas) e progresso.
 import { G, $, esc, hex, emit, on } from './state.js';
 import { S, saveSettings, PRESETS, KEY_LABELS, keyName, DEFAULT_KEYS } from './settings.js';
-import { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, PERKS } from '../shared/weapons.js';
+import { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, PERKS, SKINS, CAMOS } from '../shared/weapons.js';
 import { PLAYER_COLORS } from '../shared/map.js';
 import { PROG, levelInfo, level, unlocked, MAX_LEVEL } from './progression.js';
 import { setVolumes, uiSfx } from './audio.js';
@@ -23,6 +23,7 @@ export function currentLoadout() {
   return {
     p: unlocked(WEAPONS[c.p]) ? c.p : 0, s: SECONDARIES.includes(c.s) ? c.s : 5,
     g: unlocked(GRENADES[c.g]) ? c.g : 0, k: unlocked(PERKS[c.k]) ? c.k : 0,
+    sk: unlocked(SKINS[S.skin | 0]) ? S.skin | 0 : 0, cm: unlocked(CAMOS[S.camo | 0]) ? S.camo | 0 : 0,
   };
 }
 
@@ -61,12 +62,15 @@ function render() {
     body.innerHTML = `
       <label>Seu nome</label><input id="name" maxlength="16" value="${esc(S.name)}">
       <label>Cor (modo todos contra todos)</label><div id="swatches">${PLAYER_COLORS.map((c, i) => `<div class="sw ${i === S.color ? 'on' : ''}" data-i="${i}" style="background:${hex(c)}"></div>`).join('')}</div>
+      <label>Uniforme</label><div class="classPick">${SKINS.map((k, i) => chip('skin', i, k.name, k.main, !unlocked(k) && k.unlock)).join('')}</div>
+      <label>Camuflagem das armas</label><div class="classPick">${CAMOS.map((k, i) => chip('camo', i, k.name, k.color ?? 0x2e3135, !unlocked(k) && k.unlock)).join('')}</div>
       <label>Classe</label><div class="classPick">${S.classes.map((c, i) => `<button class="cls ${i === S.classIdx ? 'on' : ''}" data-i="${i}">${esc(c.name)}<small>${esc(WEAPONS[currentLoadoutOf(c).p].name)}</small></button>`).join('')}</div>
       <label>Salas na rede local</label><div id="servers"><small>Procurando...</small></div>
       <div class="keys">WASD mover · Shift correr (2x: corrida tática) · C agachar/deslizar · Z deitar · Espaço pular/escalar · Q/E inclinar<br>
       Botão direito mirar · R recarregar · G granada · 1/2 armas · 4/5/6 sequências · I inspecionar · Tab placar · T/Y chat · F3 desempenho</div>`;
     $('name').oninput = e => { S.name = e.target.value.trim().slice(0, 16); };
     for (const d of body.querySelectorAll('.sw')) d.onclick = () => { S.color = +d.dataset.i; render(); };
+    for (const d of body.querySelectorAll('.chip:not(.lock)')) d.onclick = () => { S[d.dataset.k] = +d.dataset.i; saveSettings(); sendLoadout(); render(); };
     for (const d of body.querySelectorAll('.cls')) d.onclick = () => { S.classIdx = +d.dataset.i; saveSettings(); sendLoadout(); render(); };
     loadServers();
   } else if (tab === 'classes') {
@@ -122,6 +126,10 @@ function render() {
         <h4>Medalhas</h4><div class="medals">${medals.length ? medals.map(([n, c]) => `<span>${esc(n)} <b>×${c}</b></span>`).join('') : '<span class="muted">Nenhuma ainda.</span>'}</div>
       </div>`;
   }
+}
+function chip(k, i, name, color, lockLvl) {
+  const on = (S[k] | 0) === i;
+  return `<button class="cls chip ${on ? 'on' : ''} ${lockLvl ? 'lock' : ''}" data-k="${k}" data-i="${i}"><span class="dot" style="background:${hex(color)}"></span>${esc(name)}${lockLvl ? ` <small>🔒 nível ${lockLvl}</small>` : ''}</button>`;
 }
 function currentLoadoutOf(c) { return { p: unlocked(WEAPONS[c.p]) ? c.p : 0 }; }
 function slider(id, label, min, max, step) {

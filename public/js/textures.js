@@ -1,5 +1,6 @@
 // Texturas procedurais (canvas): cor + normal map derivado da altura. Nada de imagens externas.
 import * as THREE from 'three';
+import { A } from './assets.js';
 
 const SIZE = 256;
 // ruído de valor suave, determinístico por semente
@@ -96,6 +97,9 @@ const RECIPES = {
 const cache = new Map();
 export function texture(name) {
   if (cache.has(name)) return cache.get(name);
+  // textura fotográfica (CC0, Poly Haven) quando carregada; senão, a procedural
+  const ph = A.tex[name];
+  if (ph?.map) { const t = { map: ph.map, normalMap: ph.normalMap || generate(() => ({ r: 128, g: 128, b: 128, h: 0 })).normalMap }; cache.set(name, t); return t; }
   const recipe = RECIPES[name] || RECIPES.concreto;
   const seed = [...name].reduce((s, c) => s + c.charCodeAt(0), 0);
   const t = generate(recipe(makeNoise(seed), makeNoise(seed * 7 + 3)), name === 'tijolo' ? 3 : name === 'metal' ? 2.5 : 1.6);
@@ -103,6 +107,6 @@ export function texture(name) {
   return t;
 }
 // metros por repetição da textura
-export const TEX_SCALE = { concreto: 4, tijolo: 3, metal: 3, madeira: 2.5, asfalto: 6, terra: 8 };
+export const TEX_SCALE = { concreto: 3, tijolo: 2.2, metal: 2.5, madeira: 2.2, asfalto: 4, terra: 5 };
 export const ROUGHNESS = { concreto: 0.92, tijolo: 0.9, metal: 0.55, madeira: 0.8, asfalto: 0.95, terra: 1 };
 export const METALNESS = { metal: 0.55 };

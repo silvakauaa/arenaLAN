@@ -7,11 +7,12 @@ import { footstep } from './audio.js';
 
 function ensure(r) {
   const [id, name, color, , , , , , , , , , , , team] = r;
+  const sk = r[19] | 0, cm = r[20] | 0;
   let o = G.others.get(id);
   const ally = G.teams && team === G.team;
-  if (o && (o.team !== team || o.ally !== ally)) { removeSoldier(o.model); G.others.delete(id); o = null; }
+  if (o && (o.team !== team || o.ally !== ally || o.sk !== sk || o.cm !== cm)) { removeSoldier(o.model); G.others.delete(id); o = null; }
   if (!o) {
-    o = { id, name, team, ally, model: makeSoldier(name, color, team, ally), buf: [], c: null, alive: false, step: 0, lastPos: null, silent: false };
+    o = { id, name, team, ally, sk, cm, model: makeSoldier(name, color, team, ally, sk, cm), buf: [], c: null, alive: false, step: 0, lastPos: null, silent: false };
     G.others.set(id, o);
   }
   return o;

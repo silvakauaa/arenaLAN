@@ -42,7 +42,7 @@ export function updateKillcam(dt) {
     for (const id of Object.keys(data.pl).map(Number)) {
       if (id === data.k) continue;
       const r = G.roster.find(x => x[0] === id);
-      const m = makeSoldier(r ? r[1] : '?', r ? r[2] : 0, r ? r[14] : 0, false);
+      const m = makeSoldier(r ? r[1] : '?', r ? r[2] : 0, r ? r[14] : 0, false, r ? r[19] | 0 : 0, r ? r[20] | 0 : 0);
       setGun(m, r ? r[9] : 0);
       temps.set(id, m);
     }
