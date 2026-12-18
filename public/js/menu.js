@@ -107,7 +107,7 @@ export function wallet() {
 // código da sala, modo e botões que dependem da conexão
 function roomBar() {
   $('inviteDot').classList.toggle('hide', !L?.inv.length);
-  $('pickMode').innerHTML = `<small>Selecionar modo</small>${esc(L ? L.room.mn : 'Sem conexão')}`;
+  $('pickMode').innerHTML = `<small>Selecionar modo</small>${esc(!L ? 'Sem conexão' : L.room.pers ? 'Personalizado' : L.room.mn)}`;
   const box = $('roomBox');
   if (!box) return;
   box.innerHTML = L ? `<div><small>Sala de ${esc(L.room.nome)}</small><b class="code">${esc(L.room.cod)}</b></div><button class="btn" id="copyCode">Copiar</button>

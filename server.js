@@ -56,6 +56,9 @@ const mapList = (() => {
 if (!modeList.length) modeList.push('tdm');
 if (!mapList.length) mapList.push(MAP_LIST[0].id);
 const matchTime = mode => Number(argVal('tempo') || cfg.tempoPartida || MODES[mode].time);
+// Regras do modo Personalizado na partida atual: { min, lim, bots, armas:[índices das primárias] } ou null.
+let rules = null;
+const matchLimit = () => rules?.lim ?? MODES[mode].limit;
 
 // ---------- Arquivos estáticos: em dev, do disco; no .exe, dos assets embutidos (chave = rota)
 const PUB = path.join(__dirname, 'public');
@@ -198,7 +201,9 @@ function newPlayer(name, color, conn, bot, lo) {
 }
 function perkId(p) { return PERKS[p.lo.k].id; }
 function equip(p) {
-  if (p.nextLo) { p.lo = p.nextLo; p.nextLo = null; }
+  // p.want guarda o que o jogador escolheu; p.lo é o que ele usa (o Personalizado pode trocar a arma proibida)
+  p.want = p.nextLo || p.want || p.lo; p.nextLo = null; p.lo = p.want;
+  if (rules && !rules.armas.includes(p.lo.p)) p.lo = { ...p.want, p: rules.armas[p.bot ? Math.floor(Math.random() * rules.armas.length) : 0], cm: 0 };
   const perk = perkId(p);
   p.guns = [p.lo.p, p.lo.s].map(w => ({ w, mag: WEAPONS[w].mag, res: reserveFor(WEAPONS[w], perk), reloadEnd: 0, lastShot: -9 }));
   p.cur = 0;
@@ -306,8 +311,8 @@ function onKill(v, a, w, head, opt) {
 function checkLimit() {
   const md = MODES[mode];
   if (state !== 'play') return;
-  if (md.teams) { if (teamScore[1] >= md.limit || teamScore[2] >= md.limit) endMatch(); }
-  else for (const p of players.values()) if (p.k >= md.limit) { endMatch(); break; }
+  if (md.teams) { if (teamScore[1] >= matchLimit() || teamScore[2] >= matchLimit()) endMatch(); }
+  else for (const p of players.values()) if (p.k >= matchLimit()) { endMatch(); break; }
 }
 function sendKillcam(v, a, t) {
   const from = t - 3.5, pl = {};
@@ -758,19 +763,20 @@ function updateProjectiles(dt, t) {
 }
 
 // ---------- Ciclo da partida
-// Escolha do dono da sala no lobby: { mode, map }; null = rodízio configurado.
+// Escolha do dono da sala no lobby: { mode, map, rules }; null = rodízio configurado.
 let choice = null;
 const matchPick = r => ({ mode: choice?.mode || modeList[r % modeList.length], map: choice?.map || mapList[r % mapList.length] });
 function startMatch(first) {
   const t = now();
   if (!first) rot++;
   const pk = matchPick(rot);
-  mode = pk.mode;
+  mode = pk.mode; rules = choice?.rules || null;
   setMap(pk.map);
   buildNav();
-  state = 'play'; nextPending = false; matchEnd = t + matchTime(mode); firstBlood = false;
+  state = 'play'; nextPending = false; matchEnd = t + (rules ? rules.min * 60 : matchTime(mode)); firstBlood = false;
   teamScore = [0, 0, 0]; tags = []; nades = []; smokes = []; mortars = []; reveals = []; fxLog = []; domTick = 0;
   flags = WORLD.flags.map(() => ({ owner: 0, cap: 0, prog: 0, contested: false }));
+  setBots(rules?.bots ?? NBOTS);
   balanceTeams();
   for (const p of players.values()) {
     Object.assign(p, { k: 0, d: 0, score: 0, streak: 0, alive: false, respawnAt: 0, hist: [], lastKiller: 0, recentKills: [] });
@@ -802,7 +808,7 @@ function endMatch() {
               next: { mode: MODES[nx.mode].name, map: MAP_LIST.find(m => m.id === nx.map)?.name } });
 }
 function welcomeInfo() {
-  return { t: 'map', map: WORLD.id, mode, modeName: MODES[mode].name, teams: MODES[mode].teams, lim: MODES[mode].limit };
+  return { t: 'map', map: WORLD.id, mode, modeName: MODES[mode].name, teams: MODES[mode].teams, lim: matchLimit() };
 }
 
 // ---------- Rede
@@ -842,7 +848,7 @@ const rand = n => crypto.randomInt(n);
 const roomCode = LB.makeCode(5, rand);
 const humans = () => [...players.values()].filter(p => !p.bot).length;
 const lobby = LB.createLobby({ rand, info: () => ({ cod: roomCode, nome: os.hostname().slice(0, 24), m: mode, mn: MODES[mode].name, mapa: WORLD.id, mapan: WORLD.name, hum: humans(), bots: players.size - humans(),
-  esc: choice ? [choice.mode, choice.map] : null, prox: nextPending ? 1 : 0, modos: Object.entries(MODES).map(([id, m]) => [id, m.name]), mapas: MAP_LIST.map(m => [m.id, m.name]) }) });
+  esc: choice ? [choice.mode, choice.map, choice.rules] : null, pers: rules ? 1 : 0, prox: nextPending ? 1 : 0, modos: Object.entries(MODES).map(([id, m]) => [id, m.name, m.limit, Math.round(matchTime(id) / 60)]), mapas: MAP_LIST.map(m => [m.id, m.name]) }) });
 let nextPending = false;   // a escolha do dono só vale na próxima partida
 function setProfile(person, m) {   // dados do jogador mostrados no lobby
   const lo = sanitizeLoadout(m.lo);
@@ -851,11 +857,19 @@ function setProfile(person, m) {   // dados do jogador mostrados no lobby
   person.color = Math.abs(m.color | 0) % PLAYER_COLORS.length;
   Object.assign(person, { sk: lo.sk, w: lo.p, cm: lo.cm });
 }
+// confere o que veio do navegador; qualquer valor fora da faixa derruba o pedido inteiro
+function readRules(r) {
+  if (!r || typeof r !== 'object') return null;
+  const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+  const armas = Array.isArray(r.armas) ? PRIMARIES.filter(w => r.armas.includes(w)) : [];
+  return int(r.min, 1, 30) && int(r.lim, 5, 500) && int(r.bots, 0, 15) && armas.length ? { min: r.min, lim: r.lim, bots: r.bots, armas } : null;
+}
 function chooseMatch(person, m) {
   if (!person.host) return;
   const ok = Object.hasOwn(MODES, m.m) && MAP_LIST.some(x => x.id === m.mapa);
-  if (m.m && !ok) return;
-  choice = m.m ? { mode: m.m, map: m.mapa } : null;
+  const custom = m.r ? readRules(m.r) : null;
+  if (m.m && (!ok || (m.r && !custom))) return;
+  choice = m.m ? { mode: m.m, map: m.mapa, rules: custom } : null;
   // ninguém além do dono jogando: troca na hora; senão espera a partida acabar
   nextPending = [...players.values()].some(p => !p.bot && p.person !== person);
   if (!nextPending) startMatch(false);
@@ -884,6 +898,7 @@ function handleConn(rawConn) {
       conn.send({ ...welcomeInfo(), t: 'w', id: me.id, team: me.team });
       broadcast({ t: 'msg', m: `${name} entrou na partida` });
       console.log(`[+] ${name} entrou (${players.size} na sala)`);
+      if (rules && rules.armas.length < PRIMARIES.length) conn.send({ t: 'msg', m: `Armas liberadas: ${rules.armas.map(w => WEAPONS[w].name.replace(/"/g, '')).join(', ')}` });
       lobby.entered(person);
       return;
     }
@@ -910,7 +925,7 @@ function handleConn(rawConn) {
       case 'rl': onReload(me, m); break;
       case 'gr': onGrenade(me, m); break;
       case 'ks': useStreak(me, String(m.i), m); break;
-      case 'lo': me.nextLo = sanitizeLoadout(m.lo); if (!me.alive) { me.lo = me.nextLo; me.nextLo = null; } break;
+      case 'lo': me.nextLo = sanitizeLoadout(m.lo); break;   // vale no próximo renascimento
       case 'ch': {
         const msg = cleanText(m.m, 90);
         if (msg) broadcast({ t: 'ch', n: me.name, tm: me.team, m: msg, eq: m.eq && MODES[mode].teams ? 1 : 0 });
@@ -930,6 +945,19 @@ function handleConn(rawConn) {
     rebalanceBots(); lobby.push();
   };
   rawConn.onclose = () => { leave(); if (person) lobby.remove(person); person = null; };
+}
+// deixa exatamente n bots na sala (o Personalizado muda a quantidade)
+function setBots(n) {
+  const bots = [...players.values()].filter(p => p.bot);
+  for (const b of bots.splice(n)) {
+    players.delete(b.id);
+    for (const p of players.values()) { if (p.target === b) p.target = null; if (p.lastHurtBy === b) p.lastHurtBy = null; }
+  }
+  for (let i = bots.length; i < n; i++) {
+    const b = newPlayer(`Bot ${BOT_NAMES[i % BOT_NAMES.length]}`, i % PLAYER_COLORS.length, null, true,
+                        { p: pick([0, 0, 1, 1, 2, 3]), s: 5, g: Math.random() < 0.8 ? 0 : 1, k: i % 4, sk: i % 6, cm: i % 3 ? Math.floor(Math.random() * CAMOS.length) : 0 });
+    b.lv = 1 + Math.floor(Math.random() * 30);
+  }
 }
 function rebalanceBots() {
   if (!MODES[mode].teams) return;
@@ -997,12 +1025,6 @@ server.on('upgrade', (req, socket) => {
 });
 
 startMatch(true);
-for (let i = 0; i < NBOTS; i++) {
-  const b = newPlayer(`Bot ${BOT_NAMES[i % BOT_NAMES.length]}`, i % PLAYER_COLORS.length, null, true,
-                      { p: pick([0, 0, 1, 1, 2, 3]), s: 5, g: Math.random() < 0.8 ? 0 : 1, k: i % 4, sk: i % 6, cm: i % 3 ? Math.floor(Math.random() * CAMOS.length) : 0 });
-  b.lv = 1 + Math.floor(Math.random() * 30);
-  assignTeam(b);
-}
 
 let last = now();
 const tickStats = { n: 0, soma: 0, max: 0, bytes: 0 };

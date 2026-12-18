@@ -1,8 +1,8 @@
 // Lado social do lobby: pessoas na sala, grupo de até 3, convites, modo da partida e salas da rede.
 import { on, emit, esc, $ } from '../state.js';
-import { S } from '../settings.js';
+import { S, saveSettings } from '../settings.js';
 import { connect, send, roomHost, atHome, version } from '../net.js';
-import { WEAPONS } from '../../shared/weapons.js';
+import { WEAPONS, PRIMARIES } from '../../shared/weapons.js';
 import { level } from '../progression.js';
 
 // última mensagem "lob" do servidor (null enquanto não conectou)
@@ -108,18 +108,38 @@ function enterRoom(host) {
 // ---------- Modo da partida
 const MODE_INFO = { ffa: 'Cada um por si. Vence quem tiver mais abates.', tdm: 'Dois times. Cada abate vale um ponto.', dom: 'Segure as bandeiras A, B e C para pontuar.', kc: 'Recolha a placa de quem caiu para o abate valer.' };
 let pick = null;
+const guns = () => PRIMARIES.map(w => [w, WEAPONS[w].name.replace(/"/g, '')]);
+// regras iniciais do Personalizado: as últimas usadas neste navegador ou o padrão do modo
+const startRules = (R, m) => { const d = R.modos.find(x => x[0] === m); return { min: Math.min(30, Math.max(1, d[3])), lim: d[2], bots: R.bots, armas: [...PRIMARIES] }; };
 export function modePage(el, redraw) {
   if (!L) { el.innerHTML = '<h2>Selecionar modo</h2><p class="muted">Sem conexão com a sala. Tentando de novo…</p>'; return; }
   const R = L.room;
-  pick ||= { m: R.esc?.[0] || R.m, map: R.esc?.[1] || R.mapa };
-  const dis = L.host ? '' : 'disabled';
+  pick ||= { m: R.esc?.[0] || R.m, map: R.esc?.[1] || R.mapa, r: R.esc?.[2] ? { ...R.esc[2], armas: [...R.esc[2].armas] } : null };
+  const dis = L.host ? '' : 'disabled', r = pick.r;
+  const range = (id, label, min, max, step, unit) => `<label class="field"><span>${label}<output id="${id}Out">${r[id]}${unit}</output></span><input type="range" data-r="${id}" data-u="${unit}" min="${min}" max="${max}" step="${step}" value="${r[id]}" ${dis}></label>`;
+  const custom = r ? `<section class="custom"><h3>Tipo de partida</h3><div class="opts">${R.modos.map(([id, n]) => `<button class="opt" data-base="${id}" aria-pressed="${pick.m === id}" ${dis}>${esc(n)}</button>`).join('')}</div>
+      <div class="cols"><div>${range('min', 'Tempo', 1, 30, 1, ' min')}${range('lim', pick.m === 'dom' ? 'Pontos para vencer' : pick.m === 'kc' ? 'Placas para vencer' : 'Abates para vencer', 5, 300, 5, '')}${range('bots', 'Bots', 0, 15, 1, '')}</div>
+      <div><h3>Armas permitidas</h3><div class="opts">${guns().map(([w, n]) => `<button class="opt tog" data-gun="${w}" aria-pressed="${r.armas.includes(w)}" ${dis}>${esc(n)}</button>`).join('')}</div><p class="muted">A pistola vale sempre. Quem estiver com uma arma proibida recebe a primeira liberada.</p></div></div></section>` : '';
   el.innerHTML = `<h2>Selecionar modo</h2>
     ${L.host ? '' : '<p class="tip">Só quem abriu o servidor escolhe o modo. Você pode ver o que está jogando ou entrar em outra sala.</p>'}
-    <div class="modes">${R.modos.map(([id, n]) => `<button class="mode" data-m="${id}" aria-pressed="${pick.m === id}" ${dis}><b>${esc(n)}</b><span>${esc(MODE_INFO[id] || '')}</span>${R.m === id ? '<i>Jogando agora</i>' : ''}</button>`).join('')}</div>
+    <div class="modes">${R.modos.map(([id, n]) => `<button class="mode" data-m="${id}" aria-pressed="${!r && pick.m === id}" ${dis}><b>${esc(n)}</b><span>${esc(MODE_INFO[id] || '')}</span>${R.m === id && !R.pers ? '<i>Jogando agora</i>' : ''}</button>`).join('')}
+      <button class="mode full" id="custom" aria-pressed="${!!r}" ${dis}><b>Personalizado</b><span>Você escolhe tempo, limite, bots e armas.</span>${R.pers ? '<i>Jogando agora</i>' : ''}</button></div>${custom}
     <h3>Mapa</h3><div class="opts">${R.mapas.map(([id, n]) => `<button class="opt" data-map="${id}" aria-pressed="${pick.map === id}" ${dis}>${esc(n)}</button>`).join('')}</div>
     ${L.host ? `<div class="foot"><button class="btn go big" id="useMode">Usar este modo</button><button class="btn" id="rotate" ${R.esc ? '' : 'disabled'}>Voltar ao rodízio</button></div>` : ''}`;
-  for (const b of el.querySelectorAll('[data-m]')) b.onclick = () => { pick.m = b.dataset.m; redraw(); };
+  for (const b of el.querySelectorAll('[data-m]')) b.onclick = () => { pick.m = b.dataset.m; pick.r = null; redraw(); };
+  $('custom').onclick = () => { pick.r ||= S.custom ? { ...S.custom, armas: [...S.custom.armas] } : startRules(R, pick.m); redraw(); };
+  for (const b of el.querySelectorAll('[data-base]')) b.onclick = () => { pick.m = b.dataset.base; const d = startRules(R, pick.m); r.lim = d.lim; redraw(); };
+  for (const i of el.querySelectorAll('[data-r]')) i.oninput = () => { r[i.dataset.r] = +i.value; $(i.dataset.r + 'Out').textContent = i.value + i.dataset.u; };
+  for (const b of el.querySelectorAll('[data-gun]')) b.onclick = () => {
+    const w = +b.dataset.gun, on = r.armas.includes(w);
+    if (on && r.armas.length === 1) { toast('Deixe pelo menos uma arma liberada'); return; }
+    r.armas = on ? r.armas.filter(x => x !== w) : [...r.armas, w]; redraw();
+  };
   for (const b of el.querySelectorAll('[data-map]')) b.onclick = () => { pick.map = b.dataset.map; redraw(); };
-  if ($('useMode')) $('useMode').onclick = () => { send({ t: 'modo', m: pick.m, mapa: pick.map }); pick = null; emit('home'); };
+  if ($('useMode')) $('useMode').onclick = () => {
+    send({ t: 'modo', m: pick.m, mapa: pick.map, ...(r ? { r } : {}) });
+    if (r) { S.custom = r; saveSettings(); }
+    pick = null; emit('home');
+  };
   if ($('rotate')) $('rotate').onclick = () => { send({ t: 'modo' }); pick = null; emit('home'); };
 }
