@@ -1,0 +1,16 @@
+{
+  "name": "arena-lan",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FPS de arena original para jogar na rede local",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node build-exe.js"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "postject": "^1.0.0-alpha.6"
+  }
+}

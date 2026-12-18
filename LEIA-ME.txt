@@ -1,0 +1,28 @@
+ARENA LAN - FPS de arena para rede local
+========================================
+
+QUEM HOSPEDA (um PC só)
+  1. Dê dois cliques em ArenaLAN.exe.
+  2. Uma janela preta (servidor) abre e mostra os endereços. O jogo abre sozinho.
+  3. Deixe a janela preta aberta enquanto jogarem. Fechá-la encerra a partida.
+
+AMIGOS NA MESMA REDE
+  Não precisam do .exe. Basta abrir no Chrome/Edge o endereço que aparece em
+  "Amigos na LAN", por exemplo: http://192.168.0.10:3000
+
+  Se os amigos não conseguirem conectar, o Firewall do Windows do PC que hospeda
+  está bloqueando. Na primeira execução, permita o acesso em "Redes privadas".
+  Em PCs corporativos isso pode exigir o administrador de TI.
+
+CONFIGURAÇÃO (arena-config.json, ao lado do .exe)
+  porta          porta do servidor (padrão 3000)
+  bots           quantidade de bots, 0 a 12
+  dificuldade    facil | normal | dificil
+  tempoPartida   segundos por partida
+  limiteAbates   abates para vencer
+  abrirNavegador true/false
+
+CONTROLES
+  WASD mover · Shift correr · Espaço pular · Clique atirar
+  Botão direito mirar/zoom · R recarregar · 1/2/3 ou roda trocar arma
+  Tab placar · Esc pausar
