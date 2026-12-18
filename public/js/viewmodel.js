@@ -174,6 +174,8 @@ function boxVmToWorld(local, out = new THREE.Vector3()) {
 const boxMuzzleWorld = out => boxVmToWorld(VM.guns.get(VM.cur)?.spec.muzzle || [0, 0, -0.5], out);
 const boxPortWorld = out => boxVmToWorld(VM.guns.get(VM.cur)?.spec.port || [0, 0, 0], out);
 
+// coronhada: avança rápido (até ~30%) e volta devagar
+const meleeCurve = k => (k < 0.3 ? Math.sin(k / 0.3 * Math.PI / 2) : Math.cos((k - 0.3) / 0.7 * Math.PI / 2));
 // estado de animação (molas)
 const A = { swayX: 0, swayY: 0, bob: 0, kickZ: 0, kickRX: 0, kickRZ: 0, sprint: 0, land: 0, inspect: 0, switchK: 0, leanK: 0, pump: 0 };
 const HIP = new THREE.Vector3(0.19, -0.19, -0.52);
@@ -210,6 +212,7 @@ function updateBoxViewmodel(dt, s, time) {
   let rx = A.kickRX + A.swayY * 1.5 * hip - A.sprint * 0.45, ry = A.swayX * 2 * hip + A.sprint * 0.75, rz = A.kickRZ + A.sprint * 0.35 + A.leanK * 0.25 * hip;
   // troca de arma: abaixa e sobe
   if (s.switching > 0) { const k = Math.sin(s.switching * Math.PI); rx -= k * 1.1; v.g.position.y -= k * 0.25; }
+  if (s.melee > 0) { const k = meleeCurve(s.melee); ry += k * 0.9; rx += k * 0.35; v.g.position.x -= k * 0.12; v.g.position.z -= k * 0.22; }
   // inspeção: gira a arma para o lado
   A.inspect = damp(A.inspect, s.inspect > 0 ? Math.sin(Math.min(1, s.inspect) * Math.PI) : 0, 6, dt);
   ry += A.inspect * 0.9; rz += A.inspect * 0.5; v.g.position.x += A.inspect * 0.05;
@@ -314,6 +317,8 @@ function fpUpdate(dt, s, time) {
   let reloadTilt = 0;
   if (s.reload >= 0) { reloadTilt = Math.sin(Math.min(1, s.reload * 1.1) * Math.PI); rz += reloadTilt * 0.55; rx += reloadTilt * 0.25; }
   if (s.switching > 0) rx -= Math.sin(s.switching * Math.PI) * 1.1;
+  const ml = s.melee > 0 ? meleeCurve(s.melee) : 0;
+  ry += ml * 0.9; rx += ml * 0.35;
   if (S2.pump > 0) { S2.pump -= dt; const k = Math.sin(Math.max(0, Math.min(1, 1 - S2.pump / 0.5)) * Math.PI); rx += k * 0.12; }
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, Math.PI + ry, rz, 'YXZ'));
   FP.holder.quaternion.copy(q);
@@ -325,6 +330,7 @@ function fpUpdate(dt, s, time) {
   pos.y += -Math.abs(Math.cos(S2.bob)) * 0.014 * bobAmp + Math.sin(time * 1.4) * 0.002 * hip + S2.swayY * 0.3 * hip - S2.land - S2.sprint * 0.06 - reloadTilt * 0.04;
   pos.z += S2.kickZ;
   if (s.switching > 0) pos.y -= Math.sin(s.switching * Math.PI) * 0.25;
+  pos.x -= ml * 0.1; pos.z -= ml * 0.16;
   if (s.breath) { pos.x += Math.sin(time * 1.1) * 0.0025 * s.breath; pos.y += Math.sin(time * 2.2) * 0.0018 * s.breath; }
   FP.holder.position.copy(pos);
   FP.holder.updateMatrixWorld(true);

@@ -47,6 +47,9 @@ export const GRENADES = [
 ];
 export const GRENADE_SPEED = 17;   // m/s ao arremessar
 
+// Coronhada: golpe corpo a corpo com a própria arma. Pelas costas elimina direto.
+export const MELEE = { range: 2.2, dmg: 55, back: 150, rate: 0.75, hitAt: 0.12, cone: 0.6 };   // cone: cosseno mínimo entre a mira e o alvo
+
 export const PERKS = [
   { id: 'recarga', name: 'Mãos Rápidas', desc: 'Recarrega 30% mais rápido', unlock: 1 },
   { id: 'municao', name: 'Bolsa Extra', desc: '+50% de munição reserva', unlock: 1 },

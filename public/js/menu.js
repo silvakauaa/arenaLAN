@@ -67,7 +67,7 @@ function render() {
       <label>Classe</label><div class="classPick">${S.classes.map((c, i) => `<button class="cls ${i === S.classIdx ? 'on' : ''}" data-i="${i}">${esc(c.name)}<small>${esc(WEAPONS[currentLoadoutOf(c).p].name)}</small></button>`).join('')}</div>
       <label>Salas na rede local</label><div id="servers"><small>Procurando...</small></div>
       <div class="keys">WASD mover · Shift correr (2x: corrida tática) · C agachar/deslizar · Z deitar · Espaço pular/escalar · Q/E inclinar<br>
-      Botão direito mirar · R recarregar · G granada · 1/2 armas · 4/5/6 sequências · I inspecionar · Tab placar · T/Y chat · F3 desempenho</div>`;
+      Botão direito mirar · R recarregar · G granada · V coronhada · 1/2 armas · 4/5/6 sequências · I inspecionar · Tab placar · T/Y chat · F3 desempenho</div>`;
     $('name').oninput = e => { S.name = e.target.value.trim().slice(0, 16); };
     for (const d of body.querySelectorAll('.sw')) d.onclick = () => { S.color = +d.dataset.i; render(); };
     for (const d of body.querySelectorAll('.chip:not(.lock)')) d.onclick = () => { S[d.dataset.k] = +d.dataset.i; saveSettings(); sendLoadout(); render(); };

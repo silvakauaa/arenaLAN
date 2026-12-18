@@ -31,9 +31,13 @@ CONTROLES (todos podem ser trocados em Configurações > Teclas)
   Espaço pular / escalar bordas até a altura do peito
   C agachar (correndo: deslizar) · Z deitar · Q/E inclinar
   Botão esquerdo atirar · Botão direito mirar · Shift mirando com luneta: prender a respiração
-  R recarregar · G granada · 1/2 ou roda trocar arma · I inspecionar arma
+  R recarregar · G granada · V coronhada (pelas costas elimina) · 1/2 ou roda trocar arma · I inspecionar arma
   4 radar · 5 morteiro (no ponto da mira) · 6 drone (sequências de abates: 3, 5 e 7)
   Tab placar · T chat geral · Y chat da equipe · F3 desempenho · Esc menu/classes
+
+PRÓXIMA PARTIDA
+  No fim de cada partida, vote com 1, 2 ou 3 no próximo modo e mapa. Sem votos ou
+  com empate, segue a rotação quando ela estiver entre as mais votadas.
 
 CLASSES, SKINS E PROGRESSO
   Monte até 5 classes (primária, secundária, granada e vantagem). Na aba Jogar
@@ -58,6 +62,8 @@ QUALIDADE GRÁFICA
   integrado comece no Médio; se cair de 60 FPS, use o Baixo. F3 mostra o FPS.
 
 REDE
+  Se a conexão cair, o jogo tenta voltar sozinho e devolve seu time e seu placar
+  (até 60 s, na mesma partida).
   O servidor decide os acertos e compensa o atraso de cada jogador (até ~250 ms
   de ping). Todos precisam usar a mesma versão: depois de atualizar o jogo,
   recarregue a página com Ctrl+F5.

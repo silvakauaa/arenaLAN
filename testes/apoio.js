@@ -1,0 +1,62 @@
+// Apoio dos testes: sobe o servidor de verdade numa porta livre e joga com clientes simulados.
+'use strict';
+const { spawn } = require('node:child_process');
+const net = require('node:net');
+const path = require('node:path');
+const M = require('../public/shared/map.js');
+
+const freePort = () => new Promise((ok, no) => {
+  const s = net.createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); });
+});
+const startServer = (t, ...extra) => startWithBots(t, 0, ...extra);
+async function startWithBots(t, bots, ...extra) {
+  const port = await freePort();
+  const p = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), String(port), String(bots), 'normal', '--sem-navegador', '--sem-anuncio', ...extra]);
+  let log = '';
+  t.after(() => p.kill());
+  await new Promise((ok, no) => {
+    const see = d => { log += d; if (log.includes('Neste PC')) ok(); };
+    p.stdout.on('data', see); p.stderr.on('data', see);
+    p.once('exit', c => no(new Error(`servidor saiu (${c}): ${log}`)));
+  });
+  return { port, log: () => log };
+}
+class Client {
+  constructor(port, name, extra = {}) {
+    this.msgs = []; this.waiters = new Set(); this.name = name;
+    this.ws = new WebSocket(`ws://127.0.0.1:${port}`);
+    this.ws.onopen = () => this.send({ t: 'join', v: M.PROTO, name, color: 0, lo: { p: 0, s: 5, g: 0, k: 0 }, ...extra });
+    this.closed = new Promise(ok => { this.ws.onclose = ok; });
+    this.ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.t === 's') this.snap = m; else this.msgs.push(m);
+      if (m.t === 'w') this.welcome = m;
+      if (m.t === 'sp' || m.t === 'cor') this.pos = { x: m.x, y: m.y, z: m.z };
+      for (const w of [...this.waiters]) w();
+    };
+  }
+  send(o) { this.ws.send(JSON.stringify(o)); }
+  // espera a condição ser verdadeira (reavaliada a cada mensagem)
+  until(fn, what, ms = 5000) {
+    return new Promise((ok, no) => {
+      const check = () => { const v = fn(); if (v) { clearTimeout(timer); this.waiters.delete(check); ok(v); } };
+      const timer = setTimeout(() => { this.waiters.delete(check); no(new Error(`${this.name}: tempo esgotado esperando ${what}`)); }, ms);
+      this.waiters.add(check); check();
+    });
+  }
+  got(type, fn = () => true, ms) { return this.until(() => this.msgs.find(m => m.t === type && fn(m)), type, ms); }
+  ready() { return this.until(() => this.welcome && this.pos && this.row(), 'entrar na partida'); }
+  row(id = this.welcome?.id) { return this.snap?.p.find(r => r[0] === id); }
+  state(yaw = 0, pitch = 0, w = 0) { this.send({ t: 'st', ...this.pos, yw: yaw, pt: pitch, w, ps: 0, ln: 0, sp: 0 }); }
+  // anda em linha reta dentro do limite de velocidade que o servidor aceita
+  async walkTo(x, z) {
+    for (;;) {
+      const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz), k = Math.min(1, 0.3 / (d || 1));
+      this.pos.x += dx * k; this.pos.z += dz * k; this.state();
+      if (d < 0.3) return;
+      await sleep(30);
+    }
+  }
+}
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+module.exports = { startServer, startWithBots, Client, sleep, M };

@@ -61,7 +61,9 @@ export function updatePlayers(dt) {
     const prev = o.c;
     o.c = s; o.alive = s.alive;
     const sp = prev && s.alive ? Math.min(12, Math.hypot(s.x - prev.x, s.z - prev.z) / Math.max(dt, 1e-3)) : 0;
-    animateSoldier(o.model, s, sp, dt);
+    // coronhada: o corpo se lança para a frente por um instante
+    const ml = (G.nowS - (o.meleeAt ?? -9)) / 0.4;
+    animateSoldier(o.model, ml < 1 ? { ...s, pitch: s.pitch - Math.sin(ml * Math.PI) * 0.6 } : s, sp, dt);
     o.model.marker.visible = drone && s.alive && !o.ally;
     // passos dos outros (o perk "Passos Leves" silencia)
     if (s.alive && sp > 1 && s.ps < 2 && !o.silent && Math.abs(s.y - (prev?.y ?? s.y)) < 0.3) {

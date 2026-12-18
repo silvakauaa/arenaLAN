@@ -10,6 +10,7 @@ import * as FX from './fx.js';
 import * as AU from './audio.js';
 import { connect, disconnect } from './net.js';
 import { updatePlayers } from './players.js';
+import './vote.js';
 import { updatePlayer, addShake, W, keys } from './player.js';
 import { updateHud } from './hud.js';
 import { updateObjectives } from './objectives.js';
@@ -41,15 +42,31 @@ on('play', () => {
 });
 on('leave', () => { disconnect(); setTimeout(() => location.reload(), 100); });
 on('w', m => {
+  $('reconn').classList.add('hide');
   G.joined = true;
   applyMap(m);
   hideMenu(); $('hud').classList.remove('hide');
   if (G.test) G.locked = true;
 });
 on('map', applyMap);
+// no primeiro renascimento de cada mapa (a arma já foi montada por player.js) prepara os shaders dos efeitos
+let warmMap = '';
+on('sp', () => {
+  if (warmMap === G.mapId) return;
+  warmMap = G.mapId;
+  FX.warmup(() => render(0, G.nowS), [VM.root, VM.flash]);
+});
 on('err', m => { $('err').textContent = m.m; });
-on('disconnect', () => {
-  const was = G.joined;
+on('reconnecting', m => {
+  G.joined = false; G.me.alive = false;
+  $('hud').classList.add('hide'); $('death').classList.add('hide'); $('board').classList.add('hide');
+  hideMenu();
+  $('reconnN').textContent = `tentativa ${m.n} de ${m.max}`;
+  $('reconn').classList.remove('hide');
+});
+$('reconnQuit').onclick = () => emit('leave');
+on('disconnect', ({ was }) => {
+  $('reconn').classList.add('hide');
   G.joined = false; G.me.alive = false;
   document.exitPointerLock?.();
   $('hud').classList.add('hide');
@@ -89,6 +106,12 @@ on('fx', m => {
     const dist = Math.hypot(ap[0] - ab[0] * k, ap[1] - ab[1] * k, ap[2] - ab[2] * k);
     if (dist < 1.6 && k > 0.05 && k < 0.98) { addShake(0.008); AU.reloadSfx('tick'); }
   }
+});
+on('ml', m => {
+  const o = G.others.get(m.i);
+  if (!o?.c) return;
+  o.meleeAt = G.nowS;   // players.js inclina o soldado no golpe
+  AU.meleeSfx([o.c.x, o.c.y + 1.3, o.c.z]);
 });
 on('nade', m => FX.nadeThrown(m));
 on('boom', m => {

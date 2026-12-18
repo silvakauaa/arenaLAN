@@ -3,6 +3,8 @@ import { G, emit } from './state.js';
 import { PROTO, INTERP_DELAY } from '../shared/map.js';
 
 let ws = null, clockOff = null;
+let joinArgs = null, token = '', inGame = false, tries = 0, retryTimer = 0, lastRx = 0;
+const MAX_TRIES = 12, SILENCE_MS = 6000;
 const localNow = () => performance.now() / 1000;
 export const serverNow = () => localNow() + (clockOff ?? 0);
 export const renderTime = () => serverNow() - INTERP_DELAY;
@@ -11,9 +13,14 @@ export function connected() { return ws && ws.readyState === 1; }
 
 export function connect(name, color, lo) {
   if (ws && ws.readyState <= 1) return;
-  ws = new WebSocket(`ws://${location.host}`);
-  ws.onopen = () => send({ t: 'join', v: PROTO, name, color, lo });
+  joinArgs = [name, color, lo];
+  clearTimeout(retryTimer);
+  const sock = ws = new WebSocket(`ws://${location.host}`);
+  lastRx = performance.now();
+  ws.onopen = () => send({ t: 'join', v: PROTO, name, color, lo, tk: token || undefined });
   ws.onmessage = e => {
+    if (ws !== sock) return;
+    lastRx = performance.now();
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.t === 's') {
       // relógio: sobe na hora com um snapshot "mais rápido", desce devagar (absorve o jitter)
@@ -24,10 +31,30 @@ export function connect(name, color, lo) {
       const mine = m.p.find(r => r[0] === G.myId);
       if (mine) { G.team = mine[14]; G.me.serverHp = mine[13]; }
     } else if (m.t === 'po') G.ping = Math.round(performance.now() - m.c);
-    else if (m.t === 'w') { G.myId = m.id; G.team = m.team; }
+    else if (m.t === 'w') { G.myId = m.id; G.team = m.team; token = m.tk || ''; inGame = true; tries = 0; }
+    else if (m.t === 'err') { inGame = false; token = ''; }   // recusado: insistir não adianta
     emit(m.t, m);
   };
-  ws.onclose = () => { clockOff = null; emit('disconnect'); };
+  ws.onclose = () => { if (ws === sock) dropped(); };
 }
-export function disconnect() { try { ws?.close(); } catch { /* */ } }
-setInterval(() => { if (G.joined) send({ t: 'pi', c: performance.now() }); }, 2000);
+// Caiu: se estava em partida tenta voltar sozinho (0,5 s, 1 s, 2 s e depois a cada 4 s); o token devolve time e placar.
+function dropped() {
+  const old = ws;
+  ws = null; clockOff = null;
+  try { old?.close(); } catch { /* */ }
+  if (inGame && tries < MAX_TRIES) {
+    const wait = Math.min(4000, 500 * 2 ** tries++);
+    emit('reconnecting', { n: tries, max: MAX_TRIES });
+    retryTimer = setTimeout(() => connect(...joinArgs), wait);
+    return;
+  }
+  const was = inGame;
+  inGame = false; tries = 0;
+  emit('disconnect', { was });
+}
+export function disconnect() { inGame = false; token = ''; clearTimeout(retryTimer); try { ws?.close(); } catch { /* */ } }
+setInterval(() => {
+  // servidor mudo (cabo/Wi-Fi caiu): o navegador demoraria muito para avisar
+  if (ws && inGame && performance.now() - lastRx > SILENCE_MS) { dropped(); return; }
+  if (G.joined) send({ t: 'pi', c: performance.now() });
+}, 2000);

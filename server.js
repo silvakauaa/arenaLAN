@@ -13,7 +13,7 @@ const { execFile, exec } = require('node:child_process');
 /*INLINE*/ const WP = require('./public/shared/weapons.js');
 const { WORLD, setMap, MAP_LIST, POSTURES, PROTO, MAX_REWIND, MAX_SPEED, GRAVITY, PLAYER_COLORS, TEAM_NAMES,
         move, free, rayWorld, rayWorldHit, rayBox, playerBoxes, los, stepGrenade } = M;
-const { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, GRENADE_SPEED, PERKS, STREAKS, SKINS, CAMOS, damageAt, partMult, reloadTime, reserveFor } = WP;
+const { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, GRENADE_SPEED, MELEE, PERKS, STREAKS, SKINS, CAMOS, damageAt, partMult, reloadTime, reserveFor } = WP;
 
 // ---------- Configuração (argumentos: porta bots dificuldade) ou arena-config.json ao lado do exe
 let sea = null;
@@ -35,6 +35,9 @@ const LAG_MS = Math.max(0, Number(argVal('lag')) || 0);   // --lag=ms simula lat
 const STATS = process.argv.includes('--stats');
 const ANNOUNCE = cfg.anunciarNaRede !== false && !process.argv.includes('--sem-anuncio');
 const RESPAWN_TIME = 3.5, END_TIME = 12;
+const PING_MS = 2000, DEAD_MS = 8000;        // ping do WebSocket; sem nenhum byte por DEAD_MS a conexão é dada como morta
+const REJOIN_S = 60;                         // por quanto tempo guarda o placar de quem caiu
+const MAX_BACKLOG = 64 * 1024;               // bytes parados no socket: acima disso pula snapshots (o próximo já traz tudo)
 
 const MODES = {
   ffa: { name: 'Todos contra todos', teams: false, limit: Number(cfg.limiteAbates || 25), time: 300 },
@@ -111,12 +114,14 @@ class Conn {
   constructor(socket) {
     this.s = socket; this.buf = Buffer.alloc(0); this.frag = []; this.open = true;
     this.onmsg = null; this.onclose = null;
+    this.lastRx = Date.now(); this.rtt = 0;
     socket.setNoDelay(true);
     socket.on('data', c => this.data(c));
     socket.on('close', () => this.closed());
     socket.on('error', () => this.closed());
   }
   data(chunk) {
+    this.lastRx = Date.now();
     this.buf = Buffer.concat([this.buf, chunk]);
     while (this.open) {
       const b = this.buf;
@@ -134,7 +139,11 @@ class Conn {
       this.buf = b.subarray(off + len);
       if (op === 8) { try { this.s.end(frame(8, Buffer.alloc(0))); } catch { /* */ } return this.closed(); }
       if (op === 9) { this.s.write(frame(10, payload)); continue; }
-      if (op === 10) continue;
+      if (op === 10) {   // pong: devolve o instante em que o ping saiu
+        const sent = Number(payload.toString());
+        if (sent > 0) this.rtt = Math.max(0, Math.min(999, Math.round(performance.now() - sent)));
+        continue;
+      }
       if (op === 1 || op === 0) {
         this.frag.push(payload);
         if (fin) {
@@ -150,6 +159,13 @@ class Conn {
     const s = typeof obj === 'string' ? obj : JSON.stringify(obj);
     this.s.write(frame(1, Buffer.from(s)));
   }
+  // Detecta quem sumiu sem fechar a conexão (Wi-Fi caiu, notebook dormiu): o TCP sozinho leva minutos.
+  heartbeat() {
+    if (!this.open) return;
+    if (Date.now() - this.lastRx > DEAD_MS) return this.closed();
+    this.s.write(frame(9, Buffer.from(performance.now().toFixed(1))));
+  }
+  get backlog() { return this.s.writableLength; }
   closed() { if (!this.open) return; this.open = false; this.s.destroy(); this.onclose?.(); }
 }
 
@@ -162,6 +178,8 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 let rot = 0, mode = modeList[0], state = 'play', matchEnd = 0, endAt = 0, firstBlood = false;
 let teamScore = [0, 0, 0], flags = [], tags = [], nades = [], smokes = [], mortars = [], reveals = [], fxLog = [];
 let domTick = 0;
+let vote = null;                  // votação da próxima partida: { opts: [{ mode, map }], by: Map(id -> opção) }
+const limbo = new Map();          // token -> placar de quem caiu, para devolver na reconexão
 const BOT_NAMES = ['Recapagem', 'Alinhamento', 'Balanceamento', 'Calibragem', 'Rodízio', 'Válvula', 'Banda', 'Carcaça',
                    'Aro', 'Camber', 'Caster', 'Torque', 'Sulco', 'Talão', 'Lona'];
 
@@ -185,7 +203,7 @@ function newPlayer(name, color, conn, bot, lo) {
   const p = { id: nextId++, name, color, conn, bot, team: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
               ps: 0, lean: 0, sprint: 0, hp: 100, alive: false, k: 0, d: 0, score: 0, streak: 0, avail: new Set(),
               lo: sanitizeLoadout(lo), nextLo: null, guns: [], cur: 0, nadeCount: 0, respawnAt: 0, lastKiller: 0,
-              recentKills: [], dmgBy: new Map(), firedAt: -9, hist: [], lastSt: null, viol: 0, onGround: true,
+              token: '', nextMelee: 0, recentKills: [], dmgBy: new Map(), firedAt: -9, hist: [], lastSt: null, viol: 0, onGround: true,
               // bots
               target: null, nextThink: 0, reactAt: 0, nextShot: 0, strafe: 1, goal: null, path: [], pathAt: 0, state: 'patrol',
               lastSeen: null, heard: null, coverUntil: 0, nextNade: 0, stuckAt: 0, sx: 0, sz: 0, wantsMove: false, jump: false,
@@ -197,7 +215,7 @@ function perkId(p) { return PERKS[p.lo.k].id; }
 function equip(p) {
   if (p.nextLo) { p.lo = p.nextLo; p.nextLo = null; }
   const perk = perkId(p);
-  p.guns = [p.lo.p, p.lo.s].map(w => ({ w, mag: WEAPONS[w].mag, res: reserveFor(WEAPONS[w], perk), reloadEnd: 0, lastShot: -9 }));
+  p.guns = [p.lo.p, p.lo.s].map(w => ({ w, mag: WEAPONS[w].mag, res: reserveFor(WEAPONS[w], perk), reloadEnd: 0, lastShot: -9, tat: -9 }));
   p.cur = 0;
   p.nadeCount = GRENADES[p.lo.g].count;
 }
@@ -438,7 +456,8 @@ function onShot(p, m) {
   const t = now();
   finishReload(g, t);
   if (g.reloadEnd) { shotStats.recarga++; return; }
-  if (t - g.lastShot < W.rate * 0.8) { shotStats.cadencia++; return; }
+  // Cadência por relógio agendado: tolera tiros adiantados (quadros e rede irregulares), mas a média nunca passa de W.rate.
+  if (t < g.tat - Math.min(0.06, W.rate * 0.6) || t < p.nextMelee - MELEE.rate * 0.4) { shotStats.cadencia++; return; }
   if (g.mag <= 0) { shotStats.municao++; return; }
   const num = v => Number.isFinite(+v);
   if (!Array.isArray(m.d) || !m.d.length) { shotStats.invalidos++; return; }
@@ -450,6 +469,7 @@ function onShot(p, m) {
     dirs.push([d[0] / L, d[1] / L, d[2] / L]);
   }
   if (!dirs.length) { shotStats.invalidos++; return; }
+  g.tat = Math.max(t, g.tat) + W.rate;
   g.lastShot = t; g.mag--; p.firedAt = t;
   shotStats.aceitos++;
   const eye = [p.x, p.y + POSTURES[p.ps].eye, p.z];
@@ -480,6 +500,45 @@ function onReload(p, m) {
   const g = gunOf(p, m.w | 0);
   if (!g || !p.alive || g.reloadEnd || g.res <= 0 || g.mag >= WEAPONS[g.w].mag) return;
   g.reloadEnd = now() + reloadTime(WEAPONS[g.w], g.mag === 0, perkId(p)) * 0.85;   // folga para latência
+}
+
+// O cliente interrompeu a recarga (trocou de arma, granada, escalada, coronhada): sem isto o servidor
+// continuaria "recarregando" e recusaria os tiros seguintes.
+function onReloadCancel(p, m) {
+  const g = gunOf(p, m.w | 0);
+  if (!g) return;
+  finishReload(g, now());
+  g.reloadEnd = 0;
+}
+
+// ---------- Coronhada
+function onMelee(p, m) {
+  const t = now();
+  if (state !== 'play' || !p.alive || t < p.nextMelee - 0.08) return;
+  p.nextMelee = t + MELEE.rate;
+  const gun = p.guns[p.cur];
+  if (gun) { finishReload(gun, t); gun.reloadEnd = 0; }
+  broadcast({ t: 'ml', i: p.id }, p);
+  const rt = Math.min(t, Math.max(t - MAX_REWIND, Number.isFinite(m.rt) ? m.rt : t));
+  const eye = [p.x, p.y + POSTURES[p.ps].eye, p.z];
+  const look = [-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch)];
+  let best = null, bd = MELEE.range;
+  for (const v of players.values()) {
+    if (!v.alive || !isEnemy(p, v)) continue;
+    const s = posAt(v, rt);
+    if (!s) continue;
+    const c = [s.x, s.y + POSTURES[s.ps].h * 0.65, s.z];
+    const d = [c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]], flat = Math.hypot(d[0], d[2]), L = Math.hypot(...d) || 1e-6;
+    if (flat > bd || Math.abs(d[1]) > 1.6) continue;
+    // colado no alvo o ângulo não significa nada; fora isso ele precisa estar à frente
+    if (flat > 0.5 && (d[0] * look[0] + d[1] * look[1] + d[2] * look[2]) / L < MELEE.cone) continue;
+    if (!los(eye, c)) continue;
+    bd = flat; best = { v, s };
+  }
+  if (!best) return;
+  const { v, s } = best, dx = s.x - p.x, dz = s.z - p.z, L = Math.hypot(dx, dz);
+  const behind = L > 0.2 && (dx * -Math.sin(s.yaw) + dz * -Math.cos(s.yaw)) / L > 0.5;   // olhando para o mesmo lado do golpe
+  damage(v, p, behind ? MELEE.back : MELEE.dmg, 102, 'torso', { dist: L });
 }
 
 // ---------- Navegação dos bots (grafo de waypoints testado com a própria física)
@@ -637,7 +696,8 @@ function updateBot(b, dt, t) {
     mx = ux * fwd - uz * b.strafe * 0.8; mz = uz * fwd + ux * b.strafe * 0.8;
     speed *= 0.8;
     if (d > 25 && Math.sin(t * 0.7 + b.id) > 0.4) { b.ps = 1; speed *= 0.5; }
-    if (t >= b.reactAt && t >= b.nextShot && !g.reloadEnd && g.mag > 0) botShoot(b, T, Math.hypot(dx, T.y - b.y, dz), t, W, g);
+    if (d < MELEE.range * 0.85 && t >= b.reactAt && t >= b.nextMelee && Math.random() < 2.5 * SKILL * dt) onMelee(b, {});
+    else if (t >= b.reactAt && t >= b.nextShot && t >= b.nextMelee && !g.reloadEnd && g.mag > 0) botShoot(b, T, Math.hypot(dx, T.y - b.y, dz), t, W, g);
   } else {
     followPath();
     if (b.state === 'cover' && b.goal && Math.hypot(b.goal.x - b.x, b.goal.z - b.z) < 1) { mx = mz = 0; b.ps = 1; }
@@ -751,9 +811,11 @@ function updateProjectiles(dt, t) {
 // ---------- Ciclo da partida
 function startMatch(first) {
   const t = now();
+  const chosen = first ? null : voteResult();
   if (!first) rot++;
-  mode = modeList[rot % modeList.length];
-  const mapId = mapList[rot % mapList.length];
+  vote = null; limbo.clear();
+  mode = chosen ? chosen.mode : modeList[rot % modeList.length];
+  const mapId = chosen ? chosen.map : mapList[rot % mapList.length];
   setMap(mapId);
   buildNav();
   state = 'play'; matchEnd = t + matchTime(mode); firstBlood = false;
@@ -767,6 +829,31 @@ function startMatch(first) {
   if (!first) broadcast(welcomeInfo());
   if (!first) console.log(`[partida] ${MODES[mode].name} em ${WORLD.name}`);
 }
+// Votação: a próxima da rotação (vence empates e a falta de votos) e até duas alternativas sorteadas.
+function openVote() {
+  const first = { mode: modeList[(rot + 1) % modeList.length], map: mapList[(rot + 1) % mapList.length] };
+  const rest = [];
+  for (const mo of modeList) for (const ma of mapList) if (mo !== first.mode || ma !== first.map) rest.push({ mode: mo, map: ma });
+  const opts = [first];
+  while (opts.length < 3 && rest.length) opts.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);
+  vote = opts.length > 1 ? { opts, by: new Map() } : null;
+}
+function voteCounts() {
+  const n = vote.opts.map(() => 0);
+  for (const [id, i] of vote.by) if (players.has(id)) n[i]++;
+  return n;
+}
+function voteResult() {
+  if (!vote) return null;
+  const n = voteCounts();
+  return vote.opts[n.indexOf(Math.max(...n))];
+}
+function onVote(p, i) {
+  if (state !== 'end' || !vote || !Number.isInteger(i) || !vote.opts[i]) return;
+  vote.by.set(p.id, i);
+  broadcast({ t: 'vts', n: voteCounts() });
+}
+const mapName = id => MAP_LIST.find(m => m.id === id)?.name;
 function endMatch() {
   if (state !== 'play') return;
   const t = now();
@@ -783,7 +870,8 @@ function endMatch() {
     p.conn?.send({ t: 'xp', a: 150, r: 'Partida concluída' });
     p.alive = false;
   }
-  broadcast({ t: 'end', win: winner, team: winTeam, mvp: mvp ? { id: mvp.id, name: mvp.name, k: mvp.k, d: mvp.d, s: mvp.score } : null,
+  openVote();
+  broadcast({ t: 'end', vote: vote ? vote.opts.map(o => ({ mode: MODES[o.mode].name, map: mapName(o.map) })) : null, win: winner, team: winTeam, mvp: mvp ? { id: mvp.id, name: mvp.name, k: mvp.k, d: mvp.d, s: mvp.score } : null,
               next: { mode: MODES[modeList[(rot + 1) % modeList.length]].name, map: MAP_LIST.find(m => m.id === mapList[(rot + 1) % mapList.length])?.name } });
 }
 function welcomeInfo() {
@@ -797,7 +885,7 @@ function snapshot(t) {
   for (const q of players.values()) {
     const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0);
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
-            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm]);
+            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm, q.conn ? q.conn.rtt : 0]);
   }
   const snap = { t: 's', ts: +t.toFixed(4), st: state, tl, p, sc: teamScore };
   if (mode === 'dom') snap.fl = flags.map(f => [f.owner, f.cap, Math.round(f.prog * 100), f.contested ? 1 : 0]);
@@ -824,7 +912,8 @@ function cleanName(s, max) { return String(s || '').replace(/[^\p{L}\p{N} _\-.!?
 function handleConn(rawConn) {
   // com --lag, atrasa envio e recebimento para simular uma rede ruim
   const conn = LAG_MS ? {
-    get open() { return rawConn.open; },
+    get open() { return rawConn.open; }, get rtt() { return rawConn.rtt; }, get backlog() { return rawConn.backlog; },
+    closed: () => rawConn.closed(),
     send: o => { const s = typeof o === 'string' ? o : JSON.stringify(o); setTimeout(() => rawConn.send(s), LAG_MS); },
   } : rawConn;
   let me = null;
@@ -836,9 +925,13 @@ function handleConn(rawConn) {
       const name = cleanName(m.name, 16) || 'Jogador';
       const color = Math.abs(m.color | 0) % PLAYER_COLORS.length;
       me = newPlayer(name, color, conn, false, m.lo);
-      assignTeam(me);
-      conn.send({ ...welcomeInfo(), t: 'w', id: me.id, team: me.team });
-      broadcast({ t: 'msg', m: `${name} entrou na partida` });
+      const back = reclaim(m.tk);
+      if (back && MODES[mode].teams && back.team) me.team = back.team; else assignTeam(me);
+      if (back) { Object.assign(me, { k: back.k, d: back.d, score: back.score }); for (const s of back.avail) me.avail.add(s); }
+      me.token = crypto.randomBytes(12).toString('hex');
+      conn.send({ ...welcomeInfo(), t: 'w', id: me.id, team: me.team, tk: me.token, back: back ? 1 : 0 });
+      for (const s of me.avail) conn.send({ t: 'stk', i: s, on: 1 });
+      broadcast({ t: 'msg', m: back ? `${name} reconectou` : `${name} entrou na partida` });
       console.log(`[+] ${name} entrou (${players.size} na sala)`);
       return;
     }
@@ -860,12 +953,18 @@ function handleConn(rawConn) {
       }
       case 'sh': onShot(me, m); break;
       case 'rl': onReload(me, m); break;
+      case 'rc': onReloadCancel(me, m); break;
+      case 'ml': onMelee(me, m); break;
+      case 'vt': onVote(me, m.i); break;
       case 'gr': onGrenade(me, m); break;
       case 'ks': useStreak(me, String(m.i), m); break;
       case 'lo': me.nextLo = sanitizeLoadout(m.lo); if (!me.alive) { me.lo = me.nextLo; me.nextLo = null; } break;
       case 'ch': {
         const msg = cleanName(m.m, 90);
-        if (msg) broadcast({ t: 'ch', n: me.name, tm: me.team, m: msg, eq: m.eq && MODES[mode].teams ? 1 : 0 });
+        if (!msg) break;
+        const eq = m.eq && MODES[mode].teams ? 1 : 0, out = { t: 'ch', n: me.name, tm: me.team, m: msg, eq };
+        // o chat da equipe só sai para a equipe: filtrar no cliente deixaria o adversário ler pela rede
+        if (eq) { for (const p of players.values()) if (p.team === me.team) p.conn?.send(out); } else broadcast(out);
         break;
       }
     }
@@ -874,11 +973,20 @@ function handleConn(rawConn) {
   rawConn.onclose = () => {
     if (!me) return;
     players.delete(me.id);
+    limbo.set(me.token, { k: me.k, d: me.d, score: me.score, team: me.team, avail: [...me.avail], until: now() + REJOIN_S });
     for (const p of players.values()) { if (p.target === me) p.target = null; if (p.lastHurtBy === me) p.lastHurtBy = null; }
     broadcast({ t: 'msg', m: `${me.name} saiu` });
     console.log(`[-] ${me.name} saiu (${players.size} na sala)`);
     rebalanceBots();
   };
+}
+// Devolve o placar de quem caiu. Se a conexão antiga ainda parece viva, encerra-a antes (o cliente percebeu a queda primeiro).
+function reclaim(token) {
+  if (typeof token !== 'string' || !token) return null;
+  for (const p of players.values()) if (p.conn && p.token === token) { p.conn.closed(); break; }
+  const s = limbo.get(token);
+  limbo.delete(token);
+  return s && s.until > now() ? s : null;
 }
 function rebalanceBots() {
   if (!MODES[mode].teams) return;
@@ -936,13 +1044,17 @@ function broadcastAddrs() {
 
 // ---------- Servidor HTTP + upgrade para WebSocket
 const server = http.createServer(serveStatic);
+const conns = new Set();
+setInterval(() => { for (const c of conns) { c.heartbeat(); if (!c.open) conns.delete(c); } }, PING_MS);
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
   if (!key || (req.headers.upgrade || '').toLowerCase() !== 'websocket') return socket.destroy();
   const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
                `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  handleConn(new Conn(socket));
+  const c = new Conn(socket);
+  conns.add(c);
+  handleConn(c);
 });
 
 startMatch(true);
@@ -982,7 +1094,7 @@ function tick() {
     const snap = snapshot(t);
     const s = JSON.stringify(snap);
     tickStats.bytes += s.length;
-    broadcast(s);
+    for (const p of players.values()) if (p.conn && p.conn.backlog < MAX_BACKLOG) p.conn.send(s);
   }
   const cost = (now() - t) * 1000;
   tickStats.n++; tickStats.soma += cost; tickStats.max = Math.max(tickStats.max, cost);

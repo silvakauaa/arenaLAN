@@ -271,6 +271,23 @@ function updateNades(dt) {
     if (nd.t > nd.fuse + 1) nadeGone([...nades.entries()].find(([, v]) => v === nd)?.[0]);
   }
 }
+// Desenha uma vez, num quadro que ninguém vê, tudo o que nasce invisível (traçante, cápsula, granadas, fumaça, marca e
+// "extra"): sem isto a placa de vídeo só compila os shaders no primeiro tiro e o jogo trava por ~0,2 s.
+export function warmup(draw, extra = []) {
+  const at = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(3).add(camera.position);
+  const temp = [...nadeMats.map(m => new THREE.Mesh(nadeGeo, m)),
+                new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, fog: true }))];
+  for (const o of temp) { o.position.copy(at); scene.add(o); }
+  const objs = [tracers[0].m, shells[0].m, ...temp, ...extra].map(o => [o, o.visible, o.frustumCulled]);
+  for (const [o] of objs) { o.visible = true; o.frustumCulled = false; }
+  const count = decalMesh.count;
+  decalMesh.count = Math.max(1, count);
+  draw();
+  decalMesh.count = count;
+  for (const [o, visible, culled] of objs) { o.visible = visible; o.frustumCulled = culled; }
+  for (const o of temp) scene.remove(o);
+  temp[temp.length - 1].material.dispose();
+}
 // fumaça saindo da granada de fumaça antes de estourar / rastro da frag
 export function update(dt) {
   dust.update(dt); glow.update(dt);

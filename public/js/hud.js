@@ -18,6 +18,7 @@ const ICON_SHAPES = {
   dmr: [[0, 6, 64, 8], [64, 8, 24, 3], [12, 14, 7, 11], [26, 14, 8, 8], [-16, 7, 18, 10], [18, 0, 26, 5]],
   sniper: [[0, 7, 70, 7], [70, 8, 26, 3], [14, 14, 7, 11], [-18, 7, 20, 11], [16, -1, 32, 6]],
   pistola: [[0, 6, 30, 7], [4, 13, 8, 13]],
+  coronhada: [[0, 4, 34, 9], [34, 2, 22, 16], [56, 0, 6, 22], [-12, 6, 12, 4]],
   frag: 'circle', morteiro: 'mortar',
 };
 const iconCache = new Map();
@@ -35,7 +36,7 @@ export function weaponIcon(id, color = '#fff') {
   iconCache.set(k, url);
   return url;
 }
-const killIconId = w => (w === 100 ? 'frag' : w === 101 ? 'morteiro' : WEAPONS[w]?.id || 'fuzil');
+const killIconId = w => (w === 100 ? 'frag' : w === 101 ? 'morteiro' : w === 102 ? 'coronhada' : WEAPONS[w]?.id || 'fuzil');
 
 // ---------- Minimapa (mapa pré-desenhado + rotação centrada no jogador)
 const mm = $('minimap'), mg = mm.getContext('2d');
@@ -243,9 +244,9 @@ function closeChat() { G.typing = false; chatIn.blur(); $('chatBox').classList.r
 export function renderBoard(title) {
   $('boardTitle').innerHTML = title;
   const rows = [...G.roster].sort((a, b) => b[17] - a[17] || b[10] - a[10]);
-  const table = list => `<table><tr><th>Jogador</th><th>Pontos</th><th>Abates</th><th>Mortes</th></tr>${list.map(r =>
+  const table = list => `<table><tr><th>Jogador</th><th>Pontos</th><th>Abates</th><th>Mortes</th><th>Ping</th></tr>${list.map(r =>
     `<tr class="${r[0] === G.myId ? 'me' : ''}"><td><span class="dot" style="background:${G.teams ? hex(TEAM_COLORS[r[14]]) : hex(PLAYER_COLORS[r[2]])}"></span>${esc(r[1])}${r[12] ? ' <small>BOT</small>' : ''}${r[8] ? '' : ' <small>☠</small>'}</td>` +
-    `<td>${r[17]}</td><td>${r[10]}</td><td>${r[11]}</td></tr>`).join('')}</table>`;
+    `<td>${r[17]}</td><td>${r[10]}</td><td>${r[11]}</td><td>${r[12] ? '—' : r[21] | 0}</td></tr>`).join('')}</table>`;
   if (G.teams) {
     $('boardBody').innerHTML = [1, 2].map(tm => `<div class="teamcol"><h3 style="color:${hex(TEAM_COLORS[tm])}">${TEAM_NAMES[tm]} — ${G.teamScore[tm]}</h3>${table(rows.filter(r => r[14] === tm))}</div>`).join('');
   } else $('boardBody').innerHTML = `<div class="teamcol">${table(rows)}</div>`;
@@ -350,6 +351,6 @@ on('end', m => {
   const mvp = m.mvp;
   renderBoard(`<div class="endTitle">${m.team ? (m.team === G.team ? 'VITÓRIA' : 'DERROTA') : (m.win === playerName(G.myId) ? 'VITÓRIA' : 'FIM DE PARTIDA')}</div>` +
               `<div class="endSub">Vencedor: ${esc(m.win)}${mvp ? ` · MVP: <b>${esc(mvp.name)}</b> (${mvp.k}/${mvp.d}, ${mvp.s} pts)` : ''}</div>` +
-              `<div class="endSub">Próxima: ${esc(m.next?.mode || '')} em ${esc(m.next?.map || '')}</div>`);
+              (m.vote ? '' : `<div class="endSub">Próxima: ${esc(m.next?.mode || '')} em ${esc(m.next?.map || '')}</div>`));
 });
 on('mapready', () => { G.endInfo = null; });

@@ -33,6 +33,14 @@ npm run build        # gera dist/ArenaLAN.exe (Node Single Executable Applicatio
 
 Todo arquivo de `public/` é embutido automaticamente.
 
+## Testes
+
+```bash
+npm test             # sobe servidores de verdade em portas livres e joga com clientes simulados
+```
+
+Precisa do Node 22 ou mais novo (usa o `WebSocket` nativo).
+
 ## Estrutura
 
 | Pasta/arquivo | Conteúdo |
@@ -41,6 +49,7 @@ Todo arquivo de `public/` é embutido automaticamente.
 | `public/shared/` | mapa, física e armas compartilhados entre servidor e cliente |
 | `public/js/` | cliente Three.js (render, rig/animação, armas, HUD, áudio, rede) |
 | `public/assets/` | modelos e texturas CC0 |
+| `testes/` | testes de rede e regras (`node --test`) |
 | `build-exe.js` | empacotamento do `.exe` |
 
 ## Créditos e licenças

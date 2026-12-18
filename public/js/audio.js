@@ -148,6 +148,7 @@ export function reloadSfx(kind) { play(BUF[kind] || BUF.tick, { gain: 0.6, rate:
 export function hitSfx(kind) { play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.6 : 0.8 }); }
 export function uiSfx(kind) { play(kind === 'chime' ? BUF.chime : BUF.tick, { busName: 'ui', gain: 0.5 }); }
 export function hurtSfx() { play(BUF.hurt, { gain: 0.8 }); }
+export function meleeSfx(pos) { play(BUF.cloth, pos ? { pos, gain: 1, rate: 1.7, ref: 2.5 } : { gain: 0.7, rate: 1.7 }); }
 export function emptySfx() { play(BUF.empty, { gain: 0.6 }); }
 export function clothSfx() { play(BUF.cloth, { gain: 0.35, rate: rand(0.9, 1.1) }); }
 // batimento cardíaco com pouca vida
