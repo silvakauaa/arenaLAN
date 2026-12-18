@@ -61,7 +61,7 @@ function render() {
   if (tab === 'jogar') {
     body.innerHTML = `
       <label>Seu nome</label><input id="name" maxlength="16" value="${esc(S.name)}">
-      <label>Cor (modo todos contra todos)</label><div id="swatches">${PLAYER_COLORS.map((c, i) => `<div class="sw ${i === S.color ? 'on' : ''}" data-i="${i}" style="background:${hex(c)}"></div>`).join('')}</div>
+      <label>Cor (modo todos contra todos)</label><div id="swatches">${PLAYER_COLORS.map((c, i) => `<button class="sw ${i === S.color ? 'on' : ''}" data-i="${i}" aria-label="Cor ${i + 1}" aria-pressed="${i === S.color}" style="background:${hex(c)}"></button>`).join('')}</div>
       <label>Uniforme</label><div class="classPick">${SKINS.map((k, i) => chip('skin', i, k.name, k.main, !unlocked(k) && k.unlock)).join('')}</div>
       <label>Camuflagem das armas</label><div class="classPick">${CAMOS.map((k, i) => chip('camo', i, k.name, k.color ?? 0x2e3135, !unlocked(k) && k.unlock)).join('')}</div>
       <label>Classe</label><div class="classPick">${S.classes.map((c, i) => `<button class="cls ${i === S.classIdx ? 'on' : ''}" data-i="${i}">${esc(c.name)}<small>${esc(WEAPONS[currentLoadoutOf(c).p].name)}</small></button>`).join('')}</div>

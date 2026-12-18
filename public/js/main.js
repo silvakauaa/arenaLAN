@@ -19,7 +19,12 @@ import { VM } from './viewmodel.js';
 import './progression.js';
 
 // carrega modelos/texturas (com progresso) e monta o mapa de fundo do menu
-await loadAssets(p => { $('loading').textContent = 'CARREGANDO… ' + Math.round(p * 100) + '%'; });
+const assets = await loadAssets(p => {
+  $('ldFill').style.width = Math.round(p * 100) + '%';
+  $('ldText').textContent = p < 0.5 ? 'Carregando soldados e armas… ' + Math.round(p * 100) + '%' : 'Carregando texturas… ' + Math.round(p * 100) + '%';
+});
+$('ldText').textContent = 'Montando o mapa…';
+if (!assets.ok) { $('notice').textContent = 'Alguns modelos não carregaram — usando o visual simplificado. O jogo funciona normalmente.'; $('notice').classList.remove('hide'); }
 setMap('arena'); buildMap(); G.mapId = 'arena'; emit('mapready', { map: 'arena', mode: 'tdm' });
 $('loading').classList.add('hide');
 
@@ -36,24 +41,27 @@ function lock() {
 
 on('play', () => {
   AU.initAudio();
-  if (!G.joined) { $('err').textContent = ''; connect(S.name || 'Soldado', S.color, currentLoadout()); }
+  if (!G.joined) { $('err').textContent = ''; setConnecting(true); connect(S.name || 'Soldado', S.color, currentLoadout()); }
   hideMenu(); lock();
 });
 on('leave', () => { disconnect(); setTimeout(() => location.reload(), 100); });
 on('w', m => {
-  G.joined = true;
+  G.joined = true; setConnecting(false);
   applyMap(m);
   hideMenu(); $('hud').classList.remove('hide');
   if (G.test) G.locked = true;
 });
 on('map', applyMap);
-on('err', m => { $('err').textContent = m.m; });
+on('err', m => { $('err').textContent = m.m; setConnecting(false); });
+function setConnecting(on) { const b = $('play'); b.disabled = on; b.classList.toggle('busy', on); if (on) b.textContent = 'CONECTANDO…'; else if (!G.joined) b.textContent = 'JOGAR'; }
 on('disconnect', () => {
   const was = G.joined;
   G.joined = false; G.me.alive = false;
   document.exitPointerLock?.();
   $('hud').classList.add('hide');
-  if (was && !$('err').textContent) $('err').textContent = 'Conexão com o servidor perdida. Verifique se o servidor está aberto e clique em JOGAR.';
+  setConnecting(false);
+  if (!$('err').textContent) $('err').textContent = was ? 'Conexão com o servidor perdida. Verifique se o servidor está aberto e clique em JOGAR para voltar.'
+    : `Não foi possível conectar ao servidor em ${location.host}. Confira se a janela do servidor está aberta e se o Firewall libera a porta.`;
   showMenu(false);
 });
 renderer.domElement.addEventListener('click', () => { if (G.joined && !G.locked && !menuOpen()) lock(); });

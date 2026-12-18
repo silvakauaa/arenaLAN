@@ -9,7 +9,7 @@
 <script type="importmap">{ "imports": { "three": "/lib/three.module.js", "three/addons/": "/lib/addons/" } }</script>
 </head>
 <body>
-<div id="loading">CARREGANDO…</div>
+<div id="loading" role="status" aria-live="polite"><div class="ldBox"><div class="ldTitle">ARENA LAN</div><div class="stripe"></div><div class="ldBar"><i id="ldFill"></i></div><div id="ldText">Preparando…</div></div></div>
 
 <div id="hud" class="hide">
   <div id="scope" class="hide"></div>
@@ -50,7 +50,7 @@
 <div id="menu" class="overlay">
   <div class="card">
     <div class="head">
-      <div><h1>ARENA LAN</h1><div class="sub">Combate tático na rede local</div></div>
+      <div><h1>ARENA LAN</h1><div class="stripe"></div><div class="sub">Combate tático na rede local</div></div>
       <div id="lvlBadge"></div>
     </div>
     <div id="tabs">
@@ -59,7 +59,8 @@
     </div>
     <div id="tabBody"></div>
     <div class="actions"><button id="play">JOGAR</button><button id="leave" class="hide secondary">SAIR DA PARTIDA</button></div>
-    <div id="err" class="err"></div>
+    <div id="notice" class="notice hide" role="status"></div>
+    <div id="err" class="err" role="alert"></div>
   </div>
 </div>
 <script type="module" src="/js/main.js"></script>
