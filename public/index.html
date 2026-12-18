@@ -4,118 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arena LAN</title>
-<style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: 'Segoe UI', system-ui, sans-serif; color: #fff; user-select: none; }
-  canvas { display: block; }
-  .hide { display: none !important; }
-  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; }
-  #menu { background: radial-gradient(circle at 50% 30%, #1f4e79 0%, #0b1622 70%); }
-  .card { background: rgba(10, 18, 30, .85); border: 1px solid rgba(255,255,255,.12); border-radius: 16px; padding: 28px 34px; width: 420px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-  h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: 2px; font-weight: 900; background: linear-gradient(90deg, #ffd166, #ef476f); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .sub { opacity: .7; margin-bottom: 20px; font-size: 14px; }
-  label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; opacity: .75; margin: 14px 0 6px; }
-  input[type=text] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #345; background: #0d1b2a; color: #fff; font-size: 16px; }
-  input[type=range] { width: 100%; }
-  #swatches { display: flex; gap: 8px; }
-  .sw { width: 30px; height: 30px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; }
-  .sw.on { border-color: #fff; }
-  button { margin-top: 20px; width: 100%; padding: 14px; font-size: 20px; font-weight: 800; letter-spacing: 1px; border: 0; border-radius: 10px; cursor: pointer; color: #1b1b1b; background: linear-gradient(90deg, #ffd166, #f4a261); }
-  button:hover { filter: brightness(1.08); }
-  .keys { margin-top: 16px; font-size: 12px; opacity: .65; line-height: 1.7; }
-  .err { color: #ff6b6b; margin-top: 10px; font-size: 14px; }
-
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-  #cross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); }
-  #cross::before, #cross::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
-  #cross::before { left: 10px; top: 0; width: 2px; height: 22px; }
-  #cross::after { top: 10px; left: 0; height: 2px; width: 22px; }
-  #hit { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%) rotate(45deg); opacity: 0; transition: opacity .15s; }
-  #hit::before, #hit::after { content: ''; position: absolute; background: #fff; }
-  #hit::before { left: 14px; top: 0; width: 2px; height: 30px; }
-  #hit::after { top: 14px; left: 0; height: 2px; width: 30px; }
-  #hit.show { opacity: 1; transition: none; }
-  #hit.head::before, #hit.head::after { background: #ff3b3b; }
-  #bottom { position: absolute; bottom: 24px; left: 24px; right: 24px; display: flex; justify-content: space-between; align-items: flex-end; }
-  .panel { background: rgba(0,0,0,.45); border-radius: 12px; padding: 10px 16px; }
-  #hpnum { font-size: 36px; font-weight: 900; }
-  #hpbar { width: 220px; height: 10px; background: rgba(255,255,255,.2); border-radius: 5px; overflow: hidden; margin-top: 4px; }
-  #hpfill { height: 100%; width: 100%; background: linear-gradient(90deg, #06d6a0, #8ac926); transition: width .15s; }
-  #ammo { font-size: 36px; font-weight: 900; text-align: right; }
-  #ammo small { font-size: 18px; opacity: .6; }
-  #wname { text-align: right; font-size: 14px; opacity: .8; }
-  #slots { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
-  #slots span { padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,.12); font-size: 12px; }
-  #slots span.on { background: #ffd166; color: #111; font-weight: 700; }
-  #top { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; }
-  #timer { font-size: 26px; font-weight: 800; }
-  #lead { font-size: 13px; opacity: .8; }
-  #feed { position: absolute; top: 14px; right: 14px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
-  #feed div { background: rgba(0,0,0,.5); padding: 4px 10px; border-radius: 6px; font-size: 14px; }
-  #feed .me { border: 1px solid #ffd166; }
-  #feed .w { opacity: .7; margin: 0 6px; font-size: 12px; }
-  #vig { position: absolute; inset: 0; box-shadow: inset 0 0 160px 40px rgba(255,0,0,.55); opacity: 0; transition: opacity .4s; }
-  #dmgdir { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; margin: -130px 0 0 -130px; opacity: 0; transition: opacity .6s; }
-  #dmgdir::before { content: ''; position: absolute; left: 50%; top: 0; width: 70px; height: 14px; margin-left: -35px; border-radius: 50% 50% 0 0; background: rgba(255,40,40,.85); }
-  #scope { position: absolute; inset: 0; background: radial-gradient(circle at center, transparent 0, transparent 34vh, #000 34.3vh); }
-  #scope::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: #000; }
-  #scope::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: #000; }
-  #reload { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-weight: 700; text-shadow: 0 1px 3px #000; }
-  #death { background: rgba(80, 0, 0, .35); flex-direction: column; text-shadow: 0 2px 6px #000; pointer-events: none; }
-  #death .big { font-size: 42px; font-weight: 900; }
-  #board { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15; background: rgba(8, 14, 24, .9); border-radius: 14px; padding: 18px 22px; min-width: 460px; }
-  #board h2 { margin: 0 0 10px; text-align: center; }
-  #board table { width: 100%; border-collapse: collapse; }
-  #board td, #board th { padding: 6px 10px; text-align: left; }
-  #board th { font-size: 12px; opacity: .6; text-transform: uppercase; }
-  #board tr.me td { color: #ffd166; font-weight: 700; }
-  #board td.n, #board th.n { text-align: right; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
-  #pause { background: rgba(0,0,0,.55); cursor: pointer; flex-direction: column; }
-  #pause .big { font-size: 34px; font-weight: 800; }
-</style>
-<script type="importmap">{ "imports": { "three": "/lib/three.module.js" } }</script>
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{ "imports": { "three": "/lib/three.module.js", "three/addons/": "/lib/addons/" } }</script>
 </head>
 <body>
+<div id="loading">CARREGANDO…</div>
+
 <div id="hud" class="hide">
   <div id="scope" class="hide"></div>
-  <div id="vig"></div>
-  <div id="dmgdir"></div>
-  <div id="cross"></div>
-  <div id="hit"></div>
-  <div id="reload" class="hide">RECARREGANDO...</div>
-  <div id="top" class="panel"><div id="timer">5:00</div><div id="lead"></div></div>
+  <div id="objMarkers"></div>
+  <div id="topBar"><div id="topScore"></div><div id="flagsHud"></div></div>
+  <div id="compass"><div id="compassStrip"></div><div class="needle"></div></div>
+  <canvas id="minimap" width="200" height="200"></canvas>
+  <div id="net"></div>
   <div id="feed"></div>
-  <div id="bottom">
-    <div class="panel"><div id="hpnum">100</div><div id="hpbar"><div id="hpfill"></div></div></div>
-    <div class="panel"><div id="ammo">30 <small>/ 30</small></div><div id="wname">Fuzil</div>
-      <div id="slots"><span>1 Fuzil</span><span>2 Escopeta</span><span>3 Sniper</span></div></div>
+  <div id="xpList"></div>
+  <div id="medal"></div>
+  <div id="killNote"></div>
+  <div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="c"></i></div>
+  <div id="hit"></div>
+  <div id="aimName"></div>
+  <div id="dmgArcs"></div>
+  <div id="nadeWarn"></div>
+  <div id="reloadHint" class="hide"></div>
+  <div id="bottomRight">
+    <div id="streaks"></div>
+    <div class="ammoBox">
+      <img id="wIcon" alt="">
+      <div class="ammo"><span id="ammoMag">0</span><span id="ammoRes">0</span></div>
+      <div id="wName"></div>
+      <div id="nades"></div>
+    </div>
   </div>
+  <div id="hpBar"><div id="hpFill"></div></div>
+  <div id="chatLog"></div>
+  <div id="chatBox"><span id="chatMode">TODOS:</span><input id="chatInput" maxlength="90" autocomplete="off"></div>
+  <div id="killcamBar" class="hide">KILLCAM · <span id="kcName"></span> <small>[Espaço] pular</small></div>
+  <div id="fps" class="hide"></div>
 </div>
 
-<div id="death" class="overlay hide"><div class="big">ELIMINADO</div><div id="deathby"></div><div id="deatht"></div></div>
-<div id="board" class="hide"><h2 id="boardtitle">Placar</h2><table><thead><tr><th>Jogador</th><th class="n">Abates</th><th class="n">Mortes</th></tr></thead><tbody id="boardbody"></tbody></table></div>
-<div id="pause" class="overlay hide"><div class="big">PAUSADO</div><div>Clique para voltar ao jogo</div></div>
+<div id="death" class="hide"><div class="big">ELIMINADO</div><div id="deathby"></div><div id="deatht"></div><small>[Esc] trocar de classe</small></div>
+<div id="board" class="hide"><div id="boardTitle"></div><div id="boardBody"></div></div>
 
 <div id="menu" class="overlay">
   <div class="card">
-    <h1>ARENA LAN</h1>
-    <div class="sub">FPS de arena para jogar na rede local</div>
-    <label>Seu nome</label>
-    <input id="name" type="text" maxlength="16">
-    <label>Cor</label>
-    <div id="swatches"></div>
-    <label>Sensibilidade do mouse: <span id="sensv">1.00</span></label>
-    <input id="sens" type="range" min="0.2" max="3" step="0.05">
-    <button id="play">JOGAR</button>
-    <div id="err" class="err"></div>
-    <div class="keys">
-      WASD mover · Shift correr · Espaço pular · Mouse mirar/atirar<br>
-      Botão direito: mira/zoom · R recarregar · 1/2/3 ou roda do mouse: trocar arma<br>
-      Tab: placar · Esc: pausar
+    <div class="head">
+      <div><h1>ARENA LAN</h1><div class="sub">Combate tático na rede local</div></div>
+      <div id="lvlBadge"></div>
     </div>
+    <div id="tabs">
+      <button data-tab="jogar" class="on">Jogar</button><button data-tab="classes">Classes</button>
+      <button data-tab="config">Configurações</button><button data-tab="progresso">Progresso</button>
+    </div>
+    <div id="tabBody"></div>
+    <div class="actions"><button id="play">JOGAR</button><button id="leave" class="hide secondary">SAIR DA PARTIDA</button></div>
+    <div id="err" class="err"></div>
   </div>
 </div>
-<script type="module" src="/game.js"></script>
+<script type="module" src="/js/main.js"></script>
 </body>
 </html>

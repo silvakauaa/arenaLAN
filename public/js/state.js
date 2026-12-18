@@ -1,0 +1,40 @@
+// Estado global do cliente + utilidades + barramento de eventos simples.
+export const $ = id => document.getElementById(id);
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+export const hex = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
+export const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+export const angDiff = (a, b) => ((((b - a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+export const rand = (a, b) => a + Math.random() * (b - a);
+
+const handlers = new Map();
+export function on(type, fn) { if (!handlers.has(type)) handlers.set(type, []); handlers.get(type).push(fn); }
+export function emit(type, data) { for (const fn of handlers.get(type) || []) { try { fn(data); } catch (e) { console.error(`[${type}]`, e); } } }
+
+export const G = {
+  // conexão / partida
+  myId: 0, joined: false, locked: false, team: 0, mode: 'tdm', modeName: '', teams: true, lim: 75, mapId: '',
+  matchState: 'play', timeLeft: 0, teamScore: [0, 0, 0], flags: [], tags: [], reveals: [], smokes: [], roster: [],
+  endInfo: null, ping: 0,
+  // tempo
+  nowS: 0, dt: 0,
+  // jogador local
+  me: {
+    pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, ground: true, alive: false, hp: 100,
+    ps: 0, psSmooth: 0, lean: 0, sprint: false, tac: 0, tacCool: 0, slide: 0, mantle: null, landKick: 0, stepDist: 0,
+    lo: { p: 0, s: 5, g: 0, k: 0 }, deadAt: 0, deathBy: '', streak: 0,
+  },
+  // outros jogadores: id -> { model, buf, c, alive, team, ... }
+  others: new Map(),
+  // modo de teste (?teste=1): entra sozinho e não exige pointer lock
+  test: new URLSearchParams(location.search).has('teste'),
+};
+export function rosterEntry(id) { return G.roster.find(r => r[0] === id); }
+export function playerName(id) { const r = rosterEntry(id); return r ? r[1] : '?'; }
+export function isEnemyId(id) {
+  if (id === G.myId) return false;
+  if (!G.teams) return true;
+  const r = rosterEntry(id);
+  return r ? r[14] !== G.team : true;
+}

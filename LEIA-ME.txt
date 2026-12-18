@@ -1,5 +1,5 @@
-ARENA LAN - FPS de arena para rede local
-========================================
+ARENA LAN - FPS tático para rede local
+======================================
 
 QUEM HOSPEDA (um PC só)
   1. Dê dois cliques em ArenaLAN.exe.
@@ -7,29 +7,56 @@ QUEM HOSPEDA (um PC só)
   3. Deixe a janela preta aberta enquanto jogarem. Fechá-la encerra a partida.
 
 AMIGOS NA MESMA REDE
-  Não precisam do .exe. Basta abrir no Chrome/Edge o endereço que aparece em
-  "Amigos na LAN", por exemplo: http://192.168.0.10:3000
+  Não precisam do .exe. Abram no Chrome ou Edge o endereço que aparece em
+  "Amigos na LAN" (ex.: http://192.168.0.10:3000). Na aba "Jogar" do menu
+  também aparecem outras salas encontradas na rede.
 
-  Se os amigos não conseguirem conectar, o Firewall do Windows do PC que hospeda
-  está bloqueando. Na primeira execução, permita o acesso em "Redes privadas".
-  Em PCs corporativos isso pode exigir o administrador de TI.
+  Se ninguém conseguir conectar, o Firewall do Windows do PC que hospeda está
+  bloqueando: na primeira execução, permita o acesso em "Redes privadas"
+  (em PCs de empresa isso pode exigir a TI).
+
+MODOS (rodam em sequência; dá para fixar um no arena-config.json)
+  Mata-mata em equipe   Falcões x Lobos, 75 abates vencem.
+  Todos contra todos    cada um por si, 25 abates vencem.
+  Dominação             capture as bandeiras A, B e C; cada uma soma 1 ponto
+                        por segundo para o time dono. 200 pontos vencem.
+  Confirmação           cada abate derruba uma plaqueta: pegue as dos
+                        inimigos para pontuar e as dos aliados para negar.
+MAPAS
+  Vila Industrial (galpão com mezanino, escritório de 2 andares, pátio de
+  contêineres, docas) e Arena.
+
+CONTROLES (todos podem ser trocados em Configurações > Teclas)
+  WASD mover · Shift correr (toque 2x correndo: corrida tática)
+  Espaço pular / escalar bordas até a altura do peito
+  C agachar (correndo: deslizar) · Z deitar · Q/E inclinar
+  Botão esquerdo atirar · Botão direito mirar · Shift mirando com luneta: prender a respiração
+  R recarregar · G granada · 1/2 ou roda trocar arma · I inspecionar arma
+  4 radar · 5 morteiro (no ponto da mira) · 6 drone (sequências de abates: 3, 5 e 7)
+  Tab placar · T chat geral · Y chat da equipe · F3 desempenho · Esc menu/classes
+
+CLASSES E PROGRESSO
+  Monte até 5 classes (primária, secundária, granada e vantagem). O XP e os
+  desbloqueios ficam salvos no navegador de cada jogador.
 
 CONFIGURAÇÃO (arena-config.json, ao lado do .exe)
-  porta          porta do servidor (padrão 3000)
-  bots           quantidade de bots, 0 a 12
-  dificuldade    facil | normal | dificil
-  tempoPartida   segundos por partida
-  limiteAbates   abates para vencer
-  abrirNavegador true/false
-  tickHz         atualizações por segundo do servidor, 10 a 60 (padrão 30;
-                 60 deixa tudo mais fluido e usa o dobro de rede)
+  porta           porta do servidor (padrão 3000)
+  bots            quantidade de bots, 0 a 15
+  dificuldade     facil | normal | dificil
+  modo            rotacao | tdm | ffa | dom | kc  (vários: "tdm,dom")
+  mapa            rotacao | vila | arena
+  tempoPartida    segundos por partida (0 = padrão de cada modo)
+  limiteAbates    abates para vencer no Todos contra todos
+  limiteEquipe    abates para vencer no Mata-mata em equipe
+  abrirNavegador  true/false
+  anunciarNaRede  true/false (aparecer na lista de salas dos outros)
+  tickHz          atualizações por segundo do servidor, 10 a 60 (padrão 30)
+
+QUALIDADE GRÁFICA
+  Configurações > Qualidade: Baixo, Médio, Alto, Ultra. Em notebook com vídeo
+  integrado comece no Médio; se cair de 60 FPS, use o Baixo. F3 mostra o FPS.
 
 REDE
   O servidor decide os acertos e compensa o atraso de cada jogador (até ~250 ms
-  de ping). O ping aparece no topo da tela. Todos precisam usar a mesma versão:
-  depois de atualizar o jogo, recarregue a página com Ctrl+F5.
-
-CONTROLES
-  WASD mover · Shift correr · Espaço pular · Clique atirar
-  Botão direito mirar/zoom · R recarregar · 1/2/3 ou roda trocar arma
-  Tab placar · Esc pausar
+  de ping). Todos precisam usar a mesma versão: depois de atualizar o jogo,
+  recarregue a página com Ctrl+F5.

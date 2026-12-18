@@ -1,112 +1,318 @@
-// Mapa, armas e física compartilhados entre servidor (Node) e cliente (navegador).
-export const ARENA = 40;          // meia-largura da arena
-export const EYE = 1.6;           // altura dos olhos
+// Mapas, física e constantes compartilhados entre servidor (Node) e cliente (navegador).
+// Regras deste arquivo: sem imports, só "export const" / "export function" (é embutido no .exe).
+// O mapa ativo fica em WORLD (objeto mutável): use setMap(id) nos dois lados.
+
 export const GRAVITY = 24;
 export const PLAYER_R = 0.35;
-export const PLAYER_H = 1.8;
-export const STEP = 0.55;         // altura máxima de degrau que sobe andando
+export const STEP = 0.55;              // altura máxima de degrau que sobe andando
+// Posturas: 0 em pé, 1 agachado, 2 deitado
+export const POSTURES = [
+  { name: 'em pé', h: 1.8, eye: 1.6 },
+  { name: 'agachado', h: 1.25, eye: 1.05 },
+  { name: 'deitado', h: 0.62, eye: 0.42 },
+];
+export const PLAYER_H = POSTURES[0].h;
+export const EYE = POSTURES[0].eye;
 
 // ---------- Rede
-export const PROTO = 2;           // versão do protocolo; cliente e servidor precisam bater
+export const PROTO = 3;           // versão do protocolo; cliente e servidor precisam bater
 export const INTERP_DELAY = 0.1;  // s: outros jogadores são desenhados 100 ms no passado
 // s: quanto o servidor pode "voltar no tempo" para validar um tiro. Precisa cobrir INTERP_DELAY + ping:
 // 0,35 s aceita ping de até ~250 ms (na LAN o ping costuma ser < 10 ms).
 export const MAX_REWIND = 0.35;
-export const MAX_SPEED = 10;      // m/s: velocidade horizontal máxima (correndo)
+export const MAX_SPEED = 11.5;    // m/s: velocidade horizontal máxima (deslizando)
 
 export const PLAYER_COLORS = [0xe63946, 0x457b9d, 0x2a9d8f, 0xf4a261, 0x9b5de5, 0xf15bb5, 0x00bbf9, 0x8ac926];
+export const TEAM_COLORS = [0xd9d9d9, 0x4f8fd6, 0xd8553a];   // 0 = sem time (FFA), 1 = Falcões, 2 = Lobos
+export const TEAM_NAMES = ['', 'Falcões', 'Lobos'];
 
-export const WEAPONS = [
-  { name: 'Fuzil',    dmg: 22, head: 1.6, rate: 0.10, mag: 30, reload: 1.8, auto: true,  pellets: 1, spread: 0.012, range: 140, zoom: 55, kick: 0.012 },
-  { name: 'Escopeta', dmg: 13, head: 1.3, rate: 0.85, mag: 6,  reload: 2.2, auto: false, pellets: 9, spread: 0.075, range: 45,  zoom: 65, kick: 0.06 },
-  { name: 'Sniper',   dmg: 80, head: 2.0, rate: 1.30, mag: 5,  reload: 2.6, auto: false, pellets: 1, spread: 0.09,  range: 300, zoom: 22, kick: 0.08 },
-];
-
-export function falloff(w, dist) {
-  if (w === 1 && dist > 8) return Math.max(0.3, 1 - (dist - 8) / 30);
-  return 1;
+// ---------- Construtor de mapas. Caixa: [x0, y0, z0, x1, y1, z1, cor, material]
+// Materiais: concreto | tijolo | metal | madeira | asfalto | terra
+function builder() {
+  const boxes = [];
+  const add = (x0, y0, z0, x1, y1, z1, c, mat = 'concreto', flag) =>
+    boxes.push([Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), c, mat, flag]);
+  const stairs = (edge, out, center, width, top, axis, col, mat = 'metal') => {
+    const n = Math.round(top / 0.5);
+    for (let i = 0; i < n; i++) {
+      const h = top - i * 0.5, a0 = edge + out * i, a1 = edge + out * (i + 1);
+      if (axis === 'z') add(center - width / 2, 0, a0, center + width / 2, h, a1, col, mat);
+      else add(a0, 0, center - width / 2, a1, h, center + width / 2, col, mat);
+    }
+  };
+  return { boxes, add, stairs };
 }
 
-// ---------- Geometria do mapa: [x0, y0, z0, x1, y1, z1, cor]
-const C = {
-  wall: 0x6c7a89, plat: 0xf4a261, stair: 0xe9c46a, crate: 0xc68b59, cover: 0x9aa5b1, pillar: 0xef476f,
-  bld: [0x2a9d8f, 0xe76f51, 0x8e7dbe, 0x5aa9e6],
-};
-export const BOXES = [];
-const add = (x0, y0, z0, x1, y1, z1, c) =>
-  BOXES.push([Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), c]);
-
-function stairs(edge, out, center, width, top, axis, col) {
-  const n = Math.round(top / 0.5);
-  for (let i = 0; i < n; i++) {
-    const h = top - i * 0.5, a0 = edge + out * i, a1 = edge + out * (i + 1);
-    if (axis === 'z') add(center - width / 2, 0, a0, center + width / 2, h, a1, col);
-    else add(a0, 0, center - width / 2, a1, h, center + width / 2, col);
+function buildArena() {
+  const { boxes, add, stairs } = builder();
+  const C = { wall: 0x7d8590, plat: 0xb59a7a, stair: 0x8a8f96, crate: 0x8a6a45, cover: 0x9aa1a8, pillar: 0x6b7178,
+              bld: [0x8c6e5a, 0x7e8a7a, 0x8a7f72, 0x6f7f8c] };
+  add(-41, 0, -41, 41, 8, -40, C.wall); add(-41, 0, 40, 41, 8, 41, C.wall);
+  add(-41, 0, -40, -40, 8, 40, C.wall); add(40, 0, -40, 41, 8, 40, C.wall);
+  add(-6, 0, -6, 6, 3, 6, C.plat);
+  stairs(6, 1, 0, 3, 3, 'z', C.stair);
+  stairs(-6, -1, 0, 3, 3, 'z', C.stair);
+  let bi = 0;
+  for (const sx of [1, -1]) for (const sz of [1, -1]) {
+    const cx = 28 * sx, cz = 28 * sz;
+    add(cx - 5, 0, cz - 5, cx + 5, 5, cz + 5, C.bld[bi++], 'tijolo');
+    stairs(cx - 5 * sx, -sx, cz, 3, 5, 'x', C.stair);
   }
+  const Q = [[12, 18, 2, 2, C.crate, 'madeira'], [18, 10, 2, 1.2, C.crate, 'madeira'], [8, 28, 2, 2, C.crate, 'madeira'],
+             [30, 12, 2, 2, C.crate, 'madeira'], [15, 33, 2, 1.2, C.crate, 'madeira'], [10, 10, 1.5, 4, C.pillar, 'metal']];
+  for (const [x, z, s, h, c, m] of Q) for (const sx of [1, -1]) for (const sz of [1, -1])
+    add(sx * x - s / 2, 0, sz * z - s / 2, sx * x + s / 2, h, sz * z + s / 2, c, m);
+  for (const s of [1, -1]) {
+    add(-1, 0, s * 18, 1, 2.5, s * 26, C.cover);
+    add(s * 18, 0, -1, s * 26, 2.5, 1, C.cover);
+  }
+  const spawns = [[35, 0], [-35, 0], [0, 35], [0, -35], [35, 15], [35, -15], [-35, 15], [-35, -15],
+                  [20, 20], [-20, 20], [20, -20], [-20, -20]];
+  return {
+    id: 'arena', name: 'Arena', half: 40, ground: 'terra', sky: 'dia', boxes, spawns,
+    teamSpawns: [null, [[-35, 0], [-35, 15], [-35, -15], [-20, 20], [-20, -20], [-30, 8]],
+                       [[35, 0], [35, 15], [35, -15], [20, 20], [20, -20], [30, -8]]],
+    flags: [{ name: 'A', x: -30, y: 0, z: 0 }, { name: 'B', x: 0, y: 3, z: 0 }, { name: 'C', x: 30, y: 0, z: 0 }],
+    waypoints: [...spawns, [12, 0], [-12, 0], [0, 15], [0, -15], [14, 26], [-14, -26]],
+  };
 }
 
-// muros externos
-add(-41, 0, -41, 41, 8, -40, C.wall); add(-41, 0, 40, 41, 8, 41, C.wall);
-add(-41, 0, -40, -40, 8, 40, C.wall); add(40, 0, -40, 41, 8, 40, C.wall);
-// plataforma central com duas escadas
-add(-6, 0, -6, 6, 3, 6, C.plat);
-stairs(6, 1, 0, 3, 3, 'z', C.stair);
-stairs(-6, -1, 0, 3, 3, 'z', C.stair);
-// prédios dos cantos com escada voltada para o centro
-let bi = 0;
-for (const sx of [1, -1]) for (const sz of [1, -1]) {
-  const cx = 28 * sx, cz = 28 * sz;
-  add(cx - 5, 0, cz - 5, cx + 5, 5, cz + 5, C.bld[bi++]);
-  stairs(cx - 5 * sx, -sx, cz, 3, 5, 'x', C.stair);
-}
-// caixas e pilares espelhados nos 4 quadrantes: [x, z, tamanho, altura, cor]
-const Q = [[12, 18, 2, 2, C.crate], [18, 10, 2, 1.2, C.crate], [8, 28, 2, 2, C.crate],
-           [30, 12, 2, 2, C.crate], [15, 33, 2, 1.2, C.crate], [10, 10, 1.5, 4, C.pillar]];
-for (const [x, z, s, h, c] of Q) for (const sx of [1, -1]) for (const sz of [1, -1])
-  add(sx * x - s / 2, 0, sz * z - s / 2, sx * x + s / 2, h, sz * z + s / 2, c);
-// muretas de cobertura
-for (const s of [1, -1]) {
-  add(-1, 0, s * 18, 1, 2.5, s * 26, C.cover);
-  add(s * 18, 0, -1, s * 26, 2.5, 1, C.cover);
+// ---------- Vila Industrial: três rotas (rua norte, pátio central, rua sul/docas), interiores com janelas,
+// escritório de 2 andares, galpão com mezanino, contêineres empilhados (topo acessível escalando).
+function buildVila() {
+  const { boxes, add, stairs } = builder();
+  const detail = [];
+  const T = 0.4;   // espessura de parede
+  // parede ao longo de x (z fixo) com vãos [a0, a1, y0, y1]
+  const wallX = (xa, xb, za, zb, y0, y1, holes, col, mat) => {
+    let cur = xa;
+    for (const [a, b, h0, h1] of [...holes].sort((p, q) => p[0] - q[0])) {
+      if (a > cur) add(cur, y0, za, a, y1, zb, col, mat);
+      if (h0 > y0) add(a, y0, za, b, h0, zb, col, mat);
+      if (h1 < y1) add(a, h1, za, b, y1, zb, col, mat);
+      cur = b;
+    }
+    if (cur < xb) add(cur, y0, za, xb, y1, zb, col, mat);
+  };
+  const wallZ = (za, zb, xa, xb, y0, y1, holes, col, mat) => {
+    let cur = za;
+    for (const [a, b, h0, h1] of [...holes].sort((p, q) => p[0] - q[0])) {
+      if (a > cur) add(xa, y0, cur, xb, y1, a, col, mat);
+      if (h0 > y0) add(xa, y0, a, xb, h0, b, col, mat);
+      if (h1 < y1) add(xa, h1, a, xb, y1, b, col, mat);
+      cur = b;
+    }
+    if (cur < zb) add(xa, y0, cur, xb, y1, zb, col, mat);
+  };
+  const D = (a, b) => [a, b, 0, 2.4];          // porta
+  const J = (a, b, y0 = 1.0, y1 = 2.1) => [a, b, y0, y1];   // janela
+  // prédio de 1 pavimento: holes = { s, n, w, e } (coordenadas absolutas no eixo da parede)
+  const building = (x0, z0, x1, z1, h, col, mat, holes = {}, roof = true) => {
+    wallX(x0, x1, z0, z0 + T, 0, h, holes.s || [], col, mat);
+    wallX(x0, x1, z1 - T, z1, 0, h, holes.n || [], col, mat);
+    wallZ(z0 + T, z1 - T, x0, x0 + T, 0, h, holes.w || [], col, mat);
+    wallZ(z0 + T, z1 - T, x1 - T, x1, 0, h, holes.e || [], col, mat);
+    if (roof) add(x0 - 0.2, h, z0 - 0.2, x1 + 0.2, h + 0.3, z1 + 0.2, 0x5d5a55, 'concreto');
+  };
+  const CC = [0x8c3b2e, 0x2f5d8a, 0x3f6b3a, 0xb5702a, 0x6f7377];
+  const container = (x, z, alongX, y0, c) => {
+    const [w, d] = alongX ? [6, 2.4] : [2.4, 6];
+    add(x - w / 2, y0, z - d / 2, x + w / 2, y0 + 2.6, z + d / 2, CC[c % CC.length], 'metal');
+  };
+  const crate = (x, z, s = 1.4, h = 1.4, y0 = 0) => add(x - s / 2, y0, z - s / 2, x + s / 2, y0 + h, z + s / 2, 0x8a6a45, 'madeira');
+  const barrel = (x, z, c = 0x3f5a3a) => { add(x - 0.45, 0, z - 0.45, x + 0.45, 1.2, z + 0.45, c, 'metal', 'oculta'); detail.push({ t: 'barril', x, y: 0, z, c }); };
+  const car = (x, z, alongX, c) => {
+    const [L, W] = alongX ? [4.4, 1.9] : [1.9, 4.4];
+    add(x - L / 2, 0, z - W / 2, x + L / 2, 1.15, z + W / 2, c, 'metal');
+    const [l2, w2] = alongX ? [2.3, 1.7] : [1.7, 2.3];
+    add(x - l2 / 2, 1.15, z - w2 / 2, x + l2 / 2, 1.7, z + w2 / 2, c, 'metal');
+  };
+  const barrier = (x, z, alongX) => { const [L, W] = alongX ? [3, 0.6] : [0.6, 3]; add(x - L / 2, 0, z - W / 2, x + L / 2, 0.95, z + W / 2, 0xa7a49c, 'concreto'); };
+  const dumpster = (x, z, alongX) => { const [L, W] = alongX ? [2.2, 1.3] : [1.3, 2.2]; add(x - L / 2, 0, z - W / 2, x + L / 2, 1.4, z + W / 2, 0x2f4a32, 'metal'); };
+
+  // muro externo
+  const H = 55;
+  add(-H - 1, 0, -H - 1, H + 1, 4, -H, 0x8b8a84); add(-H - 1, 0, H, H + 1, 4, H + 1, 0x8b8a84);
+  add(-H - 1, 0, -H, -H, 4, H, 0x8b8a84); add(H, 0, -H, H + 1, 4, H, 0x8b8a84);
+
+  // --- Galpão (oeste): portões, janelas altas, prateleiras e mezanino
+  const WX0 = -46, WX1 = -24, WZ0 = -14, WZ1 = 14, WH = 7;
+  building(WX0, WZ0, WX1, WZ1, WH, 0x7d8a8c, 'metal', {
+    e: [[-2, 2, 0, 4], D(9, 11)], n: [D(-36, -33), J(-44, -40, 4.2, 5.6), J(-30, -26, 4.2, 5.6)],
+    s: [D(-30, -27), J(-45, -42, 3.8, 5.0), J(-38, -35, 4.2, 5.6)], w: [J(-6, -3, 4.2, 5.6)],
+  });
+  add(-42, 0, -8.5, -30, 3, -7.5, 0x6b5f4f, 'madeira'); add(-42, 0, 7.5, -30, 3, 8.5, 0x6b5f4f, 'madeira');   // prateleiras
+  add(-46 + T, 2.7, -14 + T, -41, 3.0, 0, 0x73787a, 'metal');            // mezanino
+  stairs(0, 1, -43.5, 2, 3.0, 'z', 0x6b7076);
+  add(-41.2, 3.0, -13.6, -41, 4.0, -1, 0x55595c, 'metal');               // guarda-corpo
+  crate(-33, -3); crate(-33, -1.6, 1.4, 1.4); crate(-31.6, -3, 1.4, 2.8); crate(-27, 4, 1.6, 1.2); crate(-38, 3.5, 1.2, 1.2);
+  barrel(-26, -10); barrel(-27, -11, 0x7a3a2a); barrel(-44, 11);
+  detail.push({ t: 'cano', a: [-46.5, 6.2, -14], b: [-46.5, 6.2, 14], r: 0.2 }, { t: 'cano', a: [-23.5, 5.5, -14], b: [-23.5, 5.5, -3], r: 0.12 });
+
+  // --- Escritório (leste): 2 andares com escada interna
+  const OX0 = 26, OX1 = 42, OZ0 = -10, OZ1 = 10, F1 = 3.5, F2 = 6.8, BR = 0x8a5a48;
+  wallX(OX0, OX1, OZ0, OZ0 + T, 0, F1, [D(33, 35.5), J(28, 31), J(38, 40.5)], BR, 'tijolo');
+  wallX(OX0, OX1, OZ1 - T, OZ1, 0, F1, [J(30, 33), J(37, 40)], BR, 'tijolo');
+  wallZ(OZ0 + T, OZ1 - T, OX0, OX0 + T, 0, F1, [D(-6, -3.5), J(-1, 1), D(2, 4.5)], BR, 'tijolo');
+  wallZ(OZ0 + T, OZ1 - T, OX1 - T, OX1, 0, F1, [D(-1, 1), J(4, 6)], BR, 'tijolo');
+  add(OX0, F1 - 0.3, OZ0, OX1, F1, 6.5, 0x77736c);                        // laje (com vão da escada)
+  add(OX0, F1 - 0.3, 6.5, 28, F1, 9.4, 0x77736c); add(35, F1 - 0.3, 6.5, OX1, F1, 9.4, 0x77736c);
+  add(OX0, F1 - 0.3, 9.4, OX1, F1, OZ1, 0x77736c);
+  stairs(35, -1, 7.95, 2.6, 3.5, 'x', 0x6b7076, 'concreto');
+  wallX(OX0, OX1, OZ0, OZ0 + T, F1, F2, [J(27.5, 30.5, 4.5, 5.7), J(32, 34, 4.5, 5.7), J(37, 40, 4.5, 5.7)], BR, 'tijolo');
+  wallX(OX0, OX1, OZ1 - T, OZ1, F1, F2, [J(29, 32, 4.5, 5.7), J(37, 40, 4.5, 5.7)], BR, 'tijolo');
+  wallZ(OZ0 + T, OZ1 - T, OX0, OX0 + T, F1, F2, [J(-8, -5, 4.5, 5.7), J(-3, -0.5, 4.5, 5.7), J(1.5, 4, 4.5, 5.7)], BR, 'tijolo');
+  wallZ(OZ0 + T, OZ1 - T, OX1 - T, OX1, F1, F2, [J(-6, -3, 4.5, 5.7), J(2, 5, 4.5, 5.7)], BR, 'tijolo');
+  add(OX0 - 0.2, F2, OZ0 - 0.2, OX1 + 0.2, F2 + 0.3, OZ1 + 0.2, 0x5d5a55);
+  add(30, 0, -3, 33, 0.9, -1.8, 0x5e4a36, 'madeira'); add(37, 0, 1, 40, 0.9, 2.2, 0x5e4a36, 'madeira');           // mesas
+  add(30, F1, -6, 33, F1 + 0.9, -4.8, 0x5e4a36, 'madeira'); add(36, F1, -2, 39, F1 + 0.9, -0.8, 0x5e4a36, 'madeira');
+  add(33, F1, 0.5, 33.3, F2 - 0.3, 6.5, 0x9c968c);                       // divisória do 2º andar
+
+  // --- Pátio central: contêineres, um empilhado (topo alcançável pela caixa)
+  container(-7, -4.8, true, 0, 0); container(7, 4.8, true, 0, 1);
+  container(-0.8, -8, false, 0, 2);
+  container(3.2, 8, false, 0, 2);
+  crate(1.2, -4.4, 1.3, 1.3); crate(-12, 8, 1.5, 1.2); crate(12, -8, 1.5, 1.2); crate(-12.5, 6.4, 1.2, 1.2);
+  barrel(9, -3); barrel(-9, 3, 0x2f4f6f); barrel(-14, -11);
+  barrier(-14, 0, false); barrier(14, 0, false);
+
+  // --- Fileira norte: casas e galpões com portas e janelas
+  building(-40, 26, -30, 36, 3.6, 0x8a5a48, 'tijolo', { s: [D(-36, -34), J(-33, -31)], e: [D(30, 32)], n: [J(-38, -35)], w: [J(29, 32)] });
+  building(-22, 28, -12, 38, 3.4, 0x9a968d, 'concreto', { s: [D(-18, -16), J(-14.5, -13)], w: [D(31, 33)], e: [J(31, 34)] });
+  building(-4, 24, 6, 32, 3.8, 0x6f7b7e, 'metal', { s: [[-2, 4, 0, 3.2]], e: [J(27, 29)] });
+  building(14, 28, 24, 38, 3.6, 0x8a5a48, 'tijolo', { s: [D(17, 19), J(20.5, 22.5)], e: [D(32, 34)], w: [J(31, 34)] });
+  building(30, 24, 40, 34, 3.4, 0x9a968d, 'concreto', { s: [D(34, 36), J(31.5, 33)], w: [D(27, 29)], n: [J(33, 36)] });
+  crate(0, 28, 1.4, 1.4); crate(2, 29.5, 1.2, 2.4); crate(-17, 34, 1.2, 1.2); crate(19, 33, 1.3, 1.3);
+  // --- Rua norte (linha de visão longa)
+  car(-30, 18.5, true, 0x5c6b73); car(6, 19.5, true, 0x7b2f2a); car(30, 17.5, true, 0xc9c3b4);
+  barrier(-8, 16.5, true); barrier(16, 20.5, true); dumpster(-46, 21, true); dumpster(46, 15, true);
+
+  // --- Docas (sul): plataforma de carga e contêineres em duas fileiras
+  add(-36, 0, -36, 10, 1.0, -30, 0x9a968d);
+  stairs(-36, -1, -33, 3, 1.0, 'x', 0x6b7076, 'concreto'); stairs(10, 1, -33, 3, 1.0, 'x', 0x6b7076, 'concreto');
+  const row1 = [-46, -38, -26, -14, 2, 14, 30, 40], tall = [1, 0, 1, 0, 0, 1, 0, 1];
+  row1.forEach((x, i) => { container(x, -44.8, true, 0, i); if (tall[i]) container(x, -44.8, true, 2.6, i + 2); });
+  [-32, -20, 8, 22, 46].forEach((x, i) => container(x, -41.8, true, 0, i + 1));
+  crate(-20, -33, 1.4, 1.4, 1.0); crate(-5, -33.5, 1.4, 1.4, 1.0); crate(-12, -31, 1.2, 1.2, 1.0);
+  // --- Rua sul
+  car(-20, -22, true, 0x34495e); car(18, -24, true, 0x6d6a5a); car(40, -19.5, false, 0x8c8a86);
+  barrier(-40, -18.5, true); barrier(0, -26, true); barrier(30, -25, true); barrier(-6, -19, false);
+  // --- Becos leste/oeste
+  dumpster(49, -8, false); dumpster(49, 26, false); crate(51, 40, 1.5, 1.5); crate(51, -40, 1.5, 1.5); barrel(50, 4); barrel(51, 5.2, 0x7a3a2a);
+  crate(-51, -6, 1.5, 1.5); crate(-50, 22, 1.4, 1.4); dumpster(-50, -36, false); barrel(-51, 38);
+  // caixa d'água (pés com colisão)
+  for (const [ox, oz] of [[1.5, 1.5], [-1.5, 1.5], [1.5, -1.5], [-1.5, -1.5]]) add(47 + ox - 0.15, 0, 47 + oz - 0.15, 47 + ox + 0.15, 8, 47 + oz + 0.15, 0x7d8a8f, 'metal', 'oculta');
+  detail.push({ t: 'caixaagua', x: 47, z: 47 });
+  for (const x of [-44, -22, 0, 22, 44]) { detail.push({ t: 'poste', x, z: 22.6 }); detail.push({ t: 'poste', x, z: -15.4 }); }
+  for (let x = -50; x <= 50; x += 6) { detail.push({ t: 'listra', x, z: 18, w: 3, l: 0.25 }); detail.push({ t: 'listra', x, z: -22, w: 3, l: 0.25 }); }
+
+  const spawns = [[-50, 0], [49, 0], [0, 46], [0, -50], [-20, 44], [20, 44], [25, -33], [-45, -25], [45, 25], [0, -20], [-4, 19.5], [-50, -45], [50, -45]];
+  const wp = [];
+  for (const x of [-48, -36, -24, -12, 0, 12, 24, 36, 48]) { wp.push([x, 18.5]); wp.push([x, -21]); }
+  for (const z of [-45, -30, -15, 0, 15, 30, 45]) { wp.push([-50, z]); wp.push([49, z]); }
+  for (const x of [-40, -25, -10, 5, 20, 35]) { wp.push([x, 46]); wp.push([x, -50]); }
+  for (const x of [-44, -30, -15, 0, 15, 30, 44]) wp.push([x, -38]);
+  wp.push([-30, 1, -35], [-15, 1, -35], [0, 1, -35], [7, 1, -33], [-38.6, 0, -33], [12.6, 0, -33]);
+  wp.push([-12, 0], [12, 0], [0, -1.5], [-8, 9], [8, -9], [-13, -10], [13, 10], [-5, 1.5], [6, -1]);
+  // galpão
+  wp.push([-21, 0], [-27, 0], [-35, 0], [-35, -11], [-35, 11], [-28, -11], [-28, 11], [-43.5, 0, 7], [-43.5, 3, -2], [-43.5, 3, -10],
+          [-34.5, 16], [-34.5, 12], [-28.5, -16], [-28.5, -12], [-22, 10], [-26.5, 10]);
+  // escritório
+  wp.push([23.5, -4.75], [28.5, -4.75], [23.5, 3.25], [28.5, 3.25], [33, -6], [38, -6], [38, 4], [27.4, 0, 8], [36.5, 3.5, 8], [38.5, 3.5, 0],
+          [29, 3.5, -8.5], [38.5, 3.5, -6.5], [34.5, 3.5, -3], [34.5, 3.5, -8], [34.25, -12], [34.25, -7.5], [44, 0], [39.5, 0]);
+  // casas (porta de fora / dentro)
+  wp.push([-35, 24], [-35, 30], [-28, 31], [-32, 31], [-17, 26], [-17, 33], [-24, 32], [-20, 32], [1, 22], [2.5, 27], [18, 26], [17, 32],
+          [26, 33], [22, 33], [35, 22], [35, 29], [28, 28], [32, 28]);
+  return {
+    id: 'vila', name: 'Vila Industrial', half: H, ground: 'asfalto', boxes, detail, spawns,
+    teamSpawns: [null, [[-50, -30], [-50, 30], [-50, 0], [-44, 46], [-44, -50], [-50, 12]],
+                       [[49, -30], [49, 30], [49, 0], [44, 46], [44, -50], [49, -14]]],
+    flags: [{ name: 'A', x: -35, y: 0, z: 0 }, { name: 'B', x: 0, y: 0, z: 0 }, { name: 'C', x: 34, y: 0, z: -2 }],
+    waypoints: wp,
+  };
 }
 
-export const SPAWNS = [[35, 0], [-35, 0], [0, 35], [0, -35], [35, 15], [35, -15], [-35, 15], [-35, -15],
-                       [20, 20], [-20, 20], [20, -20], [-20, -20]];
-export const WAYPOINTS = [...SPAWNS, [12, 0], [-12, 0], [0, 15], [0, -15], [14, 26], [-14, -26]];
+const MAP_BUILDERS = { vila: buildVila, arena: buildArena };
+export const MAP_LIST = [{ id: 'vila', name: 'Vila Industrial' }, { id: 'arena', name: 'Arena' }];
+
+// Mapa ativo (mutável). Os campos são trocados por setMap; sempre leia WORLD.x na hora de usar.
+export const WORLD = { id: '', name: '', half: 40, ground: 'terra', sky: 'dia', boxes: [], spawns: [], teamSpawns: [],
+                       flags: [], waypoints: [], cover: [], detail: [] };
+export function setMap(id) {
+  const m = (MAP_BUILDERS[id] || MAP_BUILDERS.arena)();
+  Object.assign(WORLD, { detail: [] }, m);
+  WORLD.cover = computeCover(m.boxes);
+  return WORLD;
+}
+
+// Pontos de cobertura para os bots: ao lado de caixas baixas/médias, em lugares livres.
+function computeCover(boxes) {
+  const pts = [];
+  for (const b of boxes) {
+    const h = b[4] - b[1], w = b[3] - b[0], d = b[5] - b[2];
+    if (h < 1.1 || h > 3.2 || w > 14 || d > 14 || b[1] > 0.1) continue;
+    const cx = (b[0] + b[3]) / 2, cz = (b[2] + b[5]) / 2;
+    for (const [x, z] of [[b[0] - 0.7, cz], [b[3] + 0.7, cz], [cx, b[2] - 0.7], [cx, b[5] + 0.7]])
+      if (free(x, 0, z, 1.8) && Math.abs(x) < 60 && Math.abs(z) < 60) pts.push([x, z, h]);
+  }
+  return pts;
+}
 
 // ---------- Física (AABB)
-function overlap(x, y, z, b) {
-  return x + PLAYER_R > b[0] && x - PLAYER_R < b[3] && y + PLAYER_H > b[1] && y < b[4] &&
-         z + PLAYER_R > b[2] && z - PLAYER_R < b[5];
+function overlapH(x, y, z, h, b) {
+  return x + PLAYER_R > b[0] && x - PLAYER_R < b[3] && y + h > b[1] && y < b[4] && z + PLAYER_R > b[2] && z - PLAYER_R < b[5];
 }
-function free(x, y, z) {
-  for (const b of BOXES) if (overlap(x, y, z, b)) return false;
+export function free(x, y, z, h = PLAYER_H) {
+  for (const b of WORLD.boxes) if (overlapH(x, y, z, h, b)) return false;
   return true;
 }
-// Move p {x,y,z} com velocidade v {x,y,z}; retorna true se está no chão.
-export function move(p, v, dt) {
+// Move p {x,y,z} com velocidade v {x,y,z}; h = altura do corpo; retorna true se está no chão.
+export function move(p, v, dt, h = PLAYER_H) {
+  const boxes = WORLD.boxes;
   for (const ax of ['x', 'z']) {
     const d = v[ax] * dt;
     if (!d) continue;
     p[ax] += d;
     const i = ax === 'x' ? 0 : 2;
-    for (const b of BOXES) {
-      if (!overlap(p.x, p.y, p.z, b)) continue;
+    for (const b of boxes) {
+      if (!overlapH(p.x, p.y, p.z, h, b)) continue;
       const rise = b[4] - p.y;
-      if (rise > 0 && rise <= STEP && free(p.x, b[4], p.z)) { p.y = b[4]; continue; }
+      if (rise > 0 && rise <= STEP && free(p.x, b[4], p.z, h)) { p.y = b[4]; continue; }
       p[ax] = d > 0 ? b[i] - PLAYER_R - 1e-4 : b[i + 3] + PLAYER_R + 1e-4;
       v[ax] = 0;
     }
   }
   let ground = false;
   p.y += v.y * dt;
-  for (const b of BOXES) {
-    if (!overlap(p.x, p.y, p.z, b)) continue;
-    if (v.y <= 0) { p.y = b[4]; ground = true; } else p.y = b[1] - PLAYER_H - 1e-4;
+  for (const b of boxes) {
+    if (!overlapH(p.x, p.y, p.z, h, b)) continue;
+    if (v.y <= 0) { p.y = b[4]; ground = true; } else p.y = b[1] - h - 1e-4;
     v.y = 0;
   }
   if (p.y <= 0) { p.y = 0; if (v.y < 0) v.y = 0; ground = true; }
   return ground;
+}
+// Material do chão sob os pés (para som de passos)
+export function groundMaterial(x, y, z) {
+  for (const b of WORLD.boxes)
+    if (Math.abs(b[4] - y) < 0.05 && x > b[0] - 0.1 && x < b[3] + 0.1 && z > b[2] - 0.1 && z < b[5] + 0.1) return b[7] || 'concreto';
+  return WORLD.ground;
+}
+// Escalada (mantle): procura uma borda à frente com topo entre o degrau e a altura do peito.
+// Retorna a altura do topo, ou null.
+export function findMantle(p, dx, dz, h = PLAYER_H) {
+  const L = Math.hypot(dx, dz);
+  if (L < 1e-3) return null;
+  const px = p.x + dx / L * 0.75, pz = p.z + dz / L * 0.75;
+  let top = null;
+  for (const b of WORLD.boxes) {
+    if (px + 0.1 > b[0] && px - 0.1 < b[3] && pz + 0.1 > b[2] && pz - 0.1 < b[5]) {
+      const rise = b[4] - p.y;
+      if (rise > STEP && rise <= 1.65 && (top === null || b[4] > top)) top = b[4];
+    }
+  }
+  if (top === null) return null;
+  return free(px, top, pz, h) && free(p.x, top, p.z, h) ? { y: top, x: px, z: pz } : null;
 }
 
 // ---------- Raycast
@@ -125,14 +331,36 @@ export function rayBox(o, d, b) {
 // Distância até a parede/chão mais próximo (ou max).
 export function rayWorld(o, d, max = 1e9) {
   let best = max;
-  for (const b of BOXES) { const t = rayBox(o, d, b); if (t !== null && t < best) best = t; }
+  for (const b of WORLD.boxes) { const t = rayBox(o, d, b); if (t !== null && t < best) best = t; }
   if (d[1] < 0) { const t = -o[1] / d[1]; if (t < best) best = t; }
   return best;
 }
-export function playerBoxes(x, y, z) {
+// Como rayWorld, mas diz também o material e a normal da superfície atingida.
+export function rayWorldHit(o, d, max = 1e9) {
+  let best = max, hit = null;
+  for (const b of WORLD.boxes) { const t = rayBox(o, d, b); if (t !== null && t < best) { best = t; hit = b; } }
+  if (d[1] < 0) { const t = -o[1] / d[1]; if (t < best) { best = t; hit = null; return { t, mat: WORLD.ground, n: [0, 1, 0] }; } }
+  if (!hit) return { t: best, mat: null, n: null };
+  const p = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
+  const dist = [Math.abs(p[0] - hit[0]), Math.abs(p[0] - hit[3]), Math.abs(p[1] - hit[1]),
+                Math.abs(p[1] - hit[4]), Math.abs(p[2] - hit[2]), Math.abs(p[2] - hit[5])];
+  const k = dist.indexOf(Math.min(...dist));
+  const n = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]][k];
+  return { t: best, mat: hit[7] || 'concreto', n };
+}
+// Caixas de acerto por parte do corpo, conforme a postura. part: head | torso | limb
+export function playerBoxes(x, y, z, posture = 0, yaw = 0) {
+  if (posture === 2) {   // deitado: corpo estendido na direção do olhar
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const at = (o, r, y0, y1) => [x + fx * o - r, y + y0, z + fz * o - r, x + fx * o + r, y + y1, z + fz * o + r];
+    return [{ part: 'head', b: at(0.75, 0.2, 0.05, 0.45) }, { part: 'torso', b: at(0.15, 0.34, 0, 0.4) },
+            { part: 'limb', b: at(-0.55, 0.3, 0, 0.3) }];
+  }
+  const s = posture === 1 ? 0.7 : 1;
   return [
-    { head: true,  b: [x - 0.27, y + 1.42, z - 0.27, x + 0.27, y + 1.9, z + 0.27] },
-    { head: false, b: [x - 0.4, y, z - 0.4, x + 0.4, y + 1.45, z + 0.4] },
+    { part: 'head', b: [x - 0.21, y + 1.45 * s, z - 0.21, x + 0.21, y + 1.86 * s, z + 0.21] },
+    { part: 'torso', b: [x - 0.36, y + 0.85 * s, z - 0.36, x + 0.36, y + 1.45 * s, z + 0.36] },
+    { part: 'limb', b: [x - 0.3, y, z - 0.3, x + 0.3, y + 0.85 * s, z + 0.3] },
   ];
 }
 export function los(a, b) {
@@ -141,3 +369,27 @@ export function los(a, b) {
   const dir = [d[0] / L, d[1] / L, d[2] / L];
   return rayWorld(a, dir, L) >= L - 0.1;
 }
+
+// ---------- Granadas: ponto que quica nas caixas (mesma simulação no servidor e no cliente)
+export function stepGrenade(g, dt) {
+  const R = 0.08;
+  g.vy -= GRAVITY * dt;
+  for (const ax of ['x', 'y', 'z']) {
+    const vk = 'v' + ax;
+    const old = g[ax];
+    g[ax] += g[vk] * dt;
+    let hit = false;
+    for (const b of WORLD.boxes)
+      if (g.x > b[0] - R && g.x < b[3] + R && g.y > b[1] - R && g.y < b[4] + R && g.z > b[2] - R && g.z < b[5] + R) { hit = true; break; }
+    if (ax === 'y' && g.y < R) hit = true;
+    if (hit) {
+      g[ax] = old;
+      g[vk] = -g[vk] * 0.35;
+      for (const o of ['vx', 'vy', 'vz']) if (o !== vk) g[o] *= 0.75;
+      if (Math.abs(g[vk]) < 0.6) g[vk] = 0;
+      g.bounced = true;
+    }
+  }
+}
+
+setMap('arena');

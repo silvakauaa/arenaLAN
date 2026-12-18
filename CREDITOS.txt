@@ -1,0 +1,46 @@
+ARENA LAN - Créditos e licenças
+================================
+
+Jogo, mapas, modelos, texturas, sons e interface: originais, criados para este
+projeto. Nenhum nome, logo, modelo, som, mapa ou texto de outra franquia é usado.
+
+  - Modelos 3D (soldados, armas, cenário): gerados por código (caixas e cilindros).
+  - Texturas (concreto, tijolo, metal, madeira, asfalto, terra): geradas por
+    código em tempo de execução (ruído procedural).
+  - Sons (tiros, passos, recarga, explosões, ambiente): sintetizados por código
+    com a Web Audio API, sem nenhum arquivo de áudio.
+  - Céu e iluminação ambiente: shader próprio.
+
+Bibliotecas de terceiros
+------------------------
+three.js (r180) - Licença MIT - https://threejs.org
+  Copyright © 2010-2025 three.js authors
+  Usado no jogo: núcleo do three.js e addons de exemplo (EffectComposer,
+  RenderPass, ShaderPass, OutputPass, UnrealBloomPass, GTAOPass, SMAAPass,
+  CSM, BufferGeometryUtils e shaders dependentes), todos sob a mesma licença MIT.
+
+postject - Licença MIT - https://github.com/nodejs/postject
+  Usado só para gerar o ArenaLAN.exe (não vai dentro do jogo).
+
+Node.js - Licença MIT (e licenças das dependências listadas em
+  https://github.com/nodejs/node/blob/main/LICENSE). O ArenaLAN.exe contém o
+  executável do Node.js com o jogo embutido.
+
+Texto da licença MIT
+--------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
+AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

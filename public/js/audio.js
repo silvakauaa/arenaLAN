@@ -1,0 +1,170 @@
+// Áudio 100% procedural (Web Audio): tiros em camadas, reverb gerado, áudio posicional HRTF, oclusão, passos por superfície.
+import { S } from './settings.js';
+import { rayWorld } from '../shared/map.js';
+import { rand } from './state.js';
+
+let ctx = null, master, bus = {}, reverb, reverbSend, lowHp = null;
+const BUF = {};
+const R = () => ctx.sampleRate;
+
+export function initAudio() {
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  master = ctx.createGain(); master.connect(ctx.destination);
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(master);
+  for (const k of ['fx', 'ui', 'amb']) { bus[k] = ctx.createGain(); bus[k].connect(comp); }
+  // reverb: resposta ao impulso gerada (ruído estéreo com decaimento exponencial)
+  reverb = ctx.createConvolver();
+  const len = Math.floor(R() * 2.2), ir = ctx.createBuffer(2, len, R());
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+  reverb.buffer = ir;
+  reverbSend = ctx.createGain(); reverbSend.gain.value = 0.5; reverbSend.connect(reverb); reverb.connect(bus.fx);
+  buildBuffers();
+  setVolumes();
+  startAmbience();
+}
+export function setVolumes() {
+  if (!ctx) return;
+  master.gain.value = S.volMaster; bus.fx.gain.value = S.volFx; bus.ui.gain.value = S.volUi; bus.amb.gain.value = S.volAmb;
+}
+
+// ---------- síntese de buffers
+function buffer(dur, fn, ch = 1) {
+  const n = Math.floor(R() * dur), b = ctx.createBuffer(ch, n, R());
+  for (let c = 0; c < ch; c++) { const d = b.getChannelData(c); fn(d, n, R(), c); }
+  return b;
+}
+// filtro passa-baixa de 1 polo aplicado num array
+const onePole = (d, cutoff, sr) => { const a = Math.exp(-2 * Math.PI * cutoff / sr); let y = 0; for (let i = 0; i < d.length; i++) { y = (1 - a) * d[i] + a * y; d[i] = y; } };
+// perfis de tiro: crack (agudo), body (grave), thump (Hz), dur, tail
+const GUN = [
+  { crack: 0.9, body: 1.0, cut: 2400, thump: 95, dur: 0.22, tail: 1.0 },   // fuzil
+  { crack: 0.8, body: 0.75, cut: 3200, thump: 120, dur: 0.16, tail: 0.7 },  // smg
+  { crack: 0.7, body: 1.4, cut: 1500, thump: 70, dur: 0.38, tail: 1.3 },   // escopeta
+  { crack: 1.0, body: 1.1, cut: 2800, thump: 85, dur: 0.26, tail: 1.2 },   // dmr
+  { crack: 1.1, body: 1.4, cut: 2200, thump: 65, dur: 0.42, tail: 1.6 },   // sniper
+  { crack: 0.85, body: 0.65, cut: 3400, thump: 140, dur: 0.14, tail: 0.6 }, // pistola
+];
+function buildBuffers() {
+  BUF.gun = GUN.map(g => [0, 1, 2].map(() => buffer(g.dur, (d, n, sr) => {
+    const crack = new Float32Array(n), body = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; crack[i] = w; body[i] = w; }
+    onePole(body, g.cut, sr); onePole(body, g.cut, sr);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      const th = Math.sin(2 * Math.PI * g.thump * t * (1 - t * 1.5)) * Math.exp(-t * 28);
+      d[i] = crack[i] * Math.exp(-t * 260) * g.crack * 0.9 + body[i] * Math.exp(-t * 4.6 / g.dur) * g.body * 2.2 + th * g.body * 0.9;
+    }
+  })));
+  // versão distante: só o grave abafado e longo
+  BUF.far = buffer(0.9, (d, n, sr) => {
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    onePole(d, 500, sr); onePole(d, 400, sr);
+    for (let i = 0; i < n; i++) { const t = i / sr; d[i] *= 3.5 * Math.exp(-t * 6) * Math.min(1, t * 200); }
+  });
+  BUF.boom = buffer(2.5, (d, n, sr) => {
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    onePole(d, 260, sr); onePole(d, 200, sr);
+    for (let i = 0; i < n; i++) { const t = i / sr; d[i] = d[i] * 7 * Math.exp(-t * 2.2) + Math.sin(2 * Math.PI * 45 * t) * Math.exp(-t * 5) * 0.9; }
+  });
+  const step = (cut, ring, decay, gain) => [0, 1, 2, 3].map(() => buffer(0.14, (d, n, sr) => {
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    onePole(d, cut * rand(0.85, 1.15), sr);
+    for (let i = 0; i < n; i++) { const t = i / sr; d[i] = d[i] * Math.exp(-t * decay) * gain + (ring ? Math.sin(2 * Math.PI * ring * t) * Math.exp(-t * 30) * 0.25 : 0); }
+  }));
+  BUF.step = { concreto: step(1800, 0, 55, 2.2), tijolo: step(1600, 0, 55, 2.2), asfalto: step(1400, 0, 60, 2.2),
+               metal: step(3200, 1900, 35, 1.6), madeira: step(700, 420, 45, 2.6), terra: step(900, 0, 40, 2.4) };
+  const click = (f, dur, noise) => buffer(dur, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.sin(2 * Math.PI * f * t) * 0.6 + (Math.random() * 2 - 1) * noise) * Math.exp(-t * 90); } });
+  BUF.magOut = click(1300, 0.08, 0.6); BUF.magIn = click(900, 0.1, 0.8); BUF.rack = buffer(0.25, (d, n, sr) => {
+    for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.random() * 2 - 1) * (t < 0.12 ? 0.35 : 0) * Math.exp(-t * 10) + (t > 0.12 ? Math.sin(2 * Math.PI * 1500 * t) * Math.exp(-(t - 0.12) * 80) * 0.8 : 0); }
+  });
+  BUF.empty = click(2200, 0.05, 0.3);
+  BUF.cloth = buffer(0.3, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 1200, sr); for (let i = 0; i < n; i++) d[i] *= Math.sin(Math.PI * i / n) * 1.2; });
+  BUF.hit = buffer(0.06, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.sin(2 * Math.PI * 2100 * t) * 0.5 + (Math.random() * 2 - 1) * 0.5) * Math.exp(-t * 110); } });
+  BUF.head = buffer(0.18, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = Math.sin(2 * Math.PI * 3200 * t) * Math.exp(-t * 28) * 0.7 + (Math.random() * 2 - 1) * Math.exp(-t * 200) * 0.4; } });
+  BUF.kill = buffer(0.35, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = Math.sin(2 * Math.PI * 160 * t) * Math.exp(-t * 18) * 0.9 + Math.sin(2 * Math.PI * 2600 * t) * Math.exp(-t * 14) * 0.35; } });
+  BUF.hurt = buffer(0.25, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 300, sr); for (let i = 0; i < n; i++) d[i] *= 4 * Math.exp(-i / sr * 14); });
+  BUF.bounce = click(2600, 0.06, 0.3);
+  BUF.whistle = buffer(1.6, (d, n, sr) => { let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr, f = 1500 - t * 600; ph += 2 * Math.PI * f / sr; d[i] = Math.sin(ph) * 0.35 * Math.min(1, t * 3); } });
+  BUF.chime = buffer(0.5, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.sin(2 * Math.PI * 880 * t) + Math.sin(2 * Math.PI * 1320 * t) * (t > 0.1 ? 1 : 0)) * Math.exp(-t * 6) * 0.3; } });
+  BUF.tick = click(1800, 0.04, 0.2);
+  BUF.beat = buffer(0.35, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; const b = (tt) => tt > 0 ? Math.sin(2 * Math.PI * 55 * tt) * Math.exp(-tt * 22) : 0; d[i] = (b(t) + b(t - 0.16) * 0.7) * 1.2; } });
+  BUF.wind = buffer(6, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 380, sr); onePole(d, 380, sr);
+    for (let i = 0; i < n; i++) d[i] *= (0.6 + 0.4 * Math.sin(2 * Math.PI * i / n)) * 2.2; }, 2);
+}
+
+// ---------- reprodução
+let listener = { x: 0, y: 0, z: 0 };
+export function setListener(cam) {
+  if (!ctx) return;
+  const L = ctx.listener, p = cam.position;
+  listener = { x: p.x, y: p.y, z: p.z };
+  const f = { x: -Math.sin(cam.rotation.y) * Math.cos(cam.rotation.x), y: Math.sin(cam.rotation.x), z: -Math.cos(cam.rotation.y) * Math.cos(cam.rotation.x) };
+  if (L.positionX) {
+    L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z;
+    L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0;
+  } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, 0, 1, 0); }
+}
+function play(buf, { pos = null, gain = 1, rate = 1, busName = 'fx', rev = 0, occl = true, ref = 3 } = {}) {
+  if (!ctx || !buf) return null;
+  const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
+  const g = ctx.createGain(); g.gain.value = gain;
+  let node = src;
+  if (pos) {
+    // oclusão simples: parede entre o ouvinte e a fonte abafa o som
+    const d = [pos[0] - listener.x, pos[1] - listener.y, pos[2] - listener.z], L = Math.hypot(...d) || 1;
+    if (occl && L > 1.5 && rayWorld([listener.x, listener.y, listener.z], d.map(v => v / L), L) < L - 0.5) {
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700; node.connect(lp); node = lp; g.gain.value *= 0.55;
+    }
+    const pan = ctx.createPanner();
+    pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = ref; pan.rolloffFactor = 1.1; pan.maxDistance = 400;
+    if (pan.positionX) { pan.positionX.value = pos[0]; pan.positionY.value = pos[1]; pan.positionZ.value = pos[2]; } else pan.setPosition(...pos);
+    node.connect(pan); node = pan;
+  }
+  node.connect(g); g.connect(bus[busName]);
+  if (rev) { const s = ctx.createGain(); s.gain.value = rev; g.connect(s); s.connect(reverbSend); }
+  src.start();
+  return src;
+}
+export function shot(w, pos, local) {
+  if (!ctx) return;
+  const variants = BUF.gun[w] || BUF.gun[0];
+  const rate = rand(0.94, 1.06);
+  if (local) { play(variants[Math.floor(Math.random() * 3)], { gain: 0.9, rate, rev: 0.35 * GUN[w].tail }); return; }
+  const d = Math.hypot(pos[0] - listener.x, pos[2] - listener.z);
+  if (d < 45) play(variants[Math.floor(Math.random() * 3)], { pos, gain: 1.1, rate, rev: 0.4 * GUN[w].tail, ref: 4 });
+  play(BUF.far, { pos, gain: Math.min(1, d / 40) * 1.4, rate: rate * (w === 2 || w === 4 ? 0.8 : 1), rev: 0.6, ref: 12 });
+}
+export function footstep(mat, pos, vol, local) {
+  const list = BUF.step?.[mat] || BUF.step?.concreto;
+  if (!list) return;
+  const b = list[Math.floor(Math.random() * list.length)];
+  play(b, local ? { gain: 0.32 * vol, rate: rand(0.9, 1.1) } : { pos, gain: 0.9 * vol, rate: rand(0.9, 1.1), ref: 2.5 });
+}
+export function explosionSound(pos) { play(BUF.boom, { pos, gain: 2.2, rev: 0.8, ref: 10, occl: false }); }
+export function whistle(pos) { play(BUF.whistle, { pos, gain: 1.2, ref: 15, occl: false }); }
+export function bounce(pos) { play(BUF.bounce, { pos, gain: 0.5, rate: rand(0.8, 1.2), ref: 2 }); }
+export function reloadSfx(kind) { play(BUF[kind] || BUF.tick, { gain: 0.6, rate: rand(0.95, 1.05) }); }
+export function hitSfx(kind) { play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.6 : 0.8 }); }
+export function uiSfx(kind) { play(kind === 'chime' ? BUF.chime : BUF.tick, { busName: 'ui', gain: 0.5 }); }
+export function hurtSfx() { play(BUF.hurt, { gain: 0.8 }); }
+export function emptySfx() { play(BUF.empty, { gain: 0.6 }); }
+export function clothSfx() { play(BUF.cloth, { gain: 0.35, rate: rand(0.9, 1.1) }); }
+// batimento cardíaco com pouca vida
+export function setLowHealth(on) {
+  if (!ctx) return;
+  if (on && !lowHp) { lowHp = setInterval(() => play(BUF.beat, { busName: 'ui', gain: 0.7 }), 850); }
+  else if (!on && lowHp) { clearInterval(lowHp); lowHp = null; }
+}
+function startAmbience() {
+  const src = ctx.createBufferSource(); src.buffer = BUF.wind; src.loop = true;
+  const g = ctx.createGain(); g.gain.value = 0.25; src.connect(g); g.connect(bus.amb); src.start();
+  // tiros distantes ocasionais dão vida ao cenário
+  setInterval(() => {
+    if (Math.random() < 0.35) {
+      const a = rand(0, 6.28), r = 250;
+      const n = 1 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) setTimeout(() => play(BUF.far, { pos: [listener.x + Math.cos(a) * r, 5, listener.z + Math.sin(a) * r], gain: 0.5, busName: 'amb', ref: 60, occl: false }), i * rand(90, 160));
+    }
+  }, 7000);
+}
