@@ -6,6 +6,14 @@ export const PLAYER_R = 0.35;
 export const PLAYER_H = 1.8;
 export const STEP = 0.55;         // altura máxima de degrau que sobe andando
 
+// ---------- Rede
+export const PROTO = 2;           // versão do protocolo; cliente e servidor precisam bater
+export const INTERP_DELAY = 0.1;  // s: outros jogadores são desenhados 100 ms no passado
+// s: quanto o servidor pode "voltar no tempo" para validar um tiro. Precisa cobrir INTERP_DELAY + ping:
+// 0,35 s aceita ping de até ~250 ms (na LAN o ping costuma ser < 10 ms).
+export const MAX_REWIND = 0.35;
+export const MAX_SPEED = 10;      // m/s: velocidade horizontal máxima (correndo)
+
 export const PLAYER_COLORS = [0xe63946, 0x457b9d, 0x2a9d8f, 0xf4a261, 0x9b5de5, 0xf15bb5, 0x00bbf9, 0x8ac926];
 
 export const WEAPONS = [

@@ -21,6 +21,13 @@ CONFIGURAÇÃO (arena-config.json, ao lado do .exe)
   tempoPartida   segundos por partida
   limiteAbates   abates para vencer
   abrirNavegador true/false
+  tickHz         atualizações por segundo do servidor, 10 a 60 (padrão 30;
+                 60 deixa tudo mais fluido e usa o dobro de rede)
+
+REDE
+  O servidor decide os acertos e compensa o atraso de cada jogador (até ~250 ms
+  de ping). O ping aparece no topo da tela. Todos precisam usar a mesma versão:
+  depois de atualizar o jogo, recarregue a página com Ctrl+F5.
 
 CONTROLES
   WASD mover · Shift correr · Espaço pular · Clique atirar

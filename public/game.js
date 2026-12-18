@@ -1,6 +1,8 @@
-// Cliente do Arena LAN (Three.js). Movimento local + tiro hitscan; o servidor aplica dano e placar.
+// Cliente do Arena LAN (Three.js). Movimento local; o tiro é enviado ao servidor, que decide o acerto
+// rebobinando as posições (lag compensation). Os outros jogadores são interpolados INTERP_DELAY no passado.
 import * as THREE from 'three';
-import { BOXES, WEAPONS, PLAYER_COLORS, EYE, GRAVITY, ARENA, move, rayWorld, rayBox, playerBoxes } from './shared/map.js';
+import { BOXES, WEAPONS, PLAYER_COLORS, EYE, GRAVITY, ARENA, move, rayWorld, rayBox, playerBoxes,
+         PROTO, INTERP_DELAY } from './shared/map.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -237,15 +239,23 @@ function connect() {
   const name = $('name').value.trim() || 'Jogador';
   localStorage.setItem('arena-cfg', JSON.stringify({ name, color: colorIdx, sens }));
   ws = new WebSocket(`ws://${location.host}`);
-  ws.onopen = () => send({ t: 'join', name, color: colorIdx });
+  ws.onopen = () => send({ t: 'join', v: PROTO, name, color: colorIdx });
   ws.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   ws.onclose = () => {
-    joined = false;
+    joined = false; clockOff = null;
     document.exitPointerLock?.();
     $('menu').classList.remove('hide'); $('hud').classList.add('hide');
-    $('err').textContent = 'Conexão com o servidor perdida. Verifique se o servidor está aberto e clique em JOGAR.';
+    if (!$('err').textContent)
+      $('err').textContent = 'Conexão com o servidor perdida. Verifique se o servidor está aberto e clique em JOGAR.';
   };
 }
+// Relógio do servidor estimado a partir dos snapshots (ts = instante do servidor em que o estado valia).
+// Sobe na hora quando chega um snapshot "mais rápido" e desce devagar, absorvendo o jitter da rede.
+let clockOff = null, ping = 0;
+const localNow = () => performance.now() / 1000;
+const serverNow = () => localNow() + (clockOff ?? 0);
+const renderTime = () => serverNow() - INTERP_DELAY;
+setInterval(() => { if (joined) send({ t: 'pi', c: performance.now() }); }, 2000);
 function playerName(id) { const p = roster.find(r => r[0] === id); return p ? p[1] : '?'; }
 function playerColor(id) { const p = roster.find(r => r[0] === id); return p ? hex(PLAYER_COLORS[p[2]]) : '#fff'; }
 
@@ -256,6 +266,14 @@ function onMsg(m) {
       $('menu').classList.add('hide'); $('hud').classList.remove('hide'); $('err').textContent = '';
       break;
     case 's': onSnapshot(m); break;
+    case 'po': ping = Math.round(performance.now() - m.c); break;
+    case 'cor':   // o servidor recusou nosso movimento (anti-speedhack): volta para a posição dele
+      Object.assign(me.pos, { x: m.x, y: m.y, z: m.z }); Object.assign(me.vel, { x: 0, y: 0, z: 0 });
+      break;
+    case 'err':
+      $('err').textContent = m.m;
+      ws.close();
+      break;
     case 'sp':
       Object.assign(me.pos, { x: m.x, y: m.y, z: m.z }); Object.assign(me.vel, { x: 0, y: 0, z: 0 });
       me.yaw = m.yaw; me.pitch = 0; me.alive = true; me.hp = 100;
@@ -318,22 +336,41 @@ function feed(html, mine) {
 }
 function onSnapshot(m) {
   roster = m.p; matchState = m.st; timeLeft = m.tl;
+  const off = m.ts - localNow();
+  if (clockOff === null || off > clockOff) clockOff = off; else clockOff += (off - clockOff) * 0.01;
   const seen = new Set();
   for (const a of m.p) {
     const [id, name, color, x, y, z, yaw, pitch, alive, w] = a;
     seen.add(id);
-    if (id === myId) { if (!alive && me.alive && matchState === 'play') { /* aguarda msg kill */ } continue; }
+    if (id === myId) continue;
     let o = others.get(id);
     if (!o) {
-      o = { model: makeModel(name, color), c: { x, y, z, yaw }, t: { x, y, z, yaw }, pitch, alive: false, phase: 0 };
+      o = { model: makeModel(name, color), buf: [], c: { x, y, z, yaw, pitch }, alive: false, phase: 0 };
       others.set(id, o);
     }
-    const was = o.alive;
-    o.alive = !!alive; o.t = { x, y, z, yaw }; o.pitch = pitch; o.w = w;
-    if ((!was && o.alive) || Math.hypot(o.c.x - x, o.c.z - z) > 6) o.c = { x, y, z, yaw };
-    o.model.g.visible = o.alive;
+    o.buf.push({ t: m.ts, x, y, z, yaw, pitch, alive: !!alive });
+    if (o.buf.length > 40) o.buf.shift();
+    o.w = w;
   }
   for (const [id, o] of others) if (!seen.has(id)) { scene.remove(o.model.g); others.delete(id); }
+}
+// Estado de um jogador remoto no instante rt, interpolado entre os dois snapshots que o cercam.
+const angLerp = (a, b, f) => a + ((((b - a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI) * f;
+function sampleAt(buf, rt) {
+  if (!buf.length) return null;
+  if (rt <= buf[0].t) return buf[0];
+  const last = buf[buf.length - 1];
+  if (rt >= last.t) return last;   // sem extrapolar: segura o último estado conhecido
+  for (let i = buf.length - 2; i >= 0; i--) {
+    const a = buf[i], b = buf[i + 1];
+    if (a.t > rt) continue;
+    // morreu/renasceu ou teletransporte: não interpola
+    if (a.alive !== b.alive || Math.hypot(b.x - a.x, b.z - a.z) > 6) return rt - a.t < (b.t - a.t) / 2 ? a : b;
+    const f = (rt - a.t) / Math.max(1e-6, b.t - a.t);
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f,
+             yaw: angLerp(a.yaw, b.yaw, f), pitch: a.pitch + (b.pitch - a.pitch) * f, alive: b.alive };
+  }
+  return last;
 }
 
 // ---------- Entrada
@@ -384,6 +421,7 @@ function switchTo(i) {
 function startReload() {
   if (!me.alive || reloadEnd || ammo[cur] === WEAPONS[cur].mag) return;
   reloadEnd = nowS + WEAPONS[cur].reload; reloadWeapon = cur;
+  send({ t: 'rl', w: cur });
   blip(300, 0.05, 0.05);
 }
 const _dir = new THREE.Vector3(), _right = new THREE.Vector3(), _up = new THREE.Vector3(), _v = new THREE.Vector3();
@@ -405,26 +443,28 @@ function shoot() {
   camera.updateMatrixWorld(true);
   const muzzle = new THREE.Vector3();
   if (cur === 2 && aiming) muzzle.set(o[0], o[1] - 0.1, o[2]); else guns[cur].muzzle.getWorldPosition(muzzle);
-  const ends = [], hits = [];
+  // As direções vão para o servidor, que decide o acerto. Aqui só desenhamos o efeito (tracer/impacto),
+  // parando o tracer no jogador que estamos vendo — a confirmação vem pelo hitmarker do servidor.
+  const dirs = [];
   for (let p = 0; p < W.pellets; p++) {
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
     _v.copy(_dir).addScaledVector(_right, Math.cos(a) * r).addScaledVector(_up, Math.sin(a) * r).normalize();
     const d = [_v.x, _v.y, _v.z];
+    dirs.push(d.map(v => Math.round(v * 1e5) / 1e5));
     const wall = rayWorld(o, d, W.range);
-    let best = wall, hit = null;
-    for (const [id, other] of others) {
+    let best = wall, hitPlayer = false;
+    for (const other of others.values()) {
       if (!other.alive) continue;
       for (const hb of playerBoxes(other.c.x, other.c.y, other.c.z)) {
         const t = rayBox(o, d, hb.b);
-        if (t !== null && t < best) { best = t; hit = { i: id, hd: hb.head ? 1 : 0 }; }
+        if (t !== null && t < best) { best = t; hitPlayer = true; }
       }
     }
-    const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
-    ends.push(end.map(v => Math.round(v * 100) / 100));
-    if (hit) hits.push(hit); else if (wall < W.range) impact(new THREE.Vector3(...end));
-    tracer(muzzle, new THREE.Vector3(...end));
+    const end = new THREE.Vector3(o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best);
+    if (!hitPlayer && wall < W.range) impact(end);
+    tracer(muzzle, end);
   }
-  send({ t: 'sh', w: cur, o, e: ends, h: hits });
+  send({ t: 'sh', w: cur, o: o.map(v => Math.round(v * 1000) / 1000), d: dirs, rt: +renderTime().toFixed(4) });
   recoil += W.kick; kick = 1;
   flash.position.copy(muzzle); flash.visible = !(cur === 2 && aiming);
   flashLight.position.copy(muzzle); flashLight.intensity = 3;
@@ -484,21 +524,24 @@ function updateLocal(dt) {
   camera.rotation.set(me.pitch + recoil, me.yaw, 0);
 }
 function updateOthers(dt) {
-  const a = 1 - Math.exp(-dt * 14);
+  const rt = renderTime();
   for (const o of others.values()) {
+    while (o.buf.length > 2 && o.buf[1].t < rt - 0.5) o.buf.shift();   // descarta o que ficou velho
+    const s = sampleAt(o.buf, rt);
+    if (!s) continue;
     const px = o.c.x, pz = o.c.z;
-    o.c.x += (o.t.x - o.c.x) * a; o.c.y += (o.t.y - o.c.y) * a; o.c.z += (o.t.z - o.c.z) * a;
-    const dy = ((o.t.yaw - o.c.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-    o.c.yaw += dy * a;
+    o.c = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch };
+    o.alive = s.alive;
     const m = o.model;
+    m.g.visible = o.alive;
     m.g.position.set(o.c.x, o.c.y, o.c.z);
     m.g.rotation.y = o.c.yaw;
-    const sp = Math.hypot(o.c.x - px, o.c.z - pz) / Math.max(dt, 1e-3);
+    const sp = Math.min(12, Math.hypot(o.c.x - px, o.c.z - pz) / Math.max(dt, 1e-3));
     o.phase += dt * sp * 1.8;
     const sw = Math.sin(o.phase) * 0.7 * Math.min(1, sp / 4);
     m.legL.rotation.x = sw; m.legR.rotation.x = -sw;
-    m.head.rotation.x = clamp(o.pitch, -0.6, 0.6);
-    m.arm.rotation.x = clamp(o.pitch, -1.2, 1.2);
+    m.head.rotation.x = clamp(o.c.pitch, -0.6, 0.6);
+    m.arm.rotation.x = clamp(o.c.pitch, -1.2, 1.2);
   }
 }
 
@@ -522,7 +565,7 @@ function updateHud() {
   $('timer').textContent = matchState === 'play' ? fmt(timeLeft) : 'FIM';
   const lead = [...roster].sort((a, b) => b[10] - a[10])[0];
   const mine = roster.find(r => r[0] === myId);
-  $('lead').textContent = `Líder: ${lead ? lead[1] + ' (' + lead[10] + ')' : '-'}  ·  Você: ${mine ? mine[10] : 0}/${scoreLimit}`;
+  $('lead').textContent = `Líder: ${lead ? lead[1] + ' (' + lead[10] + ')' : '-'}  ·  Você: ${mine ? mine[10] : 0}/${scoreLimit}  ·  ${ping} ms`;
   if (!me.alive && !endInfo) $('deatht').textContent = `Renascendo em ${Math.max(0, Math.ceil(3 - (nowS - deathAt)))}s`;
   if (endInfo) { $('board').classList.remove('hide'); renderBoard(`🏆 Vencedor: ${endInfo.win} — nova partida em ${timeLeft}s`); }
   else if (keys.Tab) { $('board').classList.remove('hide'); renderBoard('Placar'); }

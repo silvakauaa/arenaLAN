@@ -8,7 +8,8 @@ const os = require('node:os');
 const { execFile, exec } = require('node:child_process');
 
 /*MAP_INLINE*/ const M = require('./public/shared/map.js');
-const { SPAWNS, WAYPOINTS, WEAPONS, EYE, GRAVITY, ARENA, move, rayWorld, los, falloff } = M;
+const { SPAWNS, WAYPOINTS, WEAPONS, EYE, GRAVITY, ARENA, move, rayWorld, rayBox, playerBoxes, los, falloff,
+        PROTO, MAX_REWIND, MAX_SPEED } = M;
 
 // ---------- Configuração (argumentos: porta bots dificuldade) ou arena-config.json ao lado do exe
 let sea = null;
@@ -24,7 +25,13 @@ const DIFF = String(args[2] || cfg.dificuldade || 'normal').toLowerCase();
 const SKILL = { facil: 0.55, normal: 1, dificil: 1.45 }[DIFF] ?? 1;
 const OPEN_BROWSER = !process.argv.includes('--sem-navegador') && cfg.abrirNavegador !== false;
 const MATCH_TIME = Number(cfg.tempoPartida || 300), SCORE_LIMIT = Number(cfg.limiteAbates || 25);
-const RESPAWN_TIME = 3, TICK_MS = 50;
+const RESPAWN_TIME = 3;
+const argVal = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').split('=')[1];
+const TICK_HZ = Math.max(10, Math.min(60, Number(argVal('tick') || cfg.tickHz || 30)));
+const TICK_MS = 1000 / TICK_HZ;
+// --lag=ms simula latência (em cada sentido) para testar a compensação; --stats mostra o custo do tick
+const LAG_MS = Math.max(0, Number((process.argv.find(a => a.startsWith('--lag=')) || '--lag=0').slice(6)) || 0);
+const STATS = process.argv.includes('--stats');
 
 // ---------- Arquivos estáticos (do disco em desenvolvimento, embutidos quando é .exe)
 const FILES = {
@@ -127,7 +134,9 @@ function broadcast(obj, except) {
 }
 function newPlayer(name, color, conn, bot) {
   const p = { id: nextId++, name, color, conn, bot, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-              hp: 100, alive: false, k: 0, d: 0, w: 0, lastShot: [0, 0, 0], respawnAt: 0,
+              hp: 100, alive: false, k: 0, d: 0, w: 0, respawnAt: 0,
+              lastShot: WEAPONS.map(() => -1e9), ammo: WEAPONS.map(W => W.mag), reloadEnd: WEAPONS.map(() => 0),
+              hist: [], lastSt: null, viol: 0,
               onGround: true, target: null, nextThink: 0, reactAt: 0, nextShot: 0, strafe: 1, wp: null,
               stuckAt: 0, sx: 0, sz: 0, wantsMove: false, jump: false };
   players.set(p.id, p);
@@ -143,6 +152,8 @@ function spawn(p) {
   }
   Object.assign(p, { x: best[0], y: 0, z: best[1], vx: 0, vy: 0, vz: 0, hp: 100, alive: true, target: null, wp: null });
   p.yaw = Math.atan2(p.x, p.z);
+  p.ammo = WEAPONS.map(W => W.mag); p.reloadEnd = WEAPONS.map(() => 0);
+  p.lastSt = { t: now(), x: p.x, y: p.y, z: p.z };
   p.conn?.send({ t: 'sp', x: p.x, y: p.y, z: p.z, yaw: p.yaw });
 }
 function damage(v, a, dmg, w, head) {
@@ -170,33 +181,94 @@ function startMatch() {
   broadcast({ t: 'start' });
 }
 
+// ---------- Histórico de posições (lag compensation)
+const HIST_KEEP = 1.0;   // s guardados (folga para o rebobinamento e para uma futura killcam)
+function recordHistory(t) {
+  for (const p of players.values()) {
+    p.hist.push([t, p.x, p.y, p.z, p.alive ? 1 : 0]);
+    while (p.hist.length && p.hist[0][0] < t - HIST_KEEP) p.hist.shift();
+  }
+}
+// Posição do jogador no instante rt (interpolada no histórico); null se estava morto.
+function posAt(p, rt) {
+  const h = p.hist;
+  if (!h.length || rt >= h[h.length - 1][0]) return p.alive ? [p.x, p.y, p.z] : null;
+  if (rt <= h[0][0]) return h[0][4] ? [h[0][1], h[0][2], h[0][3]] : null;
+  for (let i = h.length - 2; i >= 0; i--) {
+    const a = h[i], b = h[i + 1];
+    if (a[0] <= rt) {
+      if (!a[4] || !b[4]) {   // morreu ou renasceu entre as amostras: usa a amostra mais próxima, sem interpolar
+        const s = rt - a[0] < (b[0] - a[0]) / 2 ? a : b;
+        return s[4] ? [s[1], s[2], s[3]] : null;
+      }
+      const f = (rt - a[0]) / Math.max(1e-6, b[0] - a[0]);
+      return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f];
+    }
+  }
+  return null;
+}
+
+const shotStats = { recebidos: 0, aceitos: 0, cadencia: 0, municao: 0, recarga: 0, invalidos: 0 };
+// Tiro autoritativo: o cliente manda origem, direções e o instante que estava vendo (rt, relógio do servidor).
+// O servidor rebobina os outros jogadores até rt (no máximo MAX_REWIND) e refaz o raycast.
 function onShot(p, m) {
+  shotStats.recebidos++;
   if (state !== 'play' || !p.alive) return;
   const w = m.w | 0, W = WEAPONS[w];
-  if (!W) return;
+  if (!W || w < 0) { shotStats.invalidos++; return; }
   const t = now();
-  if (t - p.lastShot[w] < W.rate * 0.75) return;
-  p.lastShot[w] = t;
+  // recarga concluída?
+  if (p.reloadEnd[w] && t >= p.reloadEnd[w]) { p.ammo[w] = W.mag; p.reloadEnd[w] = 0; }
+  if (p.reloadEnd[w]) { shotStats.recarga++; return; }
+  if (t - p.lastShot[w] < W.rate * 0.8) { shotStats.cadencia++; return; }   // 20% de folga para jitter da rede
+  if (p.ammo[w] <= 0) { shotStats.municao++; return; }
   const num = v => Number.isFinite(+v);
-  if (!Array.isArray(m.o) || m.o.length !== 3 || !m.o.every(num) || !Array.isArray(m.e)) return;
-  const o = m.o.map(v => +(+v).toFixed(2));
-  const ends = m.e.slice(0, W.pellets).filter(e => Array.isArray(e) && e.length === 3 && e.every(num))
-    .map(e => e.map(v => +(+v).toFixed(2)));
-  broadcast({ t: 'fx', i: p.id, w, o, e: ends }, p);
-  const eye = [p.x, p.y + EYE, p.z];
-  const acc = new Map();
-  for (const h of (Array.isArray(m.h) ? m.h.slice(0, W.pellets) : [])) {
-    const v = players.get(h && h.i);
-    if (!v || !v.alive || v === p) continue;
-    const dist = Math.hypot(v.x - p.x, v.y - p.y, v.z - p.z);
-    if (dist > W.range + 6) continue;
-    if (!los(eye, [v.x, v.y + 1.0, v.z]) && !los(eye, [v.x, v.y + 1.7, v.z])) continue;
-    const e = acc.get(v) || { d: 0, hd: false };
-    e.d += W.dmg * (h.hd ? W.head : 1) * falloff(w, dist);
-    e.hd = e.hd || !!h.hd;
-    acc.set(v, e);
+  if (!Array.isArray(m.d) || !m.d.length) { shotStats.invalidos++; return; }
+  const dirs = [];
+  for (const d of m.d.slice(0, W.pellets)) {
+    if (!Array.isArray(d) || d.length !== 3 || !d.every(num)) continue;
+    const L = Math.hypot(+d[0], +d[1], +d[2]);
+    if (L < 0.98 || L > 1.02) continue;
+    dirs.push([d[0] / L, d[1] / L, d[2] / L]);
   }
+  if (!dirs.length) { shotStats.invalidos++; return; }
+  p.lastShot[w] = t; p.ammo[w]--;
+  shotStats.aceitos++;
+  // origem: aceita a do cliente se estiver perto do que o servidor sabe; senão usa a do servidor
+  const eye = [p.x, p.y + EYE, p.z];
+  let o = eye;
+  if (Array.isArray(m.o) && m.o.length === 3 && m.o.every(num)) {
+    const c = m.o.map(Number);
+    if (Math.hypot(c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]) < 2.5) o = c;
+  }
+  const rt = Math.min(t, Math.max(t - MAX_REWIND, num(m.rt) ? +m.rt : t));
+  const targets = [];
+  for (const v of players.values()) {
+    if (v === p || !v.alive) continue;
+    const pos = posAt(v, rt);
+    if (pos) targets.push({ v, boxes: playerBoxes(pos[0], pos[1], pos[2]), dist: Math.hypot(pos[0] - o[0], pos[2] - o[2]) });
+  }
+  const acc = new Map(), ends = [];
+  for (const d of dirs) {
+    let best = rayWorld(o, d, W.range), hit = null;
+    for (const tg of targets) for (const hb of tg.boxes) {
+      const tt = rayBox(o, d, hb.b);
+      if (tt !== null && tt < best) { best = tt; hit = { tg, head: hb.head }; }
+    }
+    ends.push([r2(o[0] + d[0] * best), r2(o[1] + d[1] * best), r2(o[2] + d[2] * best)]);
+    if (!hit) continue;
+    const e = acc.get(hit.tg.v) || { d: 0, hd: false };
+    e.d += W.dmg * (hit.head ? W.head : 1) * falloff(w, best);
+    e.hd = e.hd || hit.head;
+    acc.set(hit.tg.v, e);
+  }
+  broadcast({ t: 'fx', i: p.id, w, o: o.map(r2), e: ends }, p);
   for (const [v, e] of acc) damage(v, p, Math.round(e.d), w, e.hd);
+}
+function onReload(p, m) {
+  const w = m.w | 0, W = WEAPONS[w];
+  if (!W || !p.alive || p.reloadEnd[w] || p.ammo[w] >= W.mag) return;
+  p.reloadEnd[w] = now() + W.reload * 0.85;   // folga para latência
 }
 
 // ---------- Bots
@@ -276,13 +348,39 @@ function snapshot(t) {
   const p = [];
   for (const q of players.values())
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.w, q.k, q.d, q.bot ? 1 : 0, q.hp]);
-  return { t: 's', st: state, tl, p };
+  return { t: 's', ts: +t.toFixed(4), st: state, tl, p };
 }
-function handleConn(conn) {
+// Anti-speedhack simples: compara o deslocamento com o tempo desde a última posição aceita.
+const moveStats = { correcoes: 0 };
+function acceptMove(me, x, y, z) {
+  const t = now(), L = me.lastSt || { t, x: me.x, y: me.y, z: me.z };
+  const dt = Math.min(1, t - L.t);
+  const horiz = Math.hypot(x - L.x, z - L.z), up = y - L.y;
+  const okH = horiz <= MAX_SPEED * 1.25 * dt + 1.0;   // folga para pacotes agrupados
+  const okV = up <= 9 * dt + 1.0;                       // pulo + degraus; queda é livre
+  if (okH && okV) {
+    me.x = x; me.y = y; me.z = z; me.lastSt = { t, x, y, z };
+    return;
+  }
+  me.viol++; moveStats.correcoes++;
+  me.lastSt = { t, x: me.x, y: me.y, z: me.z };
+  me.conn?.send({ t: 'cor', x: r2(me.x), y: r2(me.y), z: r2(me.z) });
+}
+function handleConn(rawConn) {
+  // com --lag, atrasa envio e recebimento para simular uma rede ruim
+  const conn = LAG_MS ? {
+    get open() { return rawConn.open; },
+    send: o => { const s = typeof o === 'string' ? o : JSON.stringify(o); setTimeout(() => rawConn.send(s), LAG_MS); },
+  } : rawConn;
   let me = null;
-  conn.onmsg = m => {
+  const onmsg = m => {
     if (!m || typeof m.t !== 'string') return;
+    if (m.t === 'pi') { conn.send({ t: 'po', c: m.c }); return; }
     if (m.t === 'join' && !me) {
+      if (m.v !== PROTO) {
+        conn.send({ t: 'err', m: 'Versão do jogo diferente da do servidor. Recarregue a página (Ctrl+F5).' });
+        return;
+      }
       const name = String(m.name || '').replace(/[^\p{L}\p{N} _\-.]/gu, '').trim().slice(0, 16) || 'Jogador';
       const color = Math.abs(m.color | 0) % M.PLAYER_COLORS.length;
       me = newPlayer(name, color, conn, false);
@@ -295,15 +393,16 @@ function handleConn(conn) {
     if (m.t === 'st' && me.alive) {
       const n = k => (Number.isFinite(+m[k]) ? +m[k] : null);
       const x = n('x'), y = n('y'), z = n('z');
-      if (x !== null && z !== null && y !== null) {
-        me.x = Math.max(-ARENA, Math.min(ARENA, x)); me.y = Math.max(0, Math.min(20, y)); me.z = Math.max(-ARENA, Math.min(ARENA, z));
-      }
+      if (x !== null && z !== null && y !== null)
+        acceptMove(me, Math.max(-ARENA, Math.min(ARENA, x)), Math.max(0, Math.min(20, y)), Math.max(-ARENA, Math.min(ARENA, z)));
       if (n('yw') !== null) me.yaw = +m.yw;
-      if (n('pt') !== null) me.pitch = +m.pt;
+      if (n('pt') !== null) me.pitch = Math.max(-1.6, Math.min(1.6, +m.pt));
       me.w = Math.abs(m.w | 0) % WEAPONS.length;
     } else if (m.t === 'sh') onShot(me, m);
+    else if (m.t === 'rl') onReload(me, m);
   };
-  conn.onclose = () => {
+  rawConn.onmsg = LAG_MS ? m => setTimeout(() => onmsg(m), LAG_MS) : onmsg;
+  rawConn.onclose = () => {
     if (!me) return;
     players.delete(me.id);
     for (const p of players.values()) if (p.target === me) p.target = null;
@@ -325,7 +424,17 @@ server.on('upgrade', (req, socket) => {
 for (let i = 0; i < NBOTS; i++) newPlayer(BOT_NAMES[i % BOT_NAMES.length], i % M.PLAYER_COLORS.length, null, true);
 
 let last = now();
-setInterval(() => {
+const tickStats = { n: 0, soma: 0, max: 0, bytes: 0 };
+// Agendador com acumulador: no Windows o setInterval arredonda para ~15,6 ms (33 ms viravam ~47 ms).
+// Aqui cada tick roda quando "vence", mantendo a frequência média exata; o snapshot leva o ts real.
+let nextTick = now();
+(function scheduler() {
+  const t = now();
+  for (let n = 0; t >= nextTick && n < 4; n++) { tick(); nextTick += TICK_MS / 1000; }
+  if (t - nextTick > 0.5) nextTick = t;   // ficou muito para trás (PC travou): não tenta recuperar tudo
+  setTimeout(scheduler, Math.max(1, (nextTick - now()) * 1000 - 1));
+})();
+function tick() {
   const t = now(), dt = Math.min(0.1, t - last);
   last = t;
   if (state === 'play') {
@@ -335,8 +444,21 @@ setInterval(() => {
     }
     if (t >= matchEnd) endMatch();
   } else if (t >= endAt) startMatch();
-  if ([...players.values()].some(p => p.conn)) broadcast(snapshot(t));
-}, TICK_MS);
+  recordHistory(t);
+  if ([...players.values()].some(p => p.conn)) {
+    const snap = snapshot(t);
+    tickStats.bytes += JSON.stringify(snap).length;
+    broadcast(snap);
+  }
+  const cost = (now() - t) * 1000;
+  tickStats.n++; tickStats.soma += cost; tickStats.max = Math.max(tickStats.max, cost);
+}
+if (STATS) setInterval(() => {
+  const s = tickStats;
+  console.log(`[stats] tick ${TICK_HZ} Hz: média ${(s.soma / Math.max(1, s.n)).toFixed(3)} ms, pico ${s.max.toFixed(3)} ms, ` +
+              `snapshot ~${Math.round(s.bytes / Math.max(1, s.n))} B | tiros ${JSON.stringify(shotStats)} | correções ${moveStats.correcoes}`);
+  s.n = 0; s.soma = 0; s.max = 0; s.bytes = 0;
+}, 5000);
 
 function lanIps() {
   const ips = [];

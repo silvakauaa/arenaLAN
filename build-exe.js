@@ -49,7 +49,7 @@ execFileSync(process.execPath, [
 
 // 4) Arquivos de apoio.
 fs.writeFileSync(path.join(DIST, 'arena-config.json'), JSON.stringify({
-  porta: 3000, bots: 4, dificuldade: 'normal', tempoPartida: 300, limiteAbates: 25, abrirNavegador: true,
+  porta: 3000, bots: 4, dificuldade: 'normal', tempoPartida: 300, limiteAbates: 25, abrirNavegador: true, tickHz: 30,
 }, null, 2));
 fs.copyFileSync(path.join(ROOT, 'LEIA-ME.txt'), path.join(DIST, 'LEIA-ME.txt'));
 fs.rmSync(TMP, { recursive: true, force: true });
