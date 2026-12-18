@@ -44,6 +44,10 @@ const GUN = [
   { crack: 1.0, body: 1.1, cut: 2800, thump: 85, dur: 0.26, tail: 1.2 },   // dmr
   { crack: 1.1, body: 1.4, cut: 2200, thump: 65, dur: 0.42, tail: 1.6 },   // sniper
   { crack: 0.85, body: 0.65, cut: 3400, thump: 140, dur: 0.14, tail: 0.6 }, // pistola
+  { crack: 0.9, body: 1.2, cut: 2000, thump: 80, dur: 0.24, tail: 1.1 },   // metralhadora
+  { crack: 1.0, body: 0.9, cut: 2900, thump: 105, dur: 0.18, tail: 0.9 },  // rajada
+  { crack: 0.75, body: 0.6, cut: 3600, thump: 135, dur: 0.12, tail: 0.5 }, // compacta
+  { crack: 1.0, body: 1.3, cut: 2300, thump: 75, dur: 0.3, tail: 1.3 },    // revólver
 ];
 function buildBuffers() {
   BUF.gun = GUN.map(g => [0, 1, 2].map(() => buffer(g.dur, (d, n, sr) => {

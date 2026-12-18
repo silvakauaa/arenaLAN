@@ -37,9 +37,67 @@ export const WEAPONS = [
     auto: false, pellets: 1, spread: { hip: 0.03, ads: 0.004, move: 0.01, air: 0.04 }, ads: 0.12, fov: 64,
     mobility: 1.1, adsMove: 0.9, recoil: { v: [1.6], h: 0.5, drift: 0, scale: 0.009, recover: 12 },
     tracer: 0xffe2a8, sound: 5 },
+  { id: 'metralhadora', name: 'Metralhadora "Jiboia"', cls: 'Metralhadora leve', slot: 0, unlock: 8,
+    dmg: [26, 21], range: [35, 75], head: 1.5, limb: 0.9, rate: 0.082, mag: 75, reserve: 150, reload: 4.2, reloadEmpty: 4.8,
+    auto: true, pellets: 1, spread: { hip: 0.055, ads: 0.004, move: 0.04, air: 0.1 }, ads: 0.38, fov: 58,
+    mobility: 0.82, adsMove: 0.5, recoil: { v: [1.4, 1.2, 1.0, 0.85, 0.75], h: 0.6, drift: 0.05, scale: 0.0085, recover: 8 },
+    tracer: 0xffb56b, sound: 6 },
+  // burst: tiros por aperto do gatilho; burstGap: pausa entre rajadas (s), contada a partir do último tiro
+  { id: 'rajada', name: 'BR-3 "Tucano"', cls: 'Fuzil de rajada', slot: 0, unlock: 10, burst: 3, burstGap: 0.24,
+    dmg: [31, 25], range: [35, 70], head: 1.6, limb: 0.85, rate: 0.062, mag: 27, reserve: 108, reload: 2.1, reloadEmpty: 2.6,
+    auto: false, pellets: 1, spread: { hip: 0.045, ads: 0.001, move: 0.025, air: 0.06 }, ads: 0.24, fov: 50,
+    mobility: 0.94, adsMove: 0.68, recoil: { v: [0.8, 0.9, 1.0], h: 0.3, drift: -0.08, scale: 0.0088, recover: 11 },
+    tracer: 0xffd38a, sound: 7 },
+  { id: 'compacta', name: 'PDW "Marimbondo"', cls: 'Submetralhadora compacta', slot: 0, unlock: 12,
+    dmg: [19, 10], range: [9, 26], head: 1.4, limb: 0.9, rate: 0.05, mag: 25, reserve: 175, reload: 1.4, reloadEmpty: 1.75,
+    auto: true, pellets: 1, spread: { hip: 0.024, ads: 0.011, move: 0.006, air: 0.025 }, ads: 0.11, fov: 66,
+    mobility: 1.12, adsMove: 0.92, recoil: { v: [0.6, 0.65, 0.7, 0.75], h: 0.95, drift: 0.1, scale: 0.0075, recover: 13 },
+    tracer: 0xffe2a8, sound: 8 },
+  { id: 'revolver', name: 'Revólver "Onça"', cls: 'Pistola pesada', slot: 1, unlock: 5,
+    dmg: [58, 34], range: [18, 48], head: 1.75, limb: 0.85, rate: 0.36, mag: 6, reserve: 30, reload: 2.2, reloadEmpty: 2.4,
+    auto: false, pellets: 1, spread: { hip: 0.045, ads: 0.002, move: 0.02, air: 0.06 }, ads: 0.2, fov: 60,
+    mobility: 1.05, adsMove: 0.8, recoil: { v: [4.2], h: 0.7, drift: 0.2, scale: 0.0115, recover: 6 },
+    tracer: 0xfff0c0, sound: 9 },
+  // Faca: sempre no 3º espaço; golpeia com as regras de MELEE, não dispara
+  { id: 'faca', name: 'Faca "Piranha"', cls: 'Corpo a corpo', slot: 2, unlock: 1, melee: true,
+    dmg: [55, 55], range: [2, 2], head: 1, limb: 1, rate: 0.6, mag: 0, reserve: 0, reload: 1, reloadEmpty: 1,
+    auto: false, pellets: 1, spread: { hip: 0, ads: 0, move: 0, air: 0 }, ads: 0.2, fov: 75,
+    mobility: 1.18, adsMove: 1, recoil: { v: [0], h: 0, drift: 0, scale: 0, recover: 10 }, tracer: 0xffffff, sound: 5 },
 ];
-export const PRIMARIES = [0, 1, 2, 3, 4];
-export const SECONDARIES = [5];
+export const PRIMARIES = [0, 1, 2, 3, 4, 6, 7, 8];
+export const SECONDARIES = [5, 9];
+export const KNIFE = 10;
+
+// Corrida Armada: a cada abate o jogador passa para a próxima; eliminar com a última vence.
+export const GUNGAME = [1, 8, 0, 6, 2, 7, 3, 4, 5, 9, 10];
+
+// Acessórios da arma primária. lo.a = [mira, cano, carregador] (índice em cada lista; 0 = nenhum).
+// mul multiplica o campo da arma; add soma. Caminho com ponto entra no objeto (ex.: 'recoil.scale').
+export const ATTACHMENTS = [
+  [ { id: 'ferro', name: 'Mira original', pro: '', con: '', unlock: 1 },
+    { id: 'ponto', name: 'Ponto vermelho', pro: 'Mira 12% mais rápido', con: '15% mais recuo lateral', unlock: 2, mul: { ads: 0.88, 'recoil.h': 1.15 } },
+    { id: 'luneta', name: 'Luneta 3x', pro: 'Aproxima 1,6 vez', con: 'Mira 30% mais devagar', unlock: 7, mul: { ads: 1.3, fov: 0.62 } } ],
+  [ { id: 'padrao', name: 'Cano original', pro: '', con: '', unlock: 1 },
+    { id: 'longo', name: 'Cano longo', pro: '25% mais alcance', con: '5% mais lento para andar', unlock: 3, mul: { 'range.0': 1.25, 'range.1': 1.25, mobility: 0.95 } },
+    { id: 'silenciador', name: 'Silenciador', pro: 'Não aparece no radar ao atirar', con: '20% menos alcance', unlock: 6, mul: { 'range.0': 0.8, 'range.1': 0.8 }, quiet: true },
+    { id: 'compensador', name: 'Compensador', pro: '18% menos recuo', con: 'Mira 10% mais devagar', unlock: 9, mul: { 'recoil.scale': 0.82, ads: 1.1 } } ],
+  [ { id: 'padrao', name: 'Pente original', pro: '', con: '', unlock: 1 },
+    { id: 'estendido', name: 'Pente estendido', pro: '40% mais munição no pente', con: 'Recarrega 20% mais devagar', unlock: 4, mul: { mag: 1.4, reload: 1.2, reloadEmpty: 1.2 } },
+    { id: 'rapido', name: 'Pente rápido', pro: 'Recarrega 25% mais rápido', con: '20% menos munição no pente', unlock: 11, mul: { mag: 0.8, reload: 0.75, reloadEmpty: 0.75 } } ],
+];
+// Arma com os acessórios aplicados (cópia; não altera WEAPONS). Servidor e cliente usam a mesma conta.
+export function tuned(W, a) {
+  const list = (a || []).map((i, k) => ATTACHMENTS[k]?.[i]).filter(x => x?.mul);
+  if (!list.length || W.slot !== 0) return W;
+  const T = { ...W, dmg: [...W.dmg], range: [...W.range], spread: { ...W.spread }, recoil: { ...W.recoil } };
+  for (const x of list) for (const [k, f] of Object.entries(x.mul)) {
+    const [p, q] = k.split('.');
+    if (q === undefined) T[p] *= f; else T[p][q] *= f;
+  }
+  T.mag = Math.max(1, Math.round(T.mag));
+  return T;
+}
+export function isQuiet(a) { return !!ATTACHMENTS[1][a?.[1] | 0]?.quiet; }
 
 export const GRENADES = [
   { id: 'frag', name: 'Fragmentação', fuse: 2.8, radius: 7, dmg: 135, count: 2, unlock: 1 },
@@ -63,23 +121,31 @@ export const STREAKS = [
   { id: 'drone', name: 'Drone de reconhecimento', kills: 7, dur: 30, desc: 'Marca os inimigos através das paredes' },
 ];
 
-// Skins de uniforme (cor principal, cor das juntas/equipamento) e camuflagens de arma; liberadas por nível.
+// Skins: "pat" é a estampa, desenhada por código a partir de "cols" (a 1ª cor domina). Tudo se libera jogando.
+// Estampas: solido | faixas | retalhos | ondas | hexagonos | respingos | pixels | chamas | circuito | azulejo | raios
+// Extras: brilho (emissivo 0 a 1), metal (0 a 1), anim (a estampa se move). rar: comum | rara | epica | lendaria.
+// main/joints (uniforme) e color (arma) são a cor resumida, usada em ícones e quando não há estampa.
 export const SKINS = [
-  { id: 'padrao', name: 'Padrão', main: 0x5b6450, joints: 0x2a2c28, unlock: 1 },
-  { id: 'deserto', name: 'Deserto', main: 0x9a8562, joints: 0x4a3f30, unlock: 3 },
-  { id: 'urbano', name: 'Urbano', main: 0x5f646b, joints: 0x26282c, unlock: 5 },
-  { id: 'floresta', name: 'Floresta', main: 0x3f5a35, joints: 0x232b1f, unlock: 8 },
-  { id: 'noturno', name: 'Noturno', main: 0x2d3340, joints: 0x14161b, unlock: 12 },
-  { id: 'artico', name: 'Ártico', main: 0xb9bec2, joints: 0x4c5257, unlock: 16 },
+  { id: 'recruta', name: 'Recruta', main: 0x6f7f5c, joints: 0x33382e, pat: 'solido', cols: [0x6f7f5c], rar: 'comum', unlock: 1 },
+  { id: 'duna', name: 'Duna', main: 0xd9a85f, joints: 0x5a4330, pat: 'ondas', cols: [0xd9a85f, 0xb97a3d, 0xf0d09a], rar: 'comum', unlock: 3 },
+  { id: 'asfalto', name: 'Asfalto', main: 0x5b6472, joints: 0x23272e, pat: 'retalhos', cols: [0x5b6472, 0x39404b, 0xf2c230], rar: 'comum', unlock: 5 },
+  { id: 'ararinha', name: 'Ararinha', main: 0x2374d6, joints: 0x14305c, pat: 'faixas', cols: [0x2374d6, 0x58b4ff, 0xffffff], rar: 'rara', unlock: 8 },
+  { id: 'azulejo', name: 'Azulejo', main: 0xf2f5f7, joints: 0x1f4e9c, pat: 'azulejo', cols: [0xf2f5f7, 0x1f4e9c, 0x7fa8e0], rar: 'rara', unlock: 12 },
+  { id: 'fliperama', name: 'Fliperama', main: 0x7a35d9, joints: 0x1f1440, pat: 'pixels', cols: [0x7a35d9, 0xff4fa3, 0x2ee6d6], brilho: 0.35, rar: 'epica', unlock: 16 },
+  { id: 'guarana', name: 'Guaraná', main: 0xd92b3a, joints: 0x1c5b33, pat: 'respingos', cols: [0xd92b3a, 0x1f8a46, 0xffe08a], rar: 'epica', unlock: 21 },
+  { id: 'boitata', name: 'Boitatá', main: 0xff6a1f, joints: 0x2a1210, pat: 'chamas', cols: [0x2a1210, 0xff6a1f, 0xffd23f], brilho: 0.8, anim: true, rar: 'lendaria', unlock: 28 },
 ];
 export const CAMOS = [
-  { id: 'padrao', name: 'Padrão', color: null, unlock: 1 },
-  { id: 'areia', name: 'Areia', color: 0xa58f68, unlock: 2 },
-  { id: 'oliva', name: 'Oliva', color: 0x55603f, unlock: 4 },
-  { id: 'cinza', name: 'Cinza urbano', color: 0x7b8086, unlock: 6 },
-  { id: 'vermelho', name: 'Vermelho', color: 0x8a2b25, unlock: 10 },
-  { id: 'azul', name: 'Cobalto', color: 0x2c4f7c, unlock: 14 },
-  { id: 'ouro', name: 'Ouro', color: 0xc9a227, metal: true, unlock: 20 },
+  { id: 'fabrica', name: 'De fábrica', color: null, pat: 'solido', cols: [], rar: 'comum', unlock: 1 },
+  { id: 'areia', name: 'Areia', color: 0xd9b77c, pat: 'retalhos', cols: [0xd9b77c, 0xa98549, 0xf0dcb0], rar: 'comum', unlock: 2 },
+  { id: 'mata', name: 'Mata', color: 0x4f8a4a, pat: 'ondas', cols: [0x4f8a4a, 0x2c5a35, 0xa7c957], rar: 'comum', unlock: 4 },
+  { id: 'colmeia', name: 'Colmeia', color: 0xf2b632, pat: 'hexagonos', cols: [0xf2b632, 0x2b2620, 0xffe29a], rar: 'rara', unlock: 6 },
+  { id: 'azulejo', name: 'Azulejo', color: 0xeef3f7, pat: 'azulejo', cols: [0xeef3f7, 0x1f4e9c, 0x7fa8e0], rar: 'rara', unlock: 10 },
+  { id: 'chiclete', name: 'Chiclete', color: 0xff7ab8, pat: 'respingos', cols: [0xff7ab8, 0x54d6e8, 0xfff2a8], rar: 'rara', unlock: 14 },
+  { id: 'fliperama', name: 'Fliperama', color: 0x3a1f8f, pat: 'pixels', cols: [0x3a1f8f, 0xff4fa3, 0x2ee6d6], brilho: 0.4, rar: 'epica', unlock: 18 },
+  { id: 'placa', name: 'Placa-mãe', color: 0x0f5a4a, pat: 'circuito', cols: [0x0f5a4a, 0x35f0a6, 0xe8c55a], brilho: 0.7, anim: true, rar: 'epica', unlock: 23 },
+  { id: 'ouro', name: 'Ouro velho', color: 0xe0ac2b, metal: 1, pat: 'faixas', cols: [0xe0ac2b, 0xb57d12, 0xffe08a], rar: 'lendaria', unlock: 27 },
+  { id: 'trovoada', name: 'Trovoada', color: 0x1b2450, pat: 'raios', cols: [0x1b2450, 0x7fd4ff, 0xffffff], brilho: 1, anim: true, rar: 'lendaria', unlock: 32 },
 ];
 
 export function damageAt(W, dist) {

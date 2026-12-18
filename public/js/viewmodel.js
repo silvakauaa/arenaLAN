@@ -107,6 +107,9 @@ const BUILD = {
   },
 };
 
+// PROVISÓRIO: armas novas usam a forma de uma antiga
+for (const [id, like] of [['metralhadora', 'fuzil'], ['rajada', 'dmr'], ['compacta', 'smg'], ['revolver', 'pistola'], ['faca', 'pistola']]) BUILD[id] = BUILD[like];
+
 // mãos e antebraços
 function arms(g, spec) {
   const right = new THREE.Group(); g.add(right);
