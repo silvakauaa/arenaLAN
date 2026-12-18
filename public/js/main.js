@@ -27,7 +27,10 @@ function applyMap(m) {
   G.endInfo = null;
   emit('mapready', m);
 }
-function lock() { if (!G.test) renderer.domElement.requestPointerLock?.(); }
+function lock() {
+  if (G.test) return;
+  try { const p = renderer.domElement.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* o navegador pode recusar (ex.: logo após Esc) */ }
+}
 
 on('play', () => {
   AU.initAudio();

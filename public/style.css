@@ -29,7 +29,8 @@ button.small { padding: 3px 8px; font-size: 11px; margin-left: 8px; }
 label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; opacity: .7; margin: 12px 0 6px; }
 label.chk { text-transform: none; letter-spacing: 0; font-size: 14px; opacity: .9; cursor: pointer; }
 input, select { width: 100%; padding: 9px 11px; background: #0b1012; color: #e8ece9; border: 1px solid #2b3539; border-radius: 3px; font-size: 14px; }
-input[type=range] { padding: 0; }
+input[type=range] { padding: 0; accent-color: #c9a227; }
+input[type=checkbox] { accent-color: #c9a227; }
 input[type=checkbox] { width: auto; }
 #swatches { display: flex; gap: 8px; }
 .sw { width: 26px; height: 26px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; }

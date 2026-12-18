@@ -67,7 +67,7 @@ scene.add(sky);
   scene.environmentIntensity = 0.9;
   pmrem.dispose();
 }
-const hemi = new THREE.HemisphereLight(0xdfe9f3, 0x7a6e5e, 1.0);
+const hemi = new THREE.HemisphereLight(0xdfe9f3, 0x7a6e5e, 1.3);
 scene.add(hemi);
 
 const materials = [];
@@ -76,7 +76,7 @@ if (P.csm) {
   try {
     csm = new CSM({ maxFar: 140, cascades: 3, mode: 'practical', parent: scene, shadowMapSize: P.shadowSize,
                     lightDirection: SUN_DIR.clone().negate(), camera, lightIntensity: 2.6, lightMargin: 60 });
-    for (const l of csm.lights) { l.color.set(0xfff1dc); l.shadow.bias = -0.0004; l.shadow.normalBias = 0.03; }
+    for (const l of csm.lights) { l.color.set(0xfff1dc); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.08; }
   } catch (e) { console.warn('CSM indisponível, usando sombra simples', e); csm = null; }
 }
 if (!csm) {
@@ -85,7 +85,7 @@ if (!csm) {
   if (sun.castShadow) {
     sun.shadow.mapSize.set(P.shadowSize, P.shadowSize);
     Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
-    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
+    sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.09;
   }
   scene.add(sun, sun.target);
 }

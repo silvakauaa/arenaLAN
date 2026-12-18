@@ -53,7 +53,7 @@ const mapList = (() => {
 })();
 if (!modeList.length) modeList.push('tdm');
 if (!mapList.length) mapList.push(MAP_LIST[0].id);
-const matchTime = mode => Number(cfg.tempoPartida || MODES[mode].time);
+const matchTime = mode => Number(argVal('tempo') || cfg.tempoPartida || MODES[mode].time);
 
 // ---------- Arquivos estáticos: em dev, do disco; no .exe, dos assets embutidos (chave = rota)
 const PUB = path.join(__dirname, 'public');

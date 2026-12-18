@@ -4,23 +4,33 @@ import { scene, registerMaterial } from './world.js';
 import { PLAYER_COLORS, TEAM_COLORS } from '../shared/map.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { hex, clamp, damp } from './state.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const matCache = new Map();
-function mat(color, rough = 0.85, metal = 0) {
-  const k = `${color}|${rough}|${metal}`;
-  if (!matCache.has(k)) matCache.set(k, registerMaterial(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })));
-  return matCache.get(k);
-}
-const geoCache = new Map();
-function box(w, h, d, bevel = false) {
-  const k = `${w}|${h}|${d}|${bevel}`;
-  if (!geoCache.has(k)) geoCache.set(k, new THREE.BoxGeometry(w, h, d));
-  return geoCache.get(k);
-}
+// Para economizar draw calls, as peças de cada articulação são acumuladas e depois mescladas
+// numa única malha com cor por vértice (um material só para todos os soldados).
+const SHARED = registerMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.05 }));
+const mat = color => ({ color: new THREE.Color(color) });
 function part(parent, w, h, d, x, y, z, m) {
-  const mesh = new THREE.Mesh(box(w, h, d), m);
-  mesh.position.set(x, y, z); mesh.castShadow = true; parent.add(mesh);
-  return mesh;
+  (parent.userData.pending ||= []).push({ w, h, d, x, y, z, c: m.color });
+}
+function bake(root) {
+  const groups = [];
+  root.traverse(o => { if (o.userData.pending) groups.push(o); });
+  for (const g of groups) {
+    const geos = g.userData.pending.map(p => {
+      const geo = new THREE.BoxGeometry(p.w, p.h, p.d).toNonIndexed();
+      geo.translate(p.x, p.y, p.z);
+      const n = geo.attributes.position.count, cols = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { cols[i * 3] = p.c.r; cols[i * 3 + 1] = p.c.g; cols[i * 3 + 2] = p.c.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      geo.deleteAttribute('uv');
+      return geo;
+    });
+    const mesh = new THREE.Mesh(mergeGeometries(geos), SHARED);
+    mesh.castShadow = true;
+    g.add(mesh);
+    delete g.userData.pending;
+  }
 }
 function nameSprite(text, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -56,7 +66,7 @@ function gunModel(w) {
   part(g, 0.035, 0.035, L * 0.45, 0, 0.02, -L * 0.62, dark);
   if (id !== 'pistola') { part(g, 0.05, 0.08, 0.22, 0, -0.01, L * 0.18, poly); part(g, 0.04, 0.12, 0.05, 0, -0.1, -L * 0.1, dark); }
   if (id === 'sniper' || id === 'dmr') part(g, 0.05, 0.05, 0.25, 0, 0.08, -L * 0.15, dark);
-  const tip = new THREE.Object3D(); tip.position.set(0, 0.02, -L * 0.85); g.add(tip);
+  const tip = new THREE.Object3D(); tip.position.set(0, 0.02, -L * 0.85); g.add(tip); bake(g);
   return { g, tip };
 }
 
@@ -111,6 +121,7 @@ export function makeSoldier(name, colorIdx, team, ally) {
 
   const label = nameSprite(name, tc); label.visible = !!ally; root.add(label);
   const marker = markerSprite(); root.add(marker);
+  bake(root);
   scene.add(root);
   return { root, body, hips, spine, head, arms, gunHolder, L, R, label, marker, gunId: -1, gun: null,
            phase: 0, ps: 0, deadT: 0, speed: 0, lean: 0 };

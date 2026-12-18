@@ -1,8 +1,8 @@
 {
   "name": "arena-lan",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "FPS de arena original para jogar na rede local",
+  "description": "FPS tático original para jogar na rede local",
   "scripts": {
     "start": "node server.js",
     "build": "node build-exe.js"
