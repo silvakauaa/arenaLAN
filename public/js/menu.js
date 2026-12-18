@@ -1,17 +1,19 @@
 // Menu: lobby (fora da partida) e pausa (durante). Aqui ficam a navegação, o loadout e a tela inicial;
 // cada página tem seu módulo em ui/ e o lado social (grupo, salas, modo) fica em lobby/social.js.
-import { G, $, esc, hex, emit, on } from './state.js';
+import { G, $, esc, emit, on } from './state.js';
 import { S, saveSettings } from './settings.js';
 import { WEAPONS, SECONDARIES, GRENADES, PERKS, SKINS, CAMOS } from '../shared/weapons.js';
-import { PLAYER_COLORS } from '../shared/map.js';
 import { safeName, cleanText, NAME_MAX } from '../shared/nomes.js';
-import { PROG, levelInfo, unlocked, ownsCamo, ownsSkin, MAX_LEVEL } from './progression.js';
+import { PROG, levelInfo, unlocked, ownsCamo, ownsSkin } from './progression.js';
 import { uiSfx } from './audio.js';
 import { send } from './net.js';
 import { L, mates, sendProfile, friendsPage, idPage, modePage, toast } from './lobby/social.js';
 import { setFigures, setView, spin, screenPoint } from './lobby/scene.js';
 import { configPage } from './ui/config.js';
 import { classesPage } from './ui/classes.js';
+import { inventoryPage, resetInventory } from './ui/inventario.js';
+import { shopPage, resetShop } from './ui/loja.js';
+import { profilePage } from './ui/perfil.js';
 
 const DEFAULT_CLASSES = [
   { name: 'Assalto', p: 0, s: 5, g: 0, k: 0 },
@@ -42,21 +44,24 @@ export function loadoutChanged() {
   if (G.joined) send({ t: 'lo', lo: currentLoadout() });
   sendProfile(); showFigures();
 }
+let trying = null;   // skin em prévia no inventário ou na loja (pode não ser do jogador)
+function tryOn(look) { trying = look; showFigures(); }
 function showFigures() {
   const lo = currentLoadout(), m = mates();
-  setFigures([{ sk: lo.sk, w: lo.p, cm: lo.cm }, m[0] || null, m[1] || null]);
+  setFigures([{ sk: lo.sk, w: lo.p, cm: lo.cm, ...trying }, m[0] || null, m[1] || null]);
 }
 
 // ---------- Navegação
-const NAV = [['jogar', 'Jogar'], ['classes', 'Classes'], ['inventario', 'Inventário'], ['perfil', 'Perfil']];
+const NAV = [['jogar', 'Jogar'], ['classes', 'Classes'], ['inventario', 'Inventário'], ['loja', 'Loja'], ['perfil', 'Perfil']];
+const skinUi = { redraw: () => render(), changed: loadoutChanged, tryOn, isOpen: () => menuOpen() && tab === 'loja', bought: n => { uiSfx('chime'); toast(`<b>${esc(n)}</b> é sua`); } };
 const PAGES = {
-  classes: el => classesPage(el, render, loadoutChanged), config: el => configPage(el, render), inventario: inventoryPage, perfil: profilePage,
+  classes: el => classesPage(el, render, loadoutChanged), config: el => configPage(el, render), inventario: el => inventoryPage(el, skinUi), loja: el => shopPage(el, skinUi), perfil: profilePage,
   amigos: friendsPage, id: el => idPage(el, () => menuOpen() && tab === 'id'), modo: el => modePage(el, render),
 };
 let tab = 'jogar', paused = false;
 $('tabs').innerHTML = NAV.map(([id, n]) => `<button data-tab="${id}">${n}</button>`).join('');
 export function openTab(t) {
-  tab = t; uiSfx('tick'); render();
+  tab = t; uiSfx('tick'); resetInventory(); resetShop(); tryOn(null); render();
   if (t !== 'jogar' && t !== 'id') $('page').focus({ preventScroll: true });
   $('page').scrollTop = 0;
 }
@@ -67,7 +72,7 @@ on('home', () => openTab('jogar'));
 export const pageOpen = () => tab !== 'jogar';
 
 export function showMenu(pause) {
-  paused = !!pause; tab = 'jogar';
+  paused = !!pause; tab = 'jogar'; trying = null;
   $('menu').classList.remove('hide');
   $('menu').classList.toggle('pause', paused);
   $('play').textContent = paused ? 'VOLTAR' : 'JOGAR';
@@ -93,11 +98,11 @@ function render() {
   $('page').classList.toggle('hide', home); $('home').classList.toggle('hide', !home);
   $('menu').classList.toggle('paged', !home);
   setView(home ? 'home' : 'perto');
-  if (home) renderHome(); else { $('tabBody').innerHTML = ''; $('tabBody').className = 'p-' + tab; PAGES[tab]($('tabBody')); }
+  if (home) renderHome(); else { const y = $('page').scrollTop; $('tabBody').className = 'p-' + tab; PAGES[tab]($('tabBody')); $('page').scrollTop = y; }
 }
 export function wallet() {
   const i = levelInfo();
-  $('wallet').innerHTML = `<div class="lvl" title="${i.cur} de ${i.need} XP"><b>${i.lvl}</b><div><span>Nível</span><div class="xpbar"><i style="width:${(i.cur / i.need * 100).toFixed(1)}%"></i></div></div></div>`;
+  $('wallet').innerHTML = `<span class="coin" title="Moedas">${PROG.coins.toLocaleString('pt-BR')}</span><div class="lvl" title="${i.cur} de ${i.need} XP"><b>${i.lvl}</b><div><span>Nível</span><div class="xpbar"><i style="width:${(i.cur / i.need * 100).toFixed(1)}%"></i></div></div></div>`;
 }
 // código da sala, modo e botões que dependem da conexão
 function roomBar() {
@@ -132,24 +137,6 @@ function renderHome() {
   };
   $('name').onchange = () => { if (!safeName($('name').value)) { $('name').value = S.name; $('nameMsg').textContent = ''; } sendProfile(); };
 }
-function inventoryPage(el) {
-  const chip = (k, i, it, color, open) => `<button class="opt" data-k="${k}" data-i="${i}" aria-pressed="${(k === 'skin' ? S.skin | 0 : S.camo | 0) === i}" ${open ? '' : 'disabled'}><i class="dot" style="background:${hex(color)}"></i>${esc(it.name)}${open ? '' : `<small>Nível ${it.unlock}</small>`}</button>`;
-  el.innerHTML = `<h2>Inventário</h2><h3>Uniforme</h3><div class="opts">${SKINS.map((s, i) => (s.unlock ? chip('skin', i, s, s.main, unlocked(s)) : '')).join('')}</div>
-    <h3>Skin das armas</h3><div class="opts">${CAMOS.map((c, i) => (c.unlock ? chip('camo', i, c, c.colors[0], unlocked(c)) : '')).join('')}</div>
-    <h3>Cor no todos contra todos</h3><div class="opts">${PLAYER_COLORS.map((c, i) => `<button class="sw" data-c="${i}" aria-label="Cor ${i + 1}" aria-pressed="${i === S.color}" style="background:${hex(c)}"></button>`).join('')}</div>`;
-  for (const b of el.querySelectorAll('[data-k]')) b.onclick = () => { S[b.dataset.k] = +b.dataset.i; if (b.dataset.k === 'camo') for (const w of WEAPONS) S.gunSkin[w.id] = S.camo; loadoutChanged(); render(); };
-  for (const b of el.querySelectorAll('[data-c]')) b.onclick = () => { S.color = +b.dataset.c; loadoutChanged(); render(); };
-}
-function profilePage(el) {
-  const I = levelInfo(), medals = Object.entries(PROG.medals).sort((a, b) => b[1] - a[1]);
-  const next = [...WEAPONS, ...GRENADES, ...PERKS].filter(i => i.unlock > I.lvl).sort((a, b) => a.unlock - b.unlock).slice(0, 4);
-  const n = (v, t) => `<div><b>${v}</b>${t}</div>`;
-  el.innerHTML = `<h2>${esc(S.name)}</h2><p>Nível ${I.lvl}${I.lvl >= MAX_LEVEL ? ', o máximo' : `. Faltam ${I.need - I.cur} XP para o próximo`}.</p><div class="xpbar wide"><i style="width:${(I.cur / I.need * 100).toFixed(1)}%"></i></div>
-    <div class="nums">${n(PROG.kills, 'abates')}${n(PROG.deaths, 'mortes')}${n((PROG.kills / Math.max(1, PROG.deaths)).toFixed(2).replace('.', ','), 'A/M')}${n(PROG.headshots, 'na cabeça')}${n(PROG.matches, 'partidas')}${n(PROG.wins, 'vitórias')}</div>
-    <h3>Próximos desbloqueios</h3>${next.length ? `<ul class="plain">${next.map(i => `<li>Nível ${i.unlock}: <b>${esc(i.name)}</b></li>`).join('')}</ul>` : '<p class="muted">Tudo desbloqueado.</p>'}
-    <h3>Medalhas</h3><div class="medals">${medals.length ? medals.map(([m, c]) => `<span>${esc(m)} <b>${c}</b></span>`).join('') : '<p class="muted">Nenhuma ainda.</p>'}</div>`;
-}
-
 // ---------- Etiquetas sobre os personagens (seguem a câmera do lobby)
 const tag = $('heroTag'), slots = [...document.querySelectorAll('.slot')];
 for (const s of slots) s.onclick = () => openTab('amigos');

@@ -178,6 +178,7 @@ function tryFire() {
     if (flesh) FX.blood(end); else if (hit.mat) FX.impact(end, hit.n, hit.mat);
     if (p < 3) FX.tracer(muzzle, _a.set(...end), Wd.tracer);
   }
+  emit('shot');
   send({ t: 'sh', w: s.w, o: o.map(v => Math.round(v * 1000) / 1000), d: dirs, rt: +renderTime().toFixed(4) });
   // recuo: padrão vertical fixo + horizontal aleatório; câmera tem um "soco" visual separado
   const rc = Wd.recoil, idx = Math.min(W.burst - 1, rc.v.length - 1);

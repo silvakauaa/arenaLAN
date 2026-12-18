@@ -265,7 +265,7 @@ function damage(v, a, dmg, w, part, opt = {}) {
   v.lastHurtBy = a; v.lastHurtAt = t;
   v.conn?.send({ t: 'dmg', hp: v.hp, fx: r2(a.x), fz: r2(a.z), ex: opt.explosive ? 1 : 0 });
   const dead = v.hp <= 0;
-  if (a !== v) a.conn?.send({ t: 'hm', p: part, d: dmg, k: dead ? 1 : 0 });
+  if (a !== v) a.conn?.send({ t: 'hm', p: part, d: dmg, k: dead ? 1 : 0, x: opt.explosive ? 1 : 0 });
   if (dead) onKill(v, a, w, part === 'head', opt);
 }
 function onKill(v, a, w, head, opt) {
