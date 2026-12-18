@@ -360,7 +360,7 @@ export function updatePlayer(dt) {
   if (me.alive && sendAcc >= 1 / 30) {
     sendAcc = 0;
     send({ t: 'st', x: +me.pos.x.toFixed(3), y: +me.pos.y.toFixed(3), z: +me.pos.z.toFixed(3), yw: +(me.yaw + W.recY).toFixed(3),
-           pt: +(me.pitch + W.recP).toFixed(3), w: sl?.w ?? 0, ps: me.ps, ln: +me.lean.toFixed(2), sp: me.sprint ? 1 : 0 });
+           pt: +(me.pitch + W.recP).toFixed(3), w: sl?.w ?? 0, ps: me.ps, ln: +me.lean.toFixed(2), sp: me.sprint ? 1 : 0, a: W.adsK > 0.5 ? 1 : 0 });
   }
 }
 function busyHard() { return W.reloadEnd > 0 && WEAPONS[slot()?.w]?.scope; }

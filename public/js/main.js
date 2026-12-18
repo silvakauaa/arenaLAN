@@ -75,6 +75,7 @@ addEventListener('keydown', e => { if (e.code === 'Escape' && menuOpen() && G.jo
 const _from = new THREE.Vector3(), _to = new THREE.Vector3();
 on('fx', m => {
   const o = G.others.get(m.i), Wd = WEAPONS[m.w] || WEAPONS[0];
+  if (o) o.model.kick = 1;
   _from.set(...m.o);
   if (o && o.alive && o.model.gun && !G.killcam) o.model.gun.tip.getWorldPosition(_from);
   m.e.forEach((e, i) => {

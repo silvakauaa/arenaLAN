@@ -24,7 +24,8 @@ on('s', m => {
     seen.add(id);
     if (id === G.myId) continue;
     const o = ensure(r);
-    o.buf.push({ t: m.ts, x: r[3], y: r[4], z: r[5], yaw: r[6], pitch: r[7], alive: !!r[8], ps: r[15], lean: r[16] });
+    o.buf.push({ t: m.ts, x: r[3], y: r[4], z: r[5], yaw: r[6], pitch: r[7], alive: !!r[8], ps: r[15], lean: r[16],
+                 firing: !!(r[18] & 2), reloading: !!(r[18] & 8), aim: !!(r[18] & 16) });
     if (o.buf.length > 40) o.buf.shift();
     o.w = r[9]; o.silent = !!(r[18] & 1); o.firing = !!(r[18] & 2); o.bot = !!r[12];
     setGun(o.model, o.w);
@@ -44,7 +45,8 @@ function sampleAt(buf, rt) {
     if (a.alive !== b.alive || Math.hypot(b.x - a.x, b.z - a.z) > 6) return rt - a.t < (b.t - a.t) / 2 ? a : b;
     const f = (rt - a.t) / Math.max(1e-6, b.t - a.t);
     return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, yaw: a.yaw + angDiff(a.yaw, b.yaw) * f,
-             pitch: a.pitch + (b.pitch - a.pitch) * f, alive: b.alive, ps: f < 0.5 ? a.ps : b.ps, lean: a.lean + (b.lean - a.lean) * f };
+             pitch: a.pitch + (b.pitch - a.pitch) * f, alive: b.alive, ps: f < 0.5 ? a.ps : b.ps, lean: a.lean + (b.lean - a.lean) * f,
+             firing: b.firing, reloading: b.reloading, aim: b.aim };
   }
   return last;
 }

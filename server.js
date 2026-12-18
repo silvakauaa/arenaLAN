@@ -795,7 +795,8 @@ function snapshot(t) {
   const tl = Math.max(0, Math.round(state === 'play' ? matchEnd - t : endAt - t));
   const p = [];
   for (const q of players.values()) {
-    const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0);
+    const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0)
+      | (q.guns[q.cur]?.reloadEnd > t ? 8 : 0) | (q.aim || (q.bot && q.target) ? 16 : 0);   // 8 recarregando, 16 mirando
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
             q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm]);
   }
@@ -853,7 +854,7 @@ function handleConn(rawConn) {
         if (n('pt') !== null) me.pitch = Math.max(-1.6, Math.min(1.6, +m.pt));
         if (n('ps') !== null) me.ps = Math.max(0, Math.min(2, m.ps | 0));
         if (n('ln') !== null) me.lean = Math.max(-1, Math.min(1, +m.ln));
-        me.sprint = m.sp ? 1 : 0;
+        me.sprint = m.sp ? 1 : 0; me.aim = m.a ? 1 : 0;
         const gi = me.guns.findIndex(g => g.w === (m.w | 0));
         if (gi >= 0) me.cur = gi;
         break;

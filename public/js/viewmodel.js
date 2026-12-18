@@ -252,14 +252,14 @@ import * as R from './rig.js';
 import { GUN_SPECS } from './gunspecs.js';
 import { SKINS, CAMOS } from '../shared/weapons.js';
 
-export const FP = { rig: null, holder: null, id: null, sightOff: new THREE.Vector3(), cur: -1, skin: 0, camo: 0, eyeFix: new THREE.Vector3() };
+export const FP = { rig: null, holder: null, id: null, sightOff: new THREE.Vector3(), cur: -1, skin: 0, camo: 0, accent: 0xffb21a, eyeFix: new THREE.Vector3() };
 const HIPS = { pistola: [0.11, -0.13, -0.36], smg: [0.12, -0.15, -0.35], fuzil: [0.13, -0.155, -0.35], escopeta: [0.13, -0.155, -0.34], dmr: [0.14, -0.16, -0.33], sniper: [0.14, -0.16, -0.32] };
 const S2 = { swayX: 0, swayY: 0, bob: 0, kickZ: 0, kickRX: 0, kickRZ: 0, sprint: 0, land: 0, inspect: 0, lean: 0, pump: 0 };
 function fpBuild(skin = 0) {
   if (FP.rig) VM.root.remove(FP.rig.root);
   const sk = SKINS[skin] || SKINS[0];
-  FP.rig = R.createRig(AS.soldier, { main: sk.main, joints: sk.joints });
-  for (const m of FP.rig.meshes) m.castShadow = false;
+  FP.rig = R.createRig(AS.soldier, { main: sk.main, joints: sk.joints, accent: FP.accent }, 'bracos');
+  for (const m of FP.rig.meshes) { m.castShadow = false; m.frustumCulled = false; }
   FP.rig.root.rotation.y = Math.PI;
   FP.rig.root.scale.setScalar(0.9);
   VM.root.add(FP.rig.root);
@@ -329,7 +329,7 @@ function fpUpdate(dt, s, time) {
   FP.holder.position.copy(pos);
   FP.holder.updateMatrixWorld(true);
   // braços: pose base + IK até a arma; na recarga a mão esquerda vai ao carregador e volta
-  FP.rig.mixer.update(dt);
+  R.updateMixer(FP.rig, dt);
   let extra = null, wLeft = S2.sprint > 0.6 ? 0.6 : 1;
   if (s.reload >= 0 && FP.holder.userData.mag) {
     const r = s.reload;

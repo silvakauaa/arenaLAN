@@ -4,6 +4,7 @@
 // - Mão esquerda vai ao guarda-mão por IK analítica de dois ossos.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { soldierGeometry, soldierMaterial } from './soldier.js';
 
 const UPPER = /^(spine_0[23]|neck_01|Head|clavicle_[lr]|upperarm_[lr]|lowerarm_[lr]|hand_[lr]|(index|middle|pinky|ring|thumb)_0\d(_leaf)?_[lr])$/;
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
@@ -25,20 +26,23 @@ export function prepareTemplate(gltf) {
   return { scene: gltf.scene, clips, lower, upper };
 }
 
-// cria uma cópia independente (esqueleto próprio) com materiais recoloridos
-export function createRig(T, colors) {
+// cria uma cópia independente (esqueleto próprio) vestida com a malha gerada em soldier.js
+// look: { main, joints, accent }; part: 'corpo' ou 'bracos' (1ª pessoa)
+export function createRig(T, look, part = 'corpo') {
   const root = SkeletonUtils.clone(T.scene);
   const bones = {};
   const meshes = [];
   root.traverse(o => {
     if (o.isBone) bones[o.name] = o;
-    if (o.isSkinnedMesh) {
-      meshes.push(o);
-      o.userData.joints = /Joint/i.test([].concat(o.material)[0]?.name || '');
-      o.material = new THREE.MeshStandardMaterial({ color: o.userData.joints ? colors.joints : colors.main, roughness: 0.85, metalness: 0.02 });
-      o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false;
-    }
+    if (o.isSkinnedMesh) meshes.push(o);
   });
+  // a malha do manequim sai: fica uma só, com a geometria do soldado presa ao mesmo esqueleto
+  for (const extra of meshes.splice(1)) extra.parent.remove(extra);
+  const body = meshes[0];
+  body.geometry = soldierGeometry(body.skeleton, look, part);
+  body.material = soldierMaterial;
+  body.castShadow = true; body.receiveShadow = false;
+  body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.9);
   const mixer = new THREE.AnimationMixer(root);
   const act = (clip, w = 0) => { const a = mixer.clipAction(clip); a.setEffectiveWeight(w); a.play(); return a; };
   const lower = {}, upper = {};
@@ -46,10 +50,16 @@ export function createRig(T, colors) {
   for (const [n, c] of Object.entries(T.upper)) upper[n] = act(c, n === 'Pistol_Aim_Neutral' ? 1 : 0);
   return { root, bones, meshes, mixer, lower, upper, gun: null, gunSpec: null, lowW: { Idle_Loop: 1 }, upW: { Pistol_Aim_Neutral: 1 } };
 }
-export function setColors(rig, colors) {
-  for (const m of rig.meshes) m.material.color.set(m.userData.joints ? colors.joints : colors.main);
-}
 
+// O mixer só regrava um osso quando o valor da animação muda. Como mira, inclinação e IK giram ossos por cima da
+// animação, é preciso devolver a pose original antes de cada atualização; senão o giro se acumula a cada quadro.
+const TOUCHED = ['Head', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r'];
+export function updateMixer(rig, dt) {
+  if (rig.pose) for (const n of TOUCHED) rig.bones[n].quaternion.copy(rig.pose[n]);
+  rig.mixer.update(dt);
+  rig.pose ||= {};
+  for (const n of TOUCHED) (rig.pose[n] ||= new THREE.Quaternion()).copy(rig.bones[n].quaternion);
+}
 // pesos-alvo suavizados (crossfade contínuo)
 export function blend(rig, group, targets, dt, speed = 8) {
   const actions = rig[group], cur = group === 'lower' ? rig.lowW : rig.upW;
@@ -89,7 +99,7 @@ function calibrate(rig) {
   for (const a of Object.values(rig.upper)) a.setEffectiveWeight(0);
   rig.lower.Idle_Loop?.setEffectiveWeight(1); rig.lowW = { Idle_Loop: 1 };
   rig.upper.Pistol_Aim_Neutral?.setEffectiveWeight(1); rig.upW = { Pistol_Aim_Neutral: 1 };
-  rig.mixer.update(0);
+  updateMixer(rig, 0);
   r.updateMatrixWorld(true);
   const rootQ = r.getWorldQuaternion(new THREE.Quaternion());
   const palm = side => b['hand_' + side].getWorldPosition(new THREE.Vector3()).lerp(b['middle_01_' + side].getWorldPosition(new THREE.Vector3()), 0.7);
