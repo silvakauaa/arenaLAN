@@ -37,7 +37,7 @@ on('kill', m => {
 });
 on('end', m => {
   PROG.matches++;
-  const won = m.team ? m.team === G.team : m.mvp?.id === G.myId;
+  const won = m.team ? m.team === G.team : m.wid === G.myId;
   if (won) PROG.wins++;
   save();
 });

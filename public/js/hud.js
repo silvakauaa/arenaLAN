@@ -349,7 +349,7 @@ export function updateHud(dt) {
 on('end', m => {
   G.endInfo = m;
   const mvp = m.mvp;
-  renderBoard(`<div class="endTitle">${m.team ? (m.team === G.team ? 'VITÓRIA' : 'DERROTA') : (m.win === playerName(G.myId) ? 'VITÓRIA' : 'FIM DE PARTIDA')}</div>` +
+  renderBoard(`<div class="endTitle">${m.team ? (m.team === G.team ? 'VITÓRIA' : 'DERROTA') : (m.wid === G.myId ? 'VITÓRIA' : 'FIM DE PARTIDA')}</div>` +
               `<div class="endSub">Vencedor: ${esc(m.win)}${mvp ? ` · MVP: <b>${esc(mvp.name)}</b> (${mvp.k}/${mvp.d}, ${mvp.s} pts)` : ''}</div>` +
               `<div class="endSub">Próxima: ${esc(m.next?.mode || '')} em ${esc(m.next?.map || '')}</div>`);
 });

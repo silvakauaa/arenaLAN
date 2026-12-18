@@ -11,6 +11,8 @@ const { execFile, exec } = require('node:child_process');
 
 /*INLINE*/ const M = require('./public/shared/map.js');
 /*INLINE*/ const WP = require('./public/shared/weapons.js');
+/*INLINE*/ const NM = require('./public/shared/nomes.js');
+/*INLINE*/ const LB = require('./server/lobby.js');
 const { WORLD, setMap, MAP_LIST, POSTURES, PROTO, MAX_REWIND, MAX_SPEED, GRAVITY, PLAYER_COLORS, TEAM_NAMES,
         move, free, rayWorld, rayWorldHit, rayBox, playerBoxes, los, stepGrenade } = M;
 const { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, GRENADE_SPEED, PERKS, STREAKS, SKINS, CAMOS, damageAt, partMult, reloadTime, reserveFor } = WP;
@@ -183,7 +185,7 @@ function sanitizeLoadout(lo) {
   };
 }
 function newPlayer(name, color, conn, bot, lo) {
-  const p = { id: nextId++, name, color, conn, bot, team: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
+  const p = { id: nextId++, name, color, conn, bot, lv: 0, person: null, team: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
               ps: 0, lean: 0, sprint: 0, hp: 100, alive: false, k: 0, d: 0, score: 0, streak: 0, avail: new Set(),
               lo: sanitizeLoadout(lo), nextLo: null, guns: [], cur: 0, nadeCount: 0, respawnAt: 0, lastKiller: 0,
               recentKills: [], dmgBy: new Map(), firedAt: -9, hist: [], lastSt: null, viol: 0, onGround: true,
@@ -205,8 +207,12 @@ function equip(p) {
 function gunOf(p, w) { return p.guns.find(g => g.w === w); }
 
 // ---------- Times
+const groupOf = p => p.person?.group || null;
 function assignTeam(p) {
   if (!MODES[mode].teams) { p.team = 0; return; }
+  // amigos do mesmo grupo ficam no mesmo time
+  const mate = groupOf(p) && [...players.values()].find(o => o !== p && o.team && groupOf(o) === groupOf(p));
+  if (mate) { p.team = mate.team; return; }
   const n = [0, 0, 0];
   for (const o of players.values()) if (o !== p && o.team) n[o.team]++;
   p.team = n[1] <= n[2] ? 1 : 2;
@@ -214,9 +220,11 @@ function assignTeam(p) {
 function balanceTeams() {
   const list = [...players.values()];
   if (!MODES[mode].teams) { for (const p of list) p.team = 0; return; }
-  // humanos primeiro, alternando; depois bots completam
-  let i = 0;
-  for (const p of list.filter(q => !q.bot)) p.team = (i++ % 2) + 1;
+  // humanos primeiro; depois os bots completam
+  const units = new Map();   // cada grupo conta como um bloco, do maior para o menor
+  for (const p of list) if (!p.bot) { const k = groupOf(p) || p; units.set(k, [...(units.get(k) || []), p]); }
+  const n = [0, 0, 0];
+  for (const u of [...units.values()].sort((a, b) => b.length - a.length)) { const tm = n[1] <= n[2] ? 1 : 2; n[tm] += u.length; for (const p of u) p.team = tm; }
   for (const p of list.filter(q => q.bot)) { p.team = 0; assignTeam(p); }
 }
 
@@ -750,14 +758,17 @@ function updateProjectiles(dt, t) {
 }
 
 // ---------- Ciclo da partida
+// Escolha do dono da sala no lobby: { mode, map }; null = rodízio configurado.
+let choice = null;
+const matchPick = r => ({ mode: choice?.mode || modeList[r % modeList.length], map: choice?.map || mapList[r % mapList.length] });
 function startMatch(first) {
   const t = now();
   if (!first) rot++;
-  mode = modeList[rot % modeList.length];
-  const mapId = mapList[rot % mapList.length];
-  setMap(mapId);
+  const pk = matchPick(rot);
+  mode = pk.mode;
+  setMap(pk.map);
   buildNav();
-  state = 'play'; matchEnd = t + matchTime(mode); firstBlood = false;
+  state = 'play'; nextPending = false; matchEnd = t + matchTime(mode); firstBlood = false;
   teamScore = [0, 0, 0]; tags = []; nades = []; smokes = []; mortars = []; reveals = []; fxLog = []; domTick = 0;
   flags = WORLD.flags.map(() => ({ owner: 0, cap: 0, prog: 0, contested: false }));
   balanceTeams();
@@ -766,6 +777,7 @@ function startMatch(first) {
     p.avail.clear();
   }
   if (!first) broadcast(welcomeInfo());
+  lobby.push();
   if (!first) console.log(`[partida] ${MODES[mode].name} em ${WORLD.name}`);
 }
 function endMatch() {
@@ -776,16 +788,18 @@ function endMatch() {
   const mvp = list[0];
   let winTeam = 0;
   if (MODES[mode].teams) winTeam = teamScore[1] > teamScore[2] ? 1 : teamScore[2] > teamScore[1] ? 2 : 0;
-  const winner = MODES[mode].teams ? (winTeam ? TEAM_NAMES[winTeam] : 'Empate') : (list.sort((a, b) => b.k - a.k)[0]?.name || '-');
+  const solo = MODES[mode].teams ? null : list.sort((a, b) => b.k - a.k)[0];
+  const winner = MODES[mode].teams ? (winTeam ? TEAM_NAMES[winTeam] : 'Empate') : (solo?.name || '-');
+  const nx = matchPick(rot + 1);
   for (const p of players.values()) {
-    const won = MODES[mode].teams ? p.team === winTeam : p === list[0];
+    const won = MODES[mode].teams ? p.team === winTeam : p === solo;
     if (won) giveXp(p, 500, 'Vitória');
     if (p === mvp) giveXp(p, 250, 'MVP da partida', true);
     p.conn?.send({ t: 'xp', a: 150, r: 'Partida concluída' });
     p.alive = false;
   }
-  broadcast({ t: 'end', win: winner, team: winTeam, mvp: mvp ? { id: mvp.id, name: mvp.name, k: mvp.k, d: mvp.d, s: mvp.score } : null,
-              next: { mode: MODES[modeList[(rot + 1) % modeList.length]].name, map: MAP_LIST.find(m => m.id === mapList[(rot + 1) % mapList.length])?.name } });
+  broadcast({ t: 'end', win: winner, wid: solo?.id || 0, team: winTeam, mvp: mvp ? { id: mvp.id, name: mvp.name, k: mvp.k, d: mvp.d, s: mvp.score } : null,
+              next: { mode: MODES[nx.mode].name, map: MAP_LIST.find(m => m.id === nx.map)?.name } });
 }
 function welcomeInfo() {
   return { t: 'map', map: WORLD.id, mode, modeName: MODES[mode].name, teams: MODES[mode].teams, lim: MODES[mode].limit };
@@ -799,7 +813,7 @@ function snapshot(t) {
     const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0)
       | (q.guns[q.cur]?.reloadEnd > t ? 8 : 0) | (q.aim || (q.bot && q.target) ? 16 : 0);   // 8 recarregando, 16 mirando
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
-            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.cur === 1 ? q.lo.cs : q.lo.cm]);
+            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.cur === 1 ? q.lo.cs : q.lo.cm, q.lv]);
   }
   const snap = { t: 's', ts: +t.toFixed(4), st: state, tl, p, sc: teamScore };
   if (mode === 'dom') snap.fl = flags.map(f => [f.owner, f.cap, Math.round(f.prog * 100), f.contested ? 1 : 0]);
@@ -822,28 +836,59 @@ function acceptMove(me, x, y, z) {
   me.lastSt = { t, x: me.x, y: me.y, z: me.z };
   me.conn?.send({ t: 'cor', x: r2(me.x), y: r2(me.y), z: r2(me.z) });
 }
-function cleanName(s, max) { return String(s || '').replace(/[^\p{L}\p{N} _\-.!?,:()]/gu, '').trim().slice(0, max); }
+const { cleanText, safeName } = NM;
+// Sala: código curto para entrar pelo "Entrar por ID" e quem está no lobby.
+const rand = n => crypto.randomInt(n);
+const roomCode = LB.makeCode(5, rand);
+const humans = () => [...players.values()].filter(p => !p.bot).length;
+const lobby = LB.createLobby({ rand, info: () => ({ cod: roomCode, nome: os.hostname().slice(0, 24), m: mode, mn: MODES[mode].name, mapa: WORLD.id, mapan: WORLD.name, hum: humans(), bots: players.size - humans(),
+  esc: choice ? [choice.mode, choice.map] : null, prox: nextPending ? 1 : 0, modos: Object.entries(MODES).map(([id, m]) => [id, m.name]), mapas: MAP_LIST.map(m => [m.id, m.name]) }) });
+let nextPending = false;   // a escolha do dono só vale na próxima partida
+function setProfile(person, m) {   // dados do jogador mostrados no lobby
+  const lo = sanitizeLoadout(m.lo);
+  person.name = safeName(m.name) || `Soldado${100 + person.id % 900}`;
+  person.lv = Math.max(1, Math.min(99, m.lv | 0));
+  person.color = Math.abs(m.color | 0) % PLAYER_COLORS.length;
+  Object.assign(person, { sk: lo.sk, w: lo.p, cm: lo.cm });
+}
+function chooseMatch(person, m) {
+  if (!person.host) return;
+  const ok = Object.hasOwn(MODES, m.m) && MAP_LIST.some(x => x.id === m.mapa);
+  if (m.m && !ok) return;
+  choice = m.m ? { mode: m.m, map: m.mapa } : null;
+  // ninguém além do dono jogando: troca na hora; senão espera a partida acabar
+  nextPending = [...players.values()].some(p => !p.bot && p.person !== person);
+  if (!nextPending) startMatch(false);
+  else { for (const o of lobby.people.values()) o.conn.send({ t: 'av', m: 'O dono da sala mudou o modo. Vale na próxima partida.' }); lobby.push(); }
+}
+const isLocal = ip => { const a = String(ip || '').replace('::ffff:', ''); return a === '127.0.0.1' || a === '::1' || lanIps().includes(a); };
 function handleConn(rawConn) {
   // com --lag, atrasa envio e recebimento para simular uma rede ruim
   const conn = LAG_MS ? {
     get open() { return rawConn.open; },
     send: o => { const s = typeof o === 'string' ? o : JSON.stringify(o); setTimeout(() => rawConn.send(s), LAG_MS); },
   } : rawConn;
-  let me = null;
+  let me = null, person = null;
   const onmsg = m => {
     if (!m || typeof m.t !== 'string') return;
     if (m.t === 'pi') { conn.send({ t: 'po', c: m.c }); return; }
-    if (m.t === 'join' && !me) {
+    if (m.t === 'lobby' || (m.t === 'join' && !me)) {
       if (m.v !== PROTO) { conn.send({ t: 'err', m: 'Versão do jogo diferente da do servidor. Recarregue a página (Ctrl+F5).' }); return; }
-      const name = cleanName(m.name, 16) || 'Jogador';
-      const color = Math.abs(m.color | 0) % PLAYER_COLORS.length;
-      me = newPlayer(name, color, conn, false, m.lo);
+      person ||= lobby.add(conn, isLocal(rawConn.ip));
+      setProfile(person, m);
+      if (m.t === 'lobby') { lobby.push(); return; }
+      const name = person.name;
+      me = newPlayer(name, person.color, conn, false, m.lo);
+      me.person = person; me.lv = person.lv; person.player = me;
       assignTeam(me);
       conn.send({ ...welcomeInfo(), t: 'w', id: me.id, team: me.team });
       broadcast({ t: 'msg', m: `${name} entrou na partida` });
       console.log(`[+] ${name} entrou (${players.size} na sala)`);
+      lobby.entered(person);
       return;
     }
+    if (person && lobby.handle(person, m)) return;
+    if (person && m.t === 'modo') { chooseMatch(person, m); return; }
     if (!me) return;
     switch (m.t) {
       case 'st': {
@@ -860,27 +905,31 @@ function handleConn(rawConn) {
         if (gi >= 0) me.cur = gi;
         break;
       }
+      case 'sai': leave(); break;
       case 'sh': onShot(me, m); break;
       case 'rl': onReload(me, m); break;
       case 'gr': onGrenade(me, m); break;
       case 'ks': useStreak(me, String(m.i), m); break;
       case 'lo': me.nextLo = sanitizeLoadout(m.lo); if (!me.alive) { me.lo = me.nextLo; me.nextLo = null; } break;
       case 'ch': {
-        const msg = cleanName(m.m, 90);
+        const msg = cleanText(m.m, 90);
         if (msg) broadcast({ t: 'ch', n: me.name, tm: me.team, m: msg, eq: m.eq && MODES[mode].teams ? 1 : 0 });
         break;
       }
     }
   };
   rawConn.onmsg = LAG_MS ? m => setTimeout(() => onmsg(m), LAG_MS) : onmsg;
-  rawConn.onclose = () => {
+  // sai da partida (volta ao lobby ou fechou a página)
+  const leave = () => {
     if (!me) return;
     players.delete(me.id);
     for (const p of players.values()) { if (p.target === me) p.target = null; if (p.lastHurtBy === me) p.lastHurtBy = null; }
     broadcast({ t: 'msg', m: `${me.name} saiu` });
     console.log(`[-] ${me.name} saiu (${players.size} na sala)`);
-    rebalanceBots();
+    me = person.player = null;
+    rebalanceBots(); lobby.push();
   };
+  rawConn.onclose = () => { leave(); if (person) lobby.remove(person); person = null; };
 }
 function rebalanceBots() {
   if (!MODES[mode].teams) return;
@@ -909,7 +958,7 @@ function startBeacon() {
       try {
         const m = JSON.parse(buf.toString());
         if (m.jogo !== 'ArenaLAN' || (m.id === serverId)) return;
-        seen.set(`${rinfo.address}:${m.porta}`, { host: rinfo.address, porta: m.porta, nome: String(m.nome).slice(0, 30),
+        seen.set(`${rinfo.address}:${m.porta}`, { host: rinfo.address, porta: m.porta, cod: String(m.cod || '').slice(0, 8), nome: String(m.nome).slice(0, 30),
                                                     jogadores: m.jogadores | 0, mapa: String(m.mapa).slice(0, 20), modo: String(m.modo).slice(0, 30), at: Date.now() });
       } catch { /* pacote inválido */ }
     });
@@ -917,9 +966,8 @@ function startBeacon() {
       try { udp.setBroadcast(true); } catch { /* */ }
       setInterval(() => {
         if (!udp) return;
-        const humans = [...players.values()].filter(p => !p.bot).length;
-        const msg = Buffer.from(JSON.stringify({ jogo: 'ArenaLAN', id: serverId, porta: PORT, nome: `Sala de ${os.hostname()}`.slice(0, 30),
-                                                 jogadores: humans, mapa: WORLD.name, modo: MODES[mode].name }));
+        const msg = Buffer.from(JSON.stringify({ jogo: 'ArenaLAN', id: serverId, cod: roomCode, porta: PORT, nome: `Sala de ${os.hostname()}`.slice(0, 30),
+                                                 jogadores: humans(), mapa: WORLD.name, modo: MODES[mode].name }));
         for (const addr of broadcastAddrs()) udp.send(msg, BEACON_PORT, addr, () => {});
       }, 2000);
     });
@@ -944,13 +992,15 @@ server.on('upgrade', (req, socket) => {
   const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
                `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  handleConn(new Conn(socket));
+  const conn = new Conn(socket); conn.ip = socket.remoteAddress;
+  handleConn(conn);
 });
 
 startMatch(true);
 for (let i = 0; i < NBOTS; i++) {
   const b = newPlayer(`Bot ${BOT_NAMES[i % BOT_NAMES.length]}`, i % PLAYER_COLORS.length, null, true,
                       { p: pick([0, 0, 1, 1, 2, 3]), s: 5, g: Math.random() < 0.8 ? 0 : 1, k: i % 4, sk: i % 6, cm: i % 3 ? Math.floor(Math.random() * CAMOS.length) : 0 });
+  b.lv = 1 + Math.floor(Math.random() * 30);
   assignTeam(b);
 }
 
@@ -1026,6 +1076,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  Bots: ${NBOTS}  |  Dificuldade: ${DIFF}  |  Tick: ${TICK_HZ} Hz`);
   console.log(`  Modos: ${modeList.map(m => MODES[m].name).join(' → ')}  |  Mapas: ${mapList.join(', ')}\n`);
   console.log(`  Neste PC:      http://localhost:${PORT}`);
+  console.log(`  Código da sala: ${roomCode}`);
   for (const ip of lanIps()) console.log(`  Amigos na LAN: http://${ip}:${PORT}`);
   console.log('\n  Feche esta janela para encerrar o servidor.\n');
   startBeacon();

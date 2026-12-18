@@ -132,7 +132,7 @@ function setBoxGun(m, w) {
   m.gun = gunModel(w); m.gun.g.traverse(o => { o.castShadow = true; });
   m.gunHolder.add(m.gun.g); m.gunId = w;
 }
-export function removeSoldier(m) { scene.remove(m.root); }
+export function removeSoldier(m) { m.root.parent?.remove(m.root); }
 
 // st: {x,y,z,yaw,pitch,ps,lean,alive}, speed em m/s
 function animateBoxSoldier(m, st, speed, dt) {
@@ -178,7 +178,7 @@ import { buildGun } from './gunskins.js';
 import * as R from './rig.js';
 import { GUN_SPECS } from './gunspecs.js';
 import { SKINS } from '../shared/weapons.js';
-import { soldierMaterial } from './soldier.js';
+import { soldierMaterial, armsMaterial } from './soldier.js';
 registerMaterial(soldierMaterial);
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -189,9 +189,9 @@ function rotateBoneWorld(bone, axisW, ang) {
   bone.quaternion.copy(pq.invert().multiply(q.multiply(wq)));
   bone.updateMatrixWorld(true);
 }
-function makeRigSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
+function makeRigSoldier(name, colorIdx, team, ally, sk = 0, cm = 0, accent = null) {
   const skin = SKINS[sk] || SKINS[0];
-  const tc = team ? TEAM_COLORS[team] : PLAYER_COLORS[colorIdx] ?? 0xcccccc;
+  const tc = accent ?? (team ? TEAM_COLORS[team] : PLAYER_COLORS[colorIdx] ?? 0xcccccc);
   const rig = R.createRig(A.soldier, { main: skin.main, joints: skin.joints, accent: tc });
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body); body.add(rig.root);
@@ -207,7 +207,7 @@ function setRigGun(m, w, cm = m.camo) {
   if (m.gunId === w && m.camo === cm) return;
   m.camo = cm;
   const id = WEAPONS[w]?.id || 'fuzil';
-  const g = buildGun(id, m.camo);
+  const g = buildGun(id, m.camo, !!m.fp);
   if (!g) return;
   R.attachGun(m.rig, g, GUN_SPECS[id]);
   m.gun = { g: m.rig.gun, tip: m.rig.gun.userData.muzzle };
@@ -276,16 +276,19 @@ function animateRigSoldier(m, st, speed, dt) {
   m.kick = damp(m.kick, 0, 16, step); m.breath += step;
   const breathe = Math.sin(m.breath * 1.7) * 0.018 * Math.max(0, 1 - sp / 3);
   const pr = Math.max(0, Math.min(1, m.ps - 1));   // 0 de pé/agachado, 1 deitado
-  const aim = Math.max(-1.1, Math.min(1.1, (st.pitch || 0) - (1 - m.ready) * 0.38 * (1 - pr) + breathe + m.kick * 0.09));
-  const pitch = aim * (1 - pr) + 0.45 * pr;        // deitado, o peito só arqueia um pouco
-  rotateBoneWorld(rig.bones.spine_02, right, -pitch * 0.5);
-  rotateBoneWorld(rig.bones.spine_03, right, -pitch * 0.5);
+  const aim = Math.max(-1.1, Math.min(1.1, (st.pitch || 0) + breathe + m.kick * 0.09));
+  m.run = damp(m.run || 0, clip === 'Sprint_Loop' ? 1 : 0, 8, step);   // a corrida dobra demais o tronco: endireita para a cabeça ficar na área de acerto
+  const pitch = aim * (1 - pr) - 0.45 * pr + m.run * 0.5;        // deitado, o peito só arqueia um pouco
+  rotateBoneWorld(rig.bones.spine_02, right, pitch * 0.5);   // positivo = para cima, como a câmera
+  rotateBoneWorld(rig.bones.spine_03, right, pitch * 0.5);
   if (Math.abs(m.lean) > 0.01) rotateBoneWorld(rig.bones.spine_02, fwd, m.lean * 0.35);
   // deitado: corpo inteiro tomba para a frente; arma e cabeça continuam apontando para a mira
   m.body.rotation.x = pr * 1.45; m.body.position.set(0, pr * 0.14, -pr * 0.95);
   if (m.rig.gun && rig.holdPos) {
     const gun = m.rig.gun;
     gun.position.copy(rig.holdPos); gun.quaternion.copy(rig.holdQuat);
+    const low = (1 - m.ready) * 0.45 * (1 - pr) + m.run * 0.3;   // arma baixa: só ela desce, o corpo fica
+    if (low > 0.01) { gun.position.y -= low * 0.12; m.root.updateMatrixWorld(true); rotateBoneWorld(gun, right, -low); }
     if (pr > 0.01) {
       m.root.updateMatrixWorld(true);
       rotateBoneWorld(rig.bones.Head, right, pr * 0.8);
@@ -310,6 +313,14 @@ function animateRigSoldier(m, st, speed, dt) {
 // ---------- Dispatchers: rig quando disponível, caixas como reserva
 export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   return A.ok ? makeRigSoldier(name, colorIdx, team, ally, sk, cm) : makeBoxSoldier(name, colorIdx, team, ally);
+}
+// Soldado para o lobby e o inventário: vai para outra cena e usa materiais fora das sombras em cascata do mapa.
+export function makeFigure(parent, sk, accent = 0xffb21a) {
+  if (!A.ok) { const m = makeBoxSoldier('', 0, 0, false); parent.add(m.root); return m; }
+  const m = makeRigSoldier('', 0, 0, false, sk, 0, accent);
+  m.fp = true; m.rig.meshes[0].material = armsMaterial;
+  parent.add(m.root);
+  return m;
 }
 export function setGun(m, w, cm) { return m.kind === 'rig' ? setRigGun(m, w, cm) : setBoxGun(m, w); }
 export function animateSoldier(m, st, speed, dt) { return m.kind === 'rig' ? animateRigSoldier(m, st, speed, dt) : animateBoxSoldier(m, st, speed, dt); }

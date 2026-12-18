@@ -1,5 +1,5 @@
 // Gera dist/ArenaLAN.exe (Node Single Executable Application) com o cliente embutido.
-// - Os módulos compartilhados (public/shared/*.js, ESM) são embutidos no servidor (CommonJS) nos marcadores /*INLINE*/.
+// - Os módulos compartilhados (public/shared/*.js, ESM) e os do servidor (server/*.js) são embutidos no servidor (CommonJS) nos marcadores /*INLINE*/.
 // - Todo arquivo de public/ vira asset automaticamente (não precisa registrar à mão).
 // - Dos addons do Three.js entram só os importados pelo cliente, mais as dependências deles.
 'use strict';
@@ -23,7 +23,7 @@ function inlineModule(file, varName) {
 }
 let server = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 let inlined = 0;
-server = server.replace(/\/\*INLINE\*\/ const (\w+) = require\('\.\/(public\/shared\/[\w.-]+)'\);/g, (_, v, rel) => { inlined++; return inlineModule(path.join(ROOT, rel), v); });
+server = server.replace(/\/\*INLINE\*\/ const (\w+) = require\('\.\/((?:public\/shared|server)\/[\w.-]+)'\);/g, (_, v, rel) => { inlined++; return inlineModule(path.join(ROOT, rel), v); });
 if (!inlined) throw new Error('Nenhum marcador /*INLINE*/ encontrado em server.js');
 const bundle = path.join(TMP, 'bundle.cjs');
 fs.writeFileSync(bundle, server);

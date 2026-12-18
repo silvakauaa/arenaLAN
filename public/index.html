@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arena LAN</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/lobby.css">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script type="importmap">{ "imports": { "three": "/lib/three.module.js", "three/addons/": "/lib/addons/" } }</script>
 </head>
@@ -48,21 +49,25 @@
 <div id="death" class="hide"><div class="big">ELIMINADO</div><div id="deathby"></div><div id="deatht"></div><small>[Esc] trocar de classe</small></div>
 <div id="board" class="hide"><div id="boardTitle"></div><div id="boardBody"></div></div>
 
-<div id="menu" class="overlay">
-  <div class="card">
-    <div class="head">
-      <div><h1>ARENA LAN</h1><div class="stripe"></div><div class="sub">Combate tático na rede local</div></div>
-      <div id="lvlBadge"></div>
-    </div>
-    <div id="tabs">
-      <button data-tab="jogar" class="on">Jogar</button><button data-tab="classes">Classes</button>
-      <button data-tab="config">Configurações</button><button data-tab="progresso">Progresso</button>
-    </div>
-    <div id="tabBody"></div>
-    <div class="actions"><button id="play">JOGAR</button><button id="leave" class="hide secondary">SAIR DA PARTIDA</button></div>
-    <div id="notice" class="notice hide" role="status"></div>
-    <div id="err" class="err" role="alert"></div>
-  </div>
+<div id="menu" class="hide">
+  <header id="topMenu">
+    <h1>ARENA<b>LAN</b></h1>
+    <nav id="tabs" aria-label="Menu principal"></nav>
+    <div id="wallet"></div>
+    <button class="ico" data-tab="amigos" aria-label="Amigos e salas"><svg viewBox="0 0 24 24"><path d="M8.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.5 0a3 3 0 1 0-1-5.8 5 5 0 0 1-.2 5.5c.4.2.8.3 1.2.3ZM2 19v-1.500C2 14.500 5 13 8.500 13s6.500 1.500 6.500 4.500V19H2Zm15 0h5v-1c0-2.500-2.300-4-5.200-4l-.8.050c.7 1 1 2.150 1 3.450V19Z"/></svg><i id="inviteDot" class="hide"></i></button>
+    <button class="ico" data-tab="config" aria-label="Configurações"><svg viewBox="0 0 24 24"><path d="m10 2-.5 2.700-1.700 1L5.200 4.800l-2 3.400 2.100 1.800v2l-2.100 1.800 2 3.400 2.600-.9 1.700 1L10 22h4l.5-2.700 1.700-1 2.600.9 2-3.400-2.100-1.800v-2l2.100-1.800-2-3.400-2.600.9-1.700-1L14 2h-4Zm2 6.500a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7Z"/></svg></button>
+  </header>
+  <div id="heroTag"></div>
+  <div id="slots"><button class="slot"></button><button class="slot"></button></div>
+  <section id="home"></section>
+  <main id="page" class="hide"><button id="pageClose" aria-label="Fechar">✕</button><div id="tabBody"></div></main>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <div id="notice" class="notice hide" role="status"></div>
+  <div id="err" class="err" role="alert"></div>
+  <footer id="playBox">
+    <div class="row"><button id="pickMode" class="slant" data-tab="modo"></button><button id="enterId" class="slant" data-tab="id">Entrar por ID</button><button id="leave" class="slant hide">Sair da partida</button></div>
+    <button id="play" class="slant">JOGAR</button>
+  </footer>
 </div>
 <script type="module" src="/js/main.js"></script>
 </body>

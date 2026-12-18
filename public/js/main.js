@@ -1,6 +1,6 @@
 // Ponto de entrada do cliente: liga menu, rede, mundo, jogador, HUD e o loop principal.
 import * as THREE from 'three';
-import { G, on, emit, $ } from './state.js';
+import { G, on, emit, $, esc } from './state.js';
 import { S, saveSettings } from './settings.js';
 import { setMap, rayWorldHit } from '../shared/map.js';
 import { WEAPONS } from '../shared/weapons.js';
@@ -8,25 +8,33 @@ import { renderer, camera, buildMap, render, scene } from './world.js';
 import { loadAssets } from './assets.js';
 import * as FX from './fx.js';
 import * as AU from './audio.js';
-import { connect, disconnect } from './net.js';
+import { connected, send } from './net.js';
 import { updatePlayers } from './players.js';
 import { updatePlayer, addShake, W, keys } from './player.js';
 import { updateHud } from './hud.js';
 import { updateObjectives } from './objectives.js';
 import { updateKillcam } from './killcam.js';
-import { showMenu, hideMenu, currentLoadout, menuOpen } from './menu.js';
+import { showMenu, hideMenu, currentLoadout, menuOpen, pageOpen, openTab, updateTags } from './menu.js';
+import { startSocial, joinMatch, toast } from './lobby/social.js';
+import { renderLobby } from './lobby/scene.js';
 import { VM } from './viewmodel.js';
 import './progression.js';
 
-// carrega modelos/texturas (com progresso) e monta o mapa de fundo do menu
+// carrega modelos (com progresso) e abre o lobby
 const assets = await loadAssets(p => {
   $('ldFill').style.width = Math.round(p * 100) + '%';
   $('ldText').textContent = 'Carregando soldados e armas… ' + Math.round(p * 100) + '%';
 });
-$('ldText').textContent = 'Montando o mapa…';
 if (!assets.ok) { $('notice').textContent = 'Alguns modelos não carregaram — usando o visual simplificado. O jogo funciona normalmente.'; $('notice').classList.remove('hide'); }
-setMap('arena'); buildMap(); G.mapId = 'arena'; emit('mapready', { map: 'arena', mode: 'tdm' });
 $('loading').classList.add('hide');
+showMenu(false);
+startSocial(currentLoadout);
+// monta o mapa da sala ainda no lobby, para a entrada na partida ser imediata
+let mapTimer = null;
+on('lobby', l => {
+  clearTimeout(mapTimer);
+  if (l && !G.joined && G.mapId !== l.room.mapa) mapTimer = setTimeout(() => { if (!G.joined) { setMap(l.room.mapa); buildMap(); G.mapId = l.room.mapa; } }, 400);
+});
 
 function applyMap(m) {
   Object.assign(G, { mode: m.mode, modeName: m.modeName, teams: m.teams, lim: m.lim });
@@ -39,12 +47,24 @@ function lock() {
   try { const p = renderer.domElement.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* o navegador pode recusar (ex.: logo após Esc) */ }
 }
 
+let wantJoin = false;   // clicou em JOGAR antes de a conexão abrir
 on('play', () => {
   AU.initAudio();
-  if (!G.joined) { $('err').textContent = ''; setConnecting(true); connect(S.name || 'Soldado', S.color, currentLoadout()); }
-  hideMenu(); lock();
+  if (G.joined) { hideMenu(); lock(); return; }
+  $('err').textContent = ''; setConnecting(true); lock();
+  if (connected()) joinMatch(); else wantJoin = true;
 });
-on('leave', () => { disconnect(); setTimeout(() => location.reload(), 100); });
+on('conn', () => { $('err').textContent = ''; if (wantJoin) { wantJoin = false; joinMatch(); } });
+// volta ao lobby sem recarregar a página (a conexão com a sala continua)
+function backToLobby() {
+  G.joined = false; G.me.alive = false; G.killcam = null; G.endInfo = null;
+  AU.setLowHealth(false);
+  for (const id of ['hud', 'board', 'death']) $(id).classList.add('hide');
+  setConnecting(false);
+  document.exitPointerLock?.();
+  showMenu(false);
+}
+on('leave', () => { send({ t: 'sai' }); backToLobby(); });
 on('w', m => {
   G.joined = true; setConnecting(false);
   applyMap(m);
@@ -52,24 +72,21 @@ on('w', m => {
   if (G.test) G.locked = true;
 });
 on('map', applyMap);
-on('err', m => { $('err').textContent = m.m; setConnecting(false); });
-function setConnecting(on) { const b = $('play'); b.disabled = on; b.classList.toggle('busy', on); if (on) b.textContent = 'CONECTANDO…'; else if (!G.joined) b.textContent = 'JOGAR'; }
-on('disconnect', () => {
-  const was = G.joined;
-  G.joined = false; G.me.alive = false;
-  document.exitPointerLock?.();
-  $('hud').classList.add('hide');
+on('err', m => { $('err').textContent = m.m; setConnecting(false); document.exitPointerLock?.(); });
+function setConnecting(on) { const b = $('play'); b.disabled = on; b.classList.toggle('busy', on); if (on) b.textContent = 'ENTRANDO…'; else if (!G.joined) b.textContent = 'JOGAR'; }
+on('disconnect', ({ opened, room }) => {
+  if (G.joined || wantJoin) { wantJoin = false; backToLobby(); }
   setConnecting(false);
-  if (!$('err').textContent) $('err').textContent = was ? 'Conexão com o servidor perdida. Verifique se o servidor está aberto e clique em JOGAR para voltar.'
-    : `Não foi possível conectar ao servidor em ${location.host}. Confira se a janela do servidor está aberta e se o Firewall libera a porta.`;
-  showMenu(false);
+  if (!opened && room !== location.host) { toast(`A sala em ${esc(room)} não respondeu. Voltando para a sua sala.`, 0, 9000); return; }
+  $('err').textContent = opened ? 'A conexão com a sala caiu. Tentando de novo…'
+    : 'Sem resposta do servidor. Confira se a janela do Arena LAN está aberta e se o Firewall libera a porta.';
 });
 renderer.domElement.addEventListener('click', () => { if (G.joined && !G.locked && !menuOpen()) lock(); });
 document.addEventListener('pointerlockchange', () => {
   G.locked = !!document.pointerLockElement || G.test;
   if (!G.locked && G.joined && !G.typing) showMenu(true);
 });
-addEventListener('keydown', e => { if (e.code === 'Escape' && menuOpen() && G.joined) { e.preventDefault(); hideMenu(); lock(); } });
+addEventListener('keydown', e => { if (e.code !== 'Escape' || !menuOpen()) return; if (G.joined) { e.preventDefault(); hideMenu(); lock(); } else if (pageOpen()) openTab('jogar'); });
 
 // ---------- efeitos vindos do servidor
 const _from = new THREE.Vector3(), _to = new THREE.Vector3();
@@ -132,9 +149,9 @@ function frame() {
     updateObjectives(dt);
     if (!G.me.alive) $('deatht').textContent = 'Renascendo...';
   } else {
-    VM.root.visible = false;
-    const a = G.nowS * 0.04;
-    camera.position.set(Math.sin(a) * 38, 16, Math.cos(a) * 38); camera.lookAt(0, 2, 0);
+    updateHud(dt);
+    renderLobby(dt); updateTags();
+    return;
   }
   scene.userData.camPos = camera.position;
   FX.update(dt);
