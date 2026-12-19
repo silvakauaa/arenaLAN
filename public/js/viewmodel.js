@@ -158,7 +158,7 @@ function soltaPente(p) {
 }
 
 // ---------- Quadro a quadro
-const QUADRIL = { pistola: [0.1, -0.125, -0.4], revolver: [0.1, -0.13, -0.42], smg: [0.115, -0.145, -0.36], compacta: [0.11, -0.14, -0.36], fuzil: [0.125, -0.172, -0.35], escopeta: [0.12, -0.15, -0.34], faca: [0.13, -0.122, -0.4] };
+const QUADRIL = { pistola: [0.125, -0.145, -0.5], revolver: [0.125, -0.15, -0.52], smg: [0.155, -0.178, -0.43], compacta: [0.15, -0.172, -0.43], fuzil: [0.172, -0.203, -0.44], escopeta: [0.162, -0.183, -0.44], faca: [0.155, -0.14, -0.48] };
 const golpe = k => (k < 0.28 ? Math.sin(k / 0.28 * Math.PI / 2) : Math.cos((k - 0.28) / 0.72 * Math.PI / 2));
 const _p = V(), _m = V(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _pu = V(), _co = V(), _eu = new THREE.Matrix4(), UP = V(0, 1, 0);
 // punho preso à mão e cotovelo ancorado fora da tela
@@ -186,8 +186,8 @@ export function updateViewmodel(dt, s, time) {
   // saque: a arma nova sobe de baixo com um leve estalo
   const sq = s.switching > 0 ? 1 - Math.min(1, s.switching) : 0, baixo = Math.max(sq * sq * sq, E.baixa), estalo = s.switching > 0 ? Math.sin(Math.min(1, s.switching) * Math.PI) * 0.09 : 0;
   const ml = s.melee > 0 ? golpe(s.melee) : 0, faca = W.id === 'faca', c = E.corre * hip, b1 = Math.sin(E.bob), b2 = Math.cos(E.bob * 2);
-  let rx = krx * (0.2 + 0.8 * hip) - E.sy * 1.1 * hip - c * 0.42 + pose[3] * rk - baixo * 0.95 + estalo + (b2 * 0.008 + 0.0) * E.amp;
-  let ry = kry * (0.15 + 0.85 * hip) + E.sx * 1.5 * hip + c * 0.72 + pose[4] * rk + 0.035 * hip + b1 * 0.012 * E.amp;
+  let rx = krx * (0.2 + 0.8 * hip) - E.sy * 1.1 * hip - c * 0.34 + pose[3] * rk - baixo * 0.95 + estalo + (b2 * 0.008 + 0.0) * E.amp;
+  let ry = kry * (0.15 + 0.85 * hip) + E.sx * 1.5 * hip + c * 0.5 + pose[4] * rk + 0.035 * hip + b1 * 0.012 * E.amp;
   let rz = krz * (0.3 + 0.7 * hip) + c * 0.3 + pose[5] * rk - E.inc * 0.12 * hip + E.desliza * 0.3 * hip + E.sx * 0.9 * hip + baixo * 0.35 + b1 * 0.02 * E.amp;
   if (ml) { if (faca) { ry += ml * 1.15 - 0.35 * (s.melee < 0.1 ? 1 : 0); rx += ml * 0.15; rz += ml * 0.9; } else { ry += ml * 1.0; rx += ml * 0.3; rz -= ml * 0.5; } }
   if (E.bomba > 0) { E.bomba -= dt; const k = Math.sin(clamp(1 - E.bomba / 0.5, 0, 1) * Math.PI); rx += k * 0.1 * hip; rz -= k * 0.14 * (0.3 + hip * 0.7); }
@@ -197,7 +197,7 @@ export function updateViewmodel(dt, s, time) {
   _m.set(si[0], si[1], si[2]).applyQuaternion(_q); _m.set(-_m.x, -_m.y, -(u.luneta ? 0.1 : u.pistola ? 0.34 : W.scope ? 0.2 : 0.185) - _m.z);
   _p.set(h[0], h[1], h[2]).lerp(_m, ads);
   _p.x += (b1 * 0.0085 + E.sx * 0.35 * hip) * (E.amp + (E.sx ? hip * 0.6 : 0)) + c * 0.02 + pose[0] * rk - ml * 0.12 + E.desliza * -0.02 * hip;
-  _p.y += (b2 * 0.0065 * E.amp + Math.sin(time * 1.5) * 0.0016) * (0.1 + 0.9 * hip) + ky * hip * 0.5 + ch * 0.09 * (0.25 + hip * 0.75) - c * 0.045 + pose[1] * rk - baixo * 0.26 - (s.crouch ? 0.006 : 0) * hip;
+  _p.y += (b2 * 0.0065 * E.amp + Math.sin(time * 1.5) * 0.0016) * (0.1 + 0.9 * hip) + ky * hip * 0.5 + ch * 0.09 * (0.25 + hip * 0.75) - c * 0.06 + pose[1] * rk - baixo * 0.26 - (s.crouch ? 0.006 : 0) * hip;
   _p.z += kz * (0.55 + 0.45 * hip) + pose[2] * rk - ml * (faca ? 0.26 : 0.2) + c * 0.02;
   FP.holder.position.copy(_p);
 

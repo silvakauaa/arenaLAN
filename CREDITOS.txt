@@ -28,6 +28,9 @@ three.js (r180) - Licença MIT - https://threejs.org
   RenderPass, ShaderPass, OutputPass, UnrealBloomPass, GTAOPass, SMAAPass,
   CSM, BufferGeometryUtils e shaders dependentes), todos sob a mesma licença MIT.
 
+Dela Gothic One e Sofia Sans Semi Condensed (public/fontes/), licença SIL OFL 1.1,
+  texto em public/fontes/OFL.txt
+
 postject - Licença MIT - https://github.com/nodejs/postject
   Usado só para gerar o ArenaLAN.exe (não vai dentro do jogo).
 

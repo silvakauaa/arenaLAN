@@ -156,7 +156,7 @@ function largaArma(m, dir) {
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _r = new THREE.Vector3(), _f = new THREE.Vector3();
 function andaArma(l, dt) {
   l.v.y -= 20 * dt; l.o.position.addScaledVector(l.v, dt);
-  l.o.quaternion.premultiply(_q.setFromEuler(_e.set(l.w.x * dt, l.w.y * dt, l.w.z * dt, 'XYZ')));
+  l.o.quaternion.premultiply(_q.setFromEuler(_e.set(l.w.x * dt, l.w.y * dt, l.w.z * dt, 'XYZ'))).normalize();
   if (l.o.position.y < l.chao) {   // assenta deitada de lado
     l.o.position.y = l.chao; l.v.set(l.v.x * 0.5, l.v.y < -1.5 ? -l.v.y * 0.25 : 0, l.v.z * 0.5); l.w.multiplyScalar(0.5);
     _v.set(0, 0, -1).applyQuaternion(l.o.quaternion); l.o.quaternion.slerp(_q.setFromEuler(_e.set(0, Math.atan2(-_v.x, -_v.z), Math.PI / 2, 'YXZ')), Math.min(1, dt * 14));
