@@ -39,7 +39,7 @@ function prerenderMap() {
 }
 on('mapready', prerenderMap);
 function drawMinimap() {
-  const W = mm.width, R = W / 2, range = 42, px = R / range;
+  const W = mm.width, R = W / 2, range = Math.min(42, WORLD.half * 1.35), px = R / range;
   mg.save();
   mg.clearRect(0, 0, W, W);
   mg.beginPath(); mg.arc(R, R, R - 2, 0, 7); mg.clip();

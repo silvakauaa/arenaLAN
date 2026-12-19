@@ -3,7 +3,7 @@
 FPS tático original para jogar em rede local (LAN) pelo navegador — ou como um único `ArenaLAN.exe` no Windows.
 
 - **Modos:** Mata-mata em equipe, Corrida Armada, Dominação, Todos contra todos e Confirmação (em rotação, com votação).
-- **Mapas:** Vila Industrial e Arena.
+- **Mapas:** Cais da Garoupa e Feira do Caju.
 - **Armas:** 11 com funções diferentes (8 primárias, 2 pistolas e faca), granadas de fragmentação e fumaça.
 - **Acessórios:** mira, cano e carregador, cada um com uma vantagem e uma desvantagem.
 - **Movimento:** correr, corrida tática, agachar, deslizar, deitar, escalar bordas e inclinar.
