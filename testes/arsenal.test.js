@@ -41,6 +41,25 @@ test('facas: modelo e pintura são validados, vão no snapshot e não mudam as a
   assert.ok(new Set(bots.map(r => r[25])).size >= 5, 'bots com a mesma pintura');
 });
 
+test('dados de skins e facas: índices antigos no lugar, campos válidos e efeito liberado cedo', () => {
+  assert.deepEqual(WP.KNIVES.map(k => [k.id, k.unlock]), [['piranha', 1], ['karambit', 2], ['butterfly', 4]]);
+  // o navegador guarda o índice: estes não podem mudar de lugar
+  assert.deepEqual(WP.SKINS.slice(0, 8).map(s => s.id), ['recruta', 'duna', 'asfalto', 'ararinha', 'azulejo', 'fliperama', 'guarana', 'boitata']);
+  assert.deepEqual(WP.CAMOS.slice(0, 10).map(s => s.id), ['fabrica', 'areia', 'mata', 'colmeia', 'azulejo', 'chiclete', 'fliperama', 'placa', 'ouro', 'trovoada']);
+  const pats = ['solido', 'faixas', 'retalhos', 'ondas', 'hexagonos', 'respingos', 'pixels', 'chamas', 'circuito', 'azulejo', 'raios', 'galaxia', 'lava', 'escamas', 'holografico', 'neon', 'cristal'];
+  const fx = ['brasas', 'faiscas', 'petalas', 'vagalumes', 'pixels', 'estrelas'];
+  for (const list of [WP.SKINS, WP.CAMOS]) {
+    assert.equal(new Set(list.map(s => s.id)).size, list.length, 'id repetido');
+    assert.equal(new Set(list.map(s => s.name)).size, list.length, 'nome repetido');
+    for (const s of list) {
+      assert.ok(pats.includes(s.pat) && (!s.fx || fx.includes(s.fx)), s.id);
+      assert.ok(['comum', 'rara', 'epica', 'lendaria'].includes(s.rar) && s.unlock >= 1 && s.unlock <= 40, s.id);
+      if (s.pat !== 'solido') assert.equal(s.cols.length, 3, s.id);
+    }
+    assert.ok(list.some(s => s.fx && s.unlock <= 3), 'nada com efeito nos primeiros níveis');
+  }
+});
+
 test('cano longo mantém o dano mais longe que o silenciador', () => {
   const W = WP.WEAPONS[0], d = 33;
   assert.equal(WP.damageAt(WP.tuned(W, [0, 1, 0]), d), W.dmg[0]);

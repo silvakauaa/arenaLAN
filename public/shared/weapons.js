@@ -129,6 +129,9 @@ export const STREAKS = [
 
 // Skins: "pat" é a estampa, desenhada por código a partir de "cols" (a 1ª cor domina). Tudo se libera jogando.
 // Estampas: solido | faixas | retalhos | ondas | hexagonos | respingos | pixels | chamas | circuito | azulejo | raios
+//           galaxia | lava | escamas | holografico | neon | cristal (o cliente que não conhecer uma usa solido)
+// fx: partícula que acompanha a peça: brasas | faiscas | petalas | vagalumes | pixels | estrelas.
+// O índice fica salvo no navegador: item novo entra sempre no FIM da lista.
 // Extras: brilho (emissivo 0 a 1), metal (0 a 1), anim (a estampa se move). rar: comum | rara | epica | lendaria.
 // main/joints (uniforme) e color (arma) são a cor resumida, usada em ícones e quando não há estampa.
 export const SKINS = [
@@ -140,6 +143,14 @@ export const SKINS = [
   { id: 'fliperama', name: 'Fliperama', main: 0x7a35d9, joints: 0x1f1440, pat: 'pixels', cols: [0x7a35d9, 0xff4fa3, 0x2ee6d6], brilho: 0.35, rar: 'epica', unlock: 16 },
   { id: 'guarana', name: 'Guaraná', main: 0xd92b3a, joints: 0x1c5b33, pat: 'respingos', cols: [0xd92b3a, 0x1f8a46, 0xffe08a], rar: 'epica', unlock: 21 },
   { id: 'boitata', name: 'Boitatá', main: 0xff6a1f, joints: 0x2a1210, pat: 'chamas', cols: [0x2a1210, 0xff6a1f, 0xffd23f], brilho: 0.8, anim: true, rar: 'lendaria', unlock: 28 },
+  { id: 'vagalume', name: 'Vaga-lume', main: 0x1d3f3a, joints: 0x12211f, pat: 'respingos', cols: [0x1d3f3a, 0x2f6b57, 0xd8ff5e], brilho: 0.45, fx: 'vagalumes', rar: 'rara', unlock: 2 },
+  { id: 'ipe', name: 'Ipê', main: 0xffc93c, joints: 0x5a3b22, pat: 'retalhos', cols: [0xffc93c, 0xf2951f, 0xfff2b8], fx: 'petalas', rar: 'rara', unlock: 6 },
+  { id: 'iara', name: 'Iara', main: 0x12807c, joints: 0x0d3340, pat: 'escamas', cols: [0x12807c, 0x35d0b4, 0xffd27a], brilho: 0.25, metal: 0.35, anim: true, rar: 'epica', unlock: 10 },
+  { id: 'ametista', name: 'Ametista', main: 0x6a35b8, joints: 0x2a1650, pat: 'cristal', cols: [0x6a35b8, 0xb98bff, 0xf3e6ff], brilho: 0.4, fx: 'faiscas', rar: 'epica', unlock: 15 },
+  { id: 'carnaval', name: 'Carnaval', main: 0xff5fa8, joints: 0x3b1a5c, pat: 'holografico', cols: [0xff5fa8, 0x38d6e0, 0xffe45c], brilho: 0.35, metal: 0.3, anim: true, fx: 'pixels', rar: 'epica', unlock: 19 },
+  { id: 'baile', name: 'Baile', main: 0x17132e, joints: 0x0c0a1a, pat: 'neon', cols: [0x17132e, 0xff2e93, 0x20e6ff], brilho: 1, anim: true, rar: 'lendaria', unlock: 24 },
+  { id: 'cruzeiro', name: 'Cruzeiro do Sul', main: 0x1a1f5e, joints: 0x0d1030, pat: 'galaxia', cols: [0x1a1f5e, 0x8a4be0, 0xbfe6ff], brilho: 0.8, anim: true, fx: 'estrelas', rar: 'lendaria', unlock: 31 },
+  { id: 'mula', name: 'Mula sem cabeça', main: 0x2b1a1c, joints: 0x140b0c, pat: 'lava', cols: [0x2b1a1c, 0xff3d1f, 0xffb02e], brilho: 1, anim: true, fx: 'brasas', rar: 'lendaria', unlock: 37 },
 ];
 export const CAMOS = [
   { id: 'fabrica', name: 'De fábrica', color: null, pat: 'solido', cols: [], rar: 'comum', unlock: 1 },
@@ -152,6 +163,14 @@ export const CAMOS = [
   { id: 'placa', name: 'Placa-mãe', color: 0x0f5a4a, pat: 'circuito', cols: [0x0f5a4a, 0x35f0a6, 0xe8c55a], brilho: 0.7, anim: true, rar: 'epica', unlock: 23 },
   { id: 'ouro', name: 'Ouro velho', color: 0xe0ac2b, metal: 1, pat: 'faixas', cols: [0xe0ac2b, 0xb57d12, 0xffe08a], rar: 'lendaria', unlock: 27 },
   { id: 'trovoada', name: 'Trovoada', color: 0x1b2450, pat: 'raios', cols: [0x1b2450, 0x7fd4ff, 0xffffff], brilho: 1, anim: true, rar: 'lendaria', unlock: 32 },
+  { id: 'fogueira', name: 'Fogueira', color: 0x7a2418, pat: 'chamas', cols: [0x7a2418, 0xff7a1f, 0xffd84a], brilho: 0.5, anim: true, fx: 'brasas', rar: 'rara', unlock: 3 },
+  { id: 'iperoxo', name: 'Ipê-roxo', color: 0xb23fa0, pat: 'respingos', cols: [0xb23fa0, 0xf08fd0, 0xffe3f5], fx: 'petalas', rar: 'rara', unlock: 7 },
+  { id: 'pirarucu', name: 'Pirarucu', color: 0x55706a, metal: 0.6, pat: 'escamas', cols: [0x55706a, 0x9fb8a8, 0xe0402f], rar: 'rara', unlock: 9 },
+  { id: 'turmalina', name: 'Turmalina', color: 0x00a7b5, pat: 'cristal', cols: [0x00a7b5, 0x5ff2e6, 0xe9fffb], brilho: 0.5, fx: 'faiscas', rar: 'epica', unlock: 13 },
+  { id: 'lapa', name: 'Noite na Lapa', color: 0x1b1430, pat: 'neon', cols: [0x1b1430, 0xff9a1f, 0xff3d7f], brilho: 0.9, anim: true, rar: 'epica', unlock: 17 },
+  { id: 'purpurina', name: 'Purpurina', color: 0xd8c8ff, metal: 0.5, pat: 'holografico', cols: [0xd8c8ff, 0x7de8ff, 0xffa3dd], brilho: 0.3, anim: true, fx: 'pixels', rar: 'epica', unlock: 20 },
+  { id: 'vialactea', name: 'Via Láctea', color: 0x151a4a, pat: 'galaxia', cols: [0x151a4a, 0x3f7bff, 0xffc7f0], brilho: 0.9, anim: true, fx: 'estrelas', rar: 'lendaria', unlock: 26 },
+  { id: 'gusa', name: 'Ferro-gusa', color: 0x2a2624, pat: 'lava', cols: [0x2a2624, 0xff5a1f, 0xffd24a], brilho: 1, anim: true, fx: 'brasas', rar: 'lendaria', unlock: 35 },
 ];
 
 export function damageAt(W, dist) {
