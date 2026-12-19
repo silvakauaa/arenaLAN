@@ -5,6 +5,7 @@ import { A } from './assets.js';
 import { GUN_SPECS } from './gunspecs.js';
 import { Peca, caixa, perfil, cano, torno } from './forma.js';
 import { matPintado, estampa } from './skins.js';
+import { montaFaca } from './facas.js';
 import { CAMOS } from '../shared/weapons.js';
 
 // Zonas: 0 corpo (recebe a estampa) | 1 segunda cor | 2 detalhe vivo | 3 metal | 4 borracha | 5 ponto luminoso | 6 metal claro | 7 lente
@@ -133,25 +134,6 @@ function montaFuzil(camo, at) {
   return raiz;
 }
 
-// ---------- Faca "Piranha": lâmina serrilhada no dorso, cabo com a estampa
-function faca() {
-  const p = new Peca(0.12);
-  p.add(perfil([[0.03, -0.012], [0.16, -0.012], [0.205, 0.004], [0.225, 0.024], [0.17, 0.021], [0.03, 0.021]], 0.005, 0.0022), 6);
-  p.add(perfil([[0.04, -0.0135], [0.158, -0.0135], [0.2, 0.002], [0.155, -0.006], [0.04, -0.006]], 0.0028, 0.001), 5);
-  for (let i = 0; i < 4; i++) p.add(perfil([[0.05 + i * 0.016, 0.019], [0.062 + i * 0.016, 0.019], [0.05 + i * 0.016, 0.028]], 0.004, 0.001), 6);
-  p.add(caixa(0.018, 0.06, 0.014, 0.004), 2, [0, 0.003, -0.026]);
-  p.add(perfil([[0.02, -0.014], [0.02, 0.018], [-0.085, 0.016], [-0.1, 0.006], [-0.098, -0.02], [-0.08, -0.016], [-0.04, -0.019]], 0.024, 0.007), 0);
-  for (const x of [-0.02, -0.065]) for (const s of [1, -1]) p.add(s > 0 ? pino(0.005) : pino(0.005).rotateZ(Math.PI), 3, [s * 0.0105, 0, -x]);
-  return p.junta();
-}
-function montaFaca(camo) {
-  const m = matPintado(camo?.color != null ? camo : { pat: 'solido', cols: [CORPO.fuzil] }, PAL_PADRAO, { aspereza: 0.5 }), raiz = new THREE.Group(), o = new THREE.Mesh(geo('faca', faca), m);
-  o.position.set(0.004, -0.044, 0.02); o.rotation.x = 0.35; raiz.add(o);
-  raiz.userData.pts = { fore: [0, -0.05, 0.03], muzzle: [0, 0, -0.22], sight: [0, 0.03, 0], mag: [0, 0, 0], port: [0, 0, 0] };
-  Object.assign(raiz.userData, { mats: [m], len: 0.32, pistola: true });
-  return raiz;
-}
-
 // ---------- Modelos CC0 repintados: os tons escuros viram ardósia e o corpo fica claro
 const claro = new THREE.Color(0xe9dfc9), ardosia = new THREE.Color(0x4d6179), ambar = new THREE.Color(0xffb52e);
 function montaGlb(id, camo) {
@@ -177,10 +159,10 @@ function montaGlb(id, camo) {
   Object.assign(raiz.userData, { mats, len: sp.len, pistola: !!sp.pistol });
   return raiz;
 }
-// id da arma, índice da skin, acessórios [mira, cano, pente]
-export function montaArma(id, cm = 0, at = [0, 0, 0]) {
+// id da arma, índice da skin (na faca, o da pintura da faca), acessórios [mira, cano, pente], modelo da faca
+export function montaArma(id, cm = 0, at = [0, 0, 0], f = 0) {
   const camo = CAMOS[cm] || CAMOS[0], a = [0, 1, 2].map(i => at?.[i] | 0);
-  const g = id === 'fuzil' ? montaFuzil(camo, a) : id === 'faca' ? montaFaca(camo) : montaGlb(id, camo);
+  const g = id === 'fuzil' ? montaFuzil(camo, a) : id === 'faca' ? montaFaca(cm, f) : montaGlb(id, camo);
   g.userData.id = id;
   for (const [k, p] of Object.entries(g.userData.pts)) { const o = new THREE.Object3D(); o.position.set(...p); g.add(o); g.userData[k] = o; }
   return g;

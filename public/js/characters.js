@@ -117,18 +117,27 @@ export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   const label = nameSprite(name || '', team ? (ally ? 0x9cc9ff : TEAM_COLORS[team]) : PLAYER_COLORS[colorIdx] ?? 0xffffff); label.visible = !!ally; root.add(label);
   const marker = markerSprite(); root.add(marker);
   scene.add(root);
-  return { kind: 'rig', root, body, rig, mat, label, marker, gunId: -1, gun: null, at: [0, 0, 0], camo: cm, skin: sk, ally, deadT: 0, far: Math.random() * 0.05, an: novoAnim(), flash: 0, vel: { x: 0, y: 0, z: 0 } };
+  return { kind: 'rig', root, body, rig, mat, label, marker, gunId: -1, gun: null, at: [0, 0, 0], faca: 0, facaCm: 0, saque: 1, camo: cm, skin: sk, ally, deadT: 0, far: Math.random() * 0.05, an: novoAnim(), flash: 0, vel: { x: 0, y: 0, z: 0 } };
 }
 export function setGun(m, w) {
   if (m.gunId === w) return;
   if (m.gunId >= 0) { m.an.troca = 1; m.an.recT = m.an.recDur = 0; }   // saque: a arma nova sobe do quadril
   soltaArma(m);
-  const g = montaArma(WEAPONS[w]?.id || 'fuzil', m.camo, WEAPONS[w]?.slot === 0 ? m.at : null);
+  const g = montaArma(WEAPONS[w]?.id || 'fuzil', WEAPONS[w]?.id === 'faca' ? m.facaCm : m.camo, WEAPONS[w]?.slot === 0 ? m.at : null, m.faca);
+  if (g.userData.posa) { g.userData.inclina = [0.2, -0.35, -0.5][g.userData.faca]; g.scale.setScalar(1.3); g.userData.posa(1); m.saque = m.gunId >= 0 ? 0 : 1; }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   R.attachGun(m.rig, g);
   m.gun = { g: m.rig.gun, tip: m.rig.gun.userData.muzzle, modelo: g };
   m.gunId = w;
 }
+// modelo e pintura da faca
+export function setKnife(m, f, fm) {
+  f |= 0; fm |= 0; if (f === m.faca && fm === m.facaCm) return;
+  m.faca = f; m.facaCm = fm;
+  if (WEAPONS[m.gunId]?.id === 'faca') { const w = m.gunId; m.gunId = -1; setGun(m, w); }
+}
+// giro de exibição na vitrine e no pódio: k de 0 a 1
+export function exibeFaca(m, k) { m.saque = 1; m.gun?.modelo.userData.posa?.(k >= 1 ? 1 : k, 'mostra'); }
 // acessórios da primária [mira, cano, pente]; usado também pela vitrine do menu
 export function setAttachments(m, a) {
   const n = [0, 1, 2].map(i => a?.[i] | 0);
@@ -196,6 +205,7 @@ export function animateSoldier(m, st, speed, dt) {
   const step = m.far, prev = m.prevPos || st; m.far = 0;
   if (step > 0) { m.vel.x = (st.x - prev.x) / step; m.vel.y = (st.y - prev.y) / step; m.vel.z = (st.z - prev.z) / step; if (Math.hypot(m.vel.x, m.vel.z) > 14) m.vel.x = m.vel.y = m.vel.z = 0; }
   m.prevPos = { x: st.x, y: st.y, z: st.z };
+  if (m.saque < 1) { m.saque = Math.min(1, m.saque + step / 0.8); if (m.an.golpe > 0) m.saque = 1; m.gun?.modelo.userData.posa?.(m.saque, 'saca'); }
   anima(m.an, rig, m.root, m.body, A.soldier, st, step, chaoEm);
 }
 function cai(m, st, dt) {
