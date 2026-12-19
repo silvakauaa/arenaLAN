@@ -498,6 +498,65 @@ const ENFEITE = {
     M.em(torno([[0, 6 * k], [0.06, 6 * k], [0.1, 1]], 6), x + 1.2 * k, y, z, 0xb98f5f, 'liso', false); M.pano([x + 1.2 * k, y + 5.8 * k, z], [x + 4.9 * k, y + 1.9 * k, z], [x + 4.9 * k, y + 1.94 * k, z], [x + 1.2 * k, y + 5.84 * k, z], 0x7d7466);
     for (let i = 0; i < 5; i++) { const t = (i + 0.5) / 6, px = x + (1.2 + 3.7 * t) * k, py = y + (5.8 - 3.9 * t) * k; M.pano([px, py, z], [px + 0.45, py - 0.47, z], [px + 0.1, py - 0.85, z], [px, py - 0.4, z], [0xe6b85c, 0x5fa08c, 0xf3ead6, 0x8f86b8][i % 4]); }
   },
+  // --- Laje das Pipas
+  tanque(M, d) {   // caixa d'água: corpo cônico com frisos e tampa; a grande ganha cinta e número de anéis
+    const R = d.w / 2, h = d.h, y = d.y || 0, c = new THREE.Color(d.c), esc = c.clone().multiplyScalar(0.82);
+    M.em(torno([[0, h], [R * 0.3, h - 0.02], [R * 0.85, h - 0.12], [R, h - 0.2], [R, h - 0.34], [R * 0.93, h - 0.38]], 20), d.x, y, d.z, esc);
+    const f = d.grande ? 4 : 2, yy = k => (h - 0.38) * k / f; for (let k = 0; k < f; k++) M.em(torno([[R * (0.86 + 0.07 * (k + 1) / f), yy(k + 1)], [R * (0.9 + 0.07 * (k + 1) / f), yy(k + 1) - 0.05], [R * (0.84 + 0.07 * k / f), yy(k) + 0.03], [R * (0.84 + 0.07 * k / f), yy(k)]], 20), d.x, y, d.z, c);
+    M.em(torno([[0.16, h + 0.06], [0.16, h - 0.1]], 10), d.x, y, d.z, 0xf3ead6, 'liso', false); M.bloco(d.x + R * 0.8, y + 0.12, d.z - 0.06, d.x + R + 0.14, y + 0.24, d.z + 0.06, 0xf3ead6, 'liso', 0.02, false);
+  },
+  churrasqueira(M, d) {
+    const { x, y, z } = d, w = 0.75, p = 0.55;
+    M.caixaMapa([x - w, y, z - p, x + w, y + 0.85, z + p], 'tijolo', 0xc98f6b); for (const k of [-1, 1]) M.bloco(x + k * w - k * 0.14 - 0.14, y + 0.85, z - p, x + k * w - k * 0.14 + 0.14, y + 1.5, z + p, 0xc98f6b, 'tijolo', 0.02);
+    M.bloco(x - w - 0.06, y + 0.8, z - p - 0.06, x + w + 0.06, y + 0.92, z + p + 0.06, 0xf3ead6, 'liso', 0.02); for (let i = -3; i <= 3; i++) M.bloco(x + i * 0.13 - 0.015, y + 1.12, z - p + 0.05, x + i * 0.13 + 0.015, y + 1.15, z + p - 0.05, 0x6b7473, 'liso', 0.004, false);
+    for (let i = 0; i < 8; i++) M.em(bola(0.09, 0), x - 0.4 + (i % 4) * 0.27, y + 0.96, z - 0.2 + (i >> 2) * 0.4, i % 3 ? 0x5a4a44 : 0xe9a45c, 'liso', false, i);
+    for (const [i, c] of [[-0.3, 0xb5714f], [0.02, 0xc98a5a], [0.3, 0xa9684a]]) M.bloco(x + i - 0.1, y + 1.15, z - 0.3, x + i + 0.1, y + 1.23, z + 0.3, c, 'liso', 0.03, false);
+    M.bloco(x - w, y + 1.5, z - p, x + w, y + 1.72, z + p, 0xf3ead6, 'liso', 0.04);
+    // chaminé que atravessa o telhado e segura a pipa gigante
+    M.bloco(x - 0.35, y + 1.7, z - 0.3, x + 0.35, d.teto + 1.5, z + 0.3, 0xc98f6b, 'tijolo', 0.03); M.bloco(x - 0.48, d.teto + 1.5, z - 0.42, x + 0.48, d.teto + 1.66, z + 0.42, 0xf3ead6, 'liso', 0.03, false);
+    M.em(torno([[0, 4.2], [0.05, 4.2], [0.08, 0]], 8), x, d.teto + 1.6, z, 0xb98f5f, 'liso', false); pipa(M, x, d.teto + 6.6, z, 1.75, [0xe6b23f, 0x4f9a94, 0xf3ead6, 0x8f86b8], 0.8, 0.1);
+  },
+  puxadinho(M, d) {
+    const { s, x0, x1, z0, z1, h, c, portas } = d, cl = 0xf7edd8, q = (a0, y0, b0, a1, y1, b1, cor, est, oc) => M.bloco(s * a0, y0, s * b0, s * a1, y1, s * b1, cor, est, 0.015, oc);
+    for (const [eixo, a, b, p, n] of portas) for (const [u, v, y0, y1] of [[a - 0.14, a, 0, 2.44], [b, b + 0.14, 0, 2.44], [a, b, 2.3, 2.44]]) eixo === 'x' ? q(u, y0, p - 0.06 * n - (n < 0 ? 0 : 0), v, y1, p + 0.09 * n, cl, 'liso', false) : q(p - 0.06 * n, y0, u, p + 0.09 * n, y1, v, cl, 'liso', false);
+    for (const x of [x0, x1]) for (const z of [z0, z1]) q(x - 0.1, 0, z - 0.1, x + 0.1, h, z + 0.1, cl, 'liso', true);   // cantoneiras
+    q(x0 - 0.12, h - 0.02, z0 - 0.12, x1 + 0.12, h + 0.14, z0 + 0.02, cl, 'liso', false); q(x0 - 0.12, h - 0.02, z1 - 0.02, x1 + 0.12, h + 0.14, z1 + 0.12, cl, 'liso', false); q(x0 - 0.12, h - 0.02, z0, x0 + 0.02, h + 0.14, z1, cl, 'liso', false); q(x1 - 0.02, h - 0.02, z0, x1 + 0.12, h + 0.14, z1, cl, 'liso', false);
+    for (const [a, b, z, n] of [[10.2, 12, z0, -1], [6, 7.6, z1, 1]]) { q(a - 0.1, 0.9, z, b + 0.1, 1.0, z + n * 0.2, cl, 'liso', false); q(a - 0.12, 2.0, z, b + 0.12, 2.12, z + n * 0.12, cl, 'liso', false); toldo(lado(M, [s * (a + b) / 2, s * z], [1, 0], [0, s * n]), 0, b - a + 0.5, 2.12, 0.7, s > 0 ? 0 : 1); }
+    q(x1, 1.7, 7.0, x1 + 0.42, 2.3, 8.0, 0xe6e6de, 'liso', false); const g = torno([[0, 0.02], [0.2, 0.02], [0.24, 0]], 14); g.rotateZ(-s * Math.PI / 2); M.em(g, s * (x1 + 0.42), 2.0, s * 7.5, 0x8b9a9c, 'liso', false);   // ar-condicionado
+    q(5.5, 0.02, 10.2, 7.3, 0.04, 12.2, s > 0 ? 0x9fb7a8 : 0xd9b98c, 'ripas', false); q(12.35, 0.9, 11, 12.6, 1.9, 12.3, 0x54605f, 'liso', false);   // tapete e televisão
+  },
+  sofa(M, d) { const { x, z, s } = d, c = s > 0 ? 0x7f9fb0 : 0xc9a27f, e = new THREE.Color(c).multiplyScalar(0.85); M.bloco(x - 0.95, 0.1, z - 0.45, x + 0.95, 0.42, z + 0.45, e, 'liso', 0.06); for (const k of [-1, 1]) { M.bloco(x + k * 0.85 - 0.12, 0.1, z - 0.45, x + k * 0.85 + 0.12, 0.62, z + 0.45, c, 'liso', 0.07); M.bloco(x + k * 0.37 - 0.35, 0.4, z - 0.36, x + k * 0.37 + 0.35, 0.56, z + 0.4, c, 'liso', 0.06, false); } M.bloco(x - 0.95, 0.4, z + s * 0.3 - 0.14, x + 0.95, 0.82, z + s * 0.3 + 0.14, c, 'liso', 0.07); },
+  toto(M, d) {   // mesa de totó
+    const { x, z } = d; for (const a of [-0.68, 0.68]) for (const b of [-0.36, 0.36]) M.bloco(x + a - 0.06, 0, z + b - 0.06, x + a + 0.06, 0.62, z + b + 0.06, 0x8a6446, 'liso', 0.01);
+    M.bloco(x - 0.8, 0.6, z - 0.47, x + 0.8, 0.96, z + 0.47, 0xb98f5f, 'madeira', 0.03); M.bloco(x - 0.7, 0.955, z - 0.38, x + 0.7, 0.975, z + 0.38, 0x8fb063, 'liso', 0.005, false);
+    for (let i = 0; i < 5; i++) { const a = -0.56 + i * 0.28, cor = i & 1 ? 0xe6b85c : 0x5f8f9f; M.bloco(x + a - 0.015, 1.05, z - 0.72, x + a + 0.015, 1.08, z + 0.72, 0xd9ded6, 'liso', 0.004, false); for (const b of [-0.2, 0, 0.2]) M.bloco(x + a - 0.04, 0.98, z + b - 0.03, x + a + 0.04, 1.16, z + b + 0.03, cor, 'liso', 0.015, false); M.bloco(x + a - 0.04, 1.02, z + (i & 1 ? 0.7 : -0.84), x + a + 0.04, 1.1, z + (i & 1 ? 0.84 : -0.7), 0x54605f, 'liso', 0.02, false); }
+  },
+  tijolos(M, d) {   // pilha de tijolo baiano: furos nas pontas
+    const { x, z, w, h } = d, p = d.d, al = w > p, n = 5, m = 4, L = Math.max(w, p), C = Math.min(w, p);
+    for (let k = 0; k < n; k++) for (let i = 0; i < m; i++) {
+      if (k === n - 1 && i === m - 1) continue;
+      const y0 = k * h / n, a0 = -L / 2 + i * L / m, f = ((i * 7 + k * 3) % 5) * 0.008, cor = [0xd08f68, 0xc98562, 0xd99b74][(i + k * 2) % 3];
+      const B = (u0, v0, u1, v1, ya, yb, c, e) => (al ? M.bloco(x + u0, ya, z + v0, x + u1, yb, z + v1, c, 'liso', e, e > 0.01) : M.bloco(x + v0, ya, z + u0, x + v1, yb, z + u1, c, 'liso', e, e > 0.01));
+      B(a0 + 0.01, -C / 2 + f, a0 + L / m - 0.01, C / 2 - f, y0 + 0.006, y0 + h / n - 0.006, cor, 0.015);
+      for (const s of [-1, 1]) for (const q of [0.28, 0.72]) B(a0 + L / m * q - 0.055, s * (C / 2 - f) - 0.004, a0 + L / m * q + 0.055, s * (C / 2 - f) + 0.004, y0 + 0.07, y0 + h / n - 0.07, 0x7d4f3a, 0.003);
+    }
+  },
+  mural(M, d) {   // biombo pintado: sol, morro e pipas de um lado; ondas e peixes do outro
+    const { s, z, w, b } = d, cr = 0xfaf2df; M.bloco(s * d.x - s * 0.05, 2.46, s * (z - w / 2) - s * 0.05, s * d.x2 + s * 0.05, 2.6, s * (z + w / 2) + s * 0.05, cr, 'liso', 0.03, false);
+    for (const k of [-1, 1]) {
+      const l = lado(M, [s * (k < 0 ? d.x : d.x2), s * z], [0, 1], [s * k, 0]); l.b(-w / 2 + 0.1, 0.06, w / 2 - 0.1, 0.4, 0, 0.03, b ? 0x5f9fa8 : 0x8fb063, 'liso', false);
+      const tri = (u0, y0, u1, y1, u2, y2, c, e) => { const P = (u, y) => { const q = l.pt(u, e); return [q[0], y, q[1]]; }; M.pano(P(u0, y0), P(u1, y1), P(u2, y2), P(u2, y2), c); };
+      if (b) for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) tri(-w / 2 + 0.15 + i * 0.68, 0.4 + j * 0.5, -w / 2 + 0.83 + i * 0.68, 0.4 + j * 0.5, -w / 2 + 0.49 + i * 0.68, 0.8 + j * 0.5, [0x5f9fa8, 0x8fc0bf, 0xe6b85c][(i + j) % 3], 0.02 + j * 0.004);
+      else { for (const [u, h, g, c] of [[-1.4, 1.2, 1.1, 0x7ea35c], [0.2, 1.6, 1.4, 0x8fb063], [1.5, 1.1, 0.8, 0xa3bd6e]]) tri(u - g, 0.4, u + g, 0.4, u, 0.4 + h, c, 0.02 + h * 0.01); for (const [u, y, t, c] of [[-1.2, 2.0, 0.28, 0xe6b23f], [1.3, 1.95, 0.34, 0x8f86b8], [0.1, 2.15, 0.2, 0x4f9a94]]) { tri(u - t, y, u + t, y, u, y + t * 0.9, c, 0.045); tri(u - t, y, u + t, y, u, y - t * 1.2, cr, 0.045); } }
+    }
+  },
+  varal(M, d) {   // roupa curta e acima da cabeça: enfeita sem esconder ninguém
+    const n = 7, cores = [0xf3ead6, 0xe6b85c, 0x8fb7b0, 0xb3a6c8, 0xa9bf8a], P = t => [0, 1, 2].map(i => d.a[i] + (d.b[i] - d.a[i]) * t - (i === 1 ? Math.sin(t * Math.PI) * 0.18 : 0));
+    for (const q of [d.a, d.b]) M.bloco(q[0] - 0.04, d.poste, q[2] - 0.04, q[0] + 0.04, q[1] + 0.1, q[2] + 0.04, 0xe9dcc0, 'liso', 0.01, false);
+    for (let i = 0; i < n; i++) { const a = P(i / n), b = P((i + 1) / n), c = P((i + 0.8) / n), h = 0.5 + (i * 5 % 3) * 0.12; M.pano(a, b, [b[0], b[1] + 0.02, b[2]], [a[0], a[1] + 0.02, a[2]], 0x8b9a9c); if (i % 4 !== 3) M.pano(a, c, [c[0] + 0.03, c[1] - h, c[2] + 0.05], [a[0] + 0.03, a[1] - h, a[2] + 0.05], cores[i % 5]); }
+  },
+  lampadas(M, d) { const n = 9, P = t => [0, 1, 2].map(i => d.a[i] + (d.b[i] - d.a[i]) * t - (i === 1 ? Math.sin(t * Math.PI) * 0.45 : 0)); for (let i = 0; i < n; i++) { const a = P(i / n), b = P((i + 1) / n), m = P((i + 0.5) / n); M.pano(a, b, [b[0], b[1] + 0.025, b[2]], [a[0], a[1] + 0.025, a[2]], 0x56635f); M.em(bola(0.075), m[0], m[1] - 0.1, m[2], 0xffe7a8, 'liso', false); } },
+  parabolica(M, d) { M.em(torno([[0.05, 1.0], [0.06, 0]], 8), d.x, d.y, d.z, 0x8b9a9c, 'liso', false); for (const v of [1, -1]) { const g = torno(v > 0 ? [[0.62, 0.22], [0.4, 0.08], [0, 0]] : [[0, -0.02], [0.4, 0.06], [0.62, 0.2]], 16); g.rotateX(0.9); M.em(g, d.x, d.y + 1.05, d.z, 0xd9ded6, 'liso', false, d.s > 0 ? 0.6 : 3.7); } },
   casario(M, d, r) {   // casas que fecham o mapa a oeste, leste e norte
     const cores = [0xeadbb9, 0xb4c6a6, 0xdfb88e, 0xa9c4c6, 0xdabab2, 0xe9cf95, 0xc9b3c4, 0xe6e0d2];
     const fila = (c, a, n, L) => {
@@ -537,6 +596,13 @@ function galpao(l, w, h, cor) {   // frente de armazém: portão de correr, ócu
   l.b(-2, 0, 2, 3.6, 0, 0.08, cl); l.b(-1.8, 0.02, 1.8, 3.4, 0.02, 0.12, 0x4f8f88, 'ripas'); l.b(-0.04, 0.02, 0.04, 3.4, 0.05, 0.16, cl, 'liso', false);
   const g = torno([[0, 0.1], [0.62, 0.1], [0.75, 0.06], [0.75, 0]], 18); g.rotateX(Math.PI / 2); const q = l.pt(0, 0); l.M.em(g, q[0], h + 0.7, q[1], cl, 'liso', false, Math.atan2(l.n[0], l.n[1]));
   for (const s of [-1, 1]) { l.b(s * w / 2 - 0.3, 0, s * w / 2 + 0.3, h, 0, 0.14, cl, 'liso', false); l.b(s * 3.5 - 0.6, 2.0, s * 3.5 + 0.6, 3.3, 0, 0.07, cl, 'liso', false); l.b(s * 3.5 - 0.48, 2.12, s * 3.5 + 0.48, 3.18, 0.02, 0.09, 0x54707a, 'liso', false); }
+}
+// pipa losango com rabiola; gira: em torno do eixo vertical, tomba: inclinação
+function pipa(M, x, y, z, k, cores, gira = 0, tomba = 0.25, rabo = true) {
+  const c = Math.cos(gira), s = Math.sin(gira), P = (u, v, e = 0) => { const w = e + v * Math.sin(tomba); return [x + c * u * k + s * w * k, y + v * Math.cos(tomba) * k, z - s * u * k + c * w * k]; };
+  M.pano(P(-0.8, 0.15), P(0, 1), P(0, 0.15, 0.06), P(0, 0.15, 0.06), cores[0]); M.pano(P(0, 1), P(0.8, 0.15), P(0, 0.15, 0.06), P(0, 0.15, 0.06), cores[1]);
+  M.pano(P(0.8, 0.15), P(0, -1), P(0, 0.15, 0.06), P(0, 0.15, 0.06), cores[0]); M.pano(P(0, -1), P(-0.8, 0.15), P(0, 0.15, 0.06), P(0, 0.15, 0.06), cores[1]);
+  if (rabo) for (let i = 0; i < 9; i++) { const f = t => [Math.sin(t * 0.9) * 0.22, -1 - t * 0.3], a = f(i), b = f(i + 1); M.pano(P(a[0] - 0.02, a[1]), P(a[0] + 0.02, a[1]), P(b[0] + 0.02, b[1]), P(b[0] - 0.02, b[1]), 0xf3ead6); M.pano(P(b[0] - 0.14, b[1] + 0.08), P(b[0] + 0.14, b[1] - 0.06), P(b[0] + 0.14, b[1] + 0.08), P(b[0] - 0.14, b[1] - 0.06), cores[i % cores.length]); }
 }
 function boia(M, x, y, z, ry) { for (let i = 0; i < 8; i++) { const g = new THREE.TorusGeometry(0.3, 0.085, 6, 3, Math.PI / 4); g.deleteAttribute('uv'); g.rotateZ(i * Math.PI / 4); M.em(g, x, y, z, i & 1 ? 0xc8694f : 0xfaf2df, 'liso', false, ry); } }
 function garoupa(M, x, y, z, k, cor) {   // o peixe que dá nome ao cais
@@ -624,6 +690,14 @@ PISO.cais = (x, z) => {
   if (ax > 30) return ['pedra', x < 0 ? 0xcfd0b6 : 0xdac6b4];
   return ['asfalto', 0xc2bcab];
 };
+PISO.laje = (x, z) => {
+  const ax = Math.abs(x), az = Math.abs(z), no = x * Math.sign(z) > 0;   // nordeste/sudoeste do giro
+  if (no && ax > 5 && ax < 13 && az > 6 && az < 13) return ['ladrilho', z > 0 ? 0xe9d2b4 : 0xd2dccb];
+  if (ax < 6 && az < 5) return ['ladrilho', 0xd9a98c];
+  if (ax > 15) return ['ladrilho', x < 0 ? 0xb9c9c4 : 0xe0c6b4];
+  if (!no && ax < 13 && az > 13.5) return ['calcada', 0xe6dcc6];
+  return ['concreto', 0xd6cbb4];
+};
 const COR_CHAO = { asfalto: ['asfalto', 0xa9a79f], terra: ['terra', 0xcdb38a] };
 function chao(M, mundo) {
   const H = mundo.half + 1, f = PISO[mundo.piso], fora = COR_CHAO[mundo.ground] || COR_CHAO.terra, n = [0, 1, 0];
@@ -635,36 +709,62 @@ function chao(M, mundo) {
 }
 // ---------- Fundo (fora do mapa, sem colisão e sem sombra)
 function fundo(mundo, r) {
-  const M = new Malha(new Oclusao([]), 90), H = mundo.half, mar = mundo.detail.some(d => d.t === 'mar'), N = mundo.cais ? -1.3 : -7;   // nível da água
+  const M = new Malha(new Oclusao([]), 90), H = mundo.half, mar = mundo.detail.some(d => d.t === 'mar'), laje = mundo.detail.some(d => d.t === 'morro'), N = laje ? -26 : mundo.cais ? -1.3 : -7, costa = laje ? 120 : 40.2, solo = laje ? -18 : 0;   // nível da água
   const morro = (x, y, z, R, h, cor) => { const g = new THREE.IcosahedronGeometry(1, 2); g.deleteAttribute('uv'); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(p.getX(i) * 5 + x) * Math.cos(p.getZ(i) * 4 + z) * 0.08; p.setXYZ(i, p.getX(i) * R * k, p.getY(i) * h * k, p.getZ(i) * R * k); } g.computeVertexNormals(); M.em(g, x, y, z, cor, 'liso', false); };
   const casas = [0xeadbb9, 0xb4c6a6, 0xdfb88e, 0xa9c4c6, 0xdabab2, 0xe9cf95, 0xc9b3c4];
+  if (laje) vizinhanca(M, H, r);
   for (let i = 0; i < 13; i++) {   // morros com casinhas empilhadas
-    const a = mar ? Math.PI * (0.93 + i / 12 * 1.14) : i / 13 * 6.283, d = H + 62 + (i % 3) * 22, x = Math.cos(a) * d, z = Math.sin(a) * d, R = 34 + r() * 14, h = 24 + r() * 16;
-    morro(x, -4, z, R, h, [0x9fb887, 0x8fab80, 0xabc091][i % 3]);
+    const a = mar || laje ? Math.PI * (0.93 + i / 12 * 1.14) : i / 13 * 6.283, d = H + 62 + (i % 3) * 22, x = Math.cos(a) * d, z = Math.sin(a) * d, R = 34 + r() * 14, h = (24 + r() * 16) * (laje ? 1.5 : 1);
+    morro(x, -4 + solo, z, R, h, [0x9fb887, 0x8fab80, 0xabc091][i % 3]);
     for (let k = 0; k < 16; k++) {
       const b = Math.atan2(-z, -x) + (r() - 0.5) * 2.2, t = 0.35 + r() * 0.5, q = Math.cos(Math.asin(Math.min(0.98, t))) * R * 1.0, s = 3 + r() * 2.4;
-      const px = x + Math.cos(b) * q, pz = z + Math.sin(b) * q, py = -4 + t * h;
+      const px = x + Math.cos(b) * q, pz = z + Math.sin(b) * q, py = -4 + solo + t * h;
       M.em(caixa(s, 5, s, 0.1), px, py, pz, casas[r() * 7 | 0], 'liso', false, -b); M.em(caixa(s + 0.5, 0.4, s + 0.5, 0.1), px, py + 2.6, pz, 0xc98f6b, 'liso', false, -b);
       const jan = caixa(0.06, 1, 0.9, 0.01); jan.translate(s / 2 + 0.02, 0.6, (r() - 0.5) * 1.2); M.em(jan, px, py, pz, 0x6a8791, 'liso', false, -b);
     }
   }
-  const g0 = new THREE.PlaneGeometry(900, mar ? 420 : 900); g0.rotateX(-Math.PI / 2); g0.deleteAttribute('uv');
-  M.em(g0, 0, -0.05, mar ? 40.2 - 210 : 0, 0xbcc59a, 'liso', false);
-  if (mar) {
-    for (const [x, z, R, h, c] of [[-150, 250, 30, 62, 0x8fa58c], [-112, 262, 34, 30, 0x9db38f], [120, 300, 60, 34, 0x9db38f], [175, 285, 26, 48, 0x8fa58c], [20, 360, 40, 16, 0xa7bb98]]) morro(x, -7, z, R, h, c);
-    for (const [x, z, s] of [[-40, 120, 1], [35, 150, 1.2], [70, 95, 0.9], [-85, 170, 1.3]]) {   // jangadas
+  const g0 = new THREE.PlaneGeometry(900, mar || laje ? 420 : 900); g0.rotateX(-Math.PI / 2); g0.deleteAttribute('uv');
+  M.em(g0, 0, -0.05 + solo, mar || laje ? costa - 210 : 0, 0xbcc59a, 'liso', false);
+  if (mar || laje) {
+    for (const [x, z, R, h, c] of [[-150, 250, 30, 62, 0x8fa58c], [-112, 262, 34, 30, 0x9db38f], [120, 300, 60, 34, 0x9db38f], [175, 285, 26, 48, 0x8fa58c], [20, 360, 40, 16, 0xa7bb98]]) morro(x, N, z + costa - 40, R, h, c);
+    for (const [x, z, s] of [[-40, 120, 1], [35, 150, 1.2], [70, 95, 0.9], [-85, 170, 1.3]].map(q => [q[0], q[1] + costa - 40, q[2]])) {   // jangadas
       M.em(caixa(5 * s, 0.6, 1.6 * s, 0.2), x, N + 0.4, z, 0xb08a66, 'liso', false);
       M.pano([x - 1.6 * s, N + 1, z], [x + 1.8 * s, N + 1.4, z], [x + 0.2 * s, 0.2 * s + N + 1 + 7 * s, z + 0.4], [x - 0.5 * s, N + 5, z], 0xfaf2df);
     }
-    const ag = new THREE.PlaneGeometry(900, 700, 24, 24); ag.rotateX(-Math.PI / 2); ag.deleteAttribute('uv'); M.em(ag, 0, N, 390, 0x79b7bd, 'liso', false);
+    const ag = new THREE.PlaneGeometry(900, 700, 24, 24); ag.rotateX(-Math.PI / 2); ag.deleteAttribute('uv'); M.em(ag, 0, N, 350 + costa, 0x79b7bd, 'liso', false);
     if (mundo.cais) {   // cargueiro no horizonte e boias do canal
       casco(M, 70, N, 210, 46, 9, 12, 0x6f8fa0, 0xf3ead6); M.bloco(30, 10, 203, 40, 26, 217, 0xf3ead6, 'liso', 0.2, false); M.bloco(32, 26, 206, 38, 31, 214, 0xc8694f, 'liso', 0.2, false);
       for (let i = 0; i < 14; i++) M.bloco(46 + (i % 7) * 8, 10 + (i / 7 | 0) * 4.6, 204, 53 + (i % 7) * 8, 14.4 + (i / 7 | 0) * 4.6, 216, [0x5fa08c, 0xe6b85c, 0xc97f5c, 0x8f86b8, 0xd9d0bc][(i * 3) % 5], 'liso', 0.15, false);
       for (const [x, z, c] of [[-14, 66, 0xc8694f], [12, 84, 0x5fa08c], [-30, 100, 0xe6b85c]]) M.em(torno([[0, 2.6], [0.2, 2.5], [0.7, 0.6], [1, 0.4], [1, -0.4]], 12), x, N, z, c, 'liso', false);
     }
-    M.bloco(-60, -8, mundo.cais ? 39.9 : 40.1, 60, mundo.cais ? -0.02 : 0, mundo.cais ? 40.6 : 41.5, 0xcbbb9c, 'pedra', 0.05, false);
+    if (!laje) M.bloco(-60, -8, mundo.cais ? 39.9 : 40.1, 60, mundo.cais ? -0.02 : 0, mundo.cais ? 40.6 : 41.5, 0xcbbb9c, 'pedra', 0.05, false);
   }
   return M.malhas().map(m => { m.castShadow = m.receiveShadow = false; return m; });
+}
+
+// laje no alto do morro: o prédio embaixo dela, as casas vizinhas em degraus até o mar e as pipas no céu
+function vizinhanca(M, H, r) {
+  const cores = [0xeadbb9, 0xb9cbb0, 0xe2c2a0, 0xb4c9ca, 0xdcc0ba, 0xe9d5a6, 0xcdbdca, 0xd9ad92], E = H + 0.34;
+  M.bloco(-E, -20, -E, E, -0.02, E, 0xe2c9a6, 'reboco', 0.02, false); M.bloco(-E - 0.15, -0.5, -E - 0.15, E + 0.15, -0.2, E + 0.15, 0xfaf2df, 'liso', 0.02, false);
+  for (let gx = -9; gx <= 9; gx++) for (let gz = -8; gz <= 11; gz++) {
+    const x = gx * 9.2 + (gz & 1 ? 4.6 : 0) + (r() - 0.5) * 1.6, z = gz * 9 + (r() - 0.5) * 1.6, w = 3.3 + r() * 1.1, p = 3.2 + r() * 1.1;
+    if (Math.abs(x) < H + w + 1 && Math.abs(z) < H + p + 1) continue;
+    const alto = z < -H ? 1.2 + (-z - H) * 0.24 + r() * 2.2 : -2.4 - Math.max(0, z + 6) * 0.13 - Math.max(0, Math.abs(x) - H) * 0.05 - r() * 2.4, cor = cores[r() * 8 | 0];
+    M.bloco(x - w, alto - 16, z - p, x + w, alto, z + p, cor, 'reboco', 0.02, false);
+    for (const a of [-1, 1]) { M.bloco(x + a * w - 0.1, alto, z - p, x + a * w + 0.1, alto + 0.6, z + p, cor, 'liso', 0.02, false); M.bloco(x - w, alto, z + a * p - 0.1, x + w, alto + 0.6, z + a * p + 0.1, cor, 'liso', 0.02, false); }
+    // janelas só nas duas faces voltadas para a laje
+    const sx = x > 0 ? -1 : 1, sz = z > 0 ? -1 : 1;
+    for (let k = 0; k < 2; k++) for (const u of [-0.45, 0.45]) { const y = alto - 2.2 - k * 3; M.bloco(x + sx * (w + 0.03) - 0.03, y, z + u * p - 0.5, x + sx * (w + 0.03) + 0.03, y + 1.2, z + u * p + 0.5, 0x6a8791, 'liso', 0.01, false); M.bloco(x + u * w - 0.5, y, z + sz * (p + 0.03) - 0.03, x + u * w + 0.5, y + 1.2, z + sz * (p + 0.03) + 0.03, 0x6a8791, 'liso', 0.01, false); }
+    const t = r(); if (t < 0.45) M.em(torno([[0, 1.25], [0.64, 1.14], [0.75, 0.9], [0.62, 0]], 10), x + (r() - 0.5) * w, alto, z + (r() - 0.5) * p, 0x7fb0c4, 'liso', false);
+    else if (t < 0.75) { M.bloco(x - w * 0.2, alto, z - p * 0.8, x + w * 0.85, alto + 2.4, z + p * 0.3, cores[r() * 8 | 0], 'reboco', 0.02, false); M.bloco(x - w * 0.3, alto + 2.4, z - p * 0.9, x + w * 0.95, alto + 2.56, z + p * 0.5, 0xc98f6b, 'telha', 0.02, false); }
+    else M.bloco(x - w - 0.2, alto + 0.6, z - p - 0.2, x + w + 0.2, alto + 0.8, z + p + 0.2, 0xc98f6b, 'telha', 0.02, false);
+  }
+  const c = [0xe6b23f, 0x4f9a94, 0xf3ead6, 0x9a8fc0, 0x8fb063, 0xe0a0a8];
+  for (let i = 0; i < 11; i++) {
+    const a = i / 11 * 6.283 + r() * 0.4, d = 34 + (i % 3) * 17, x = Math.cos(a) * d, z = Math.sin(a) * d, y = 17 + (i * 7 % 5) * 4.5, k = 1.5 + (i % 3) * 0.5;
+    pipa(M, x, y, z, k, [c[i % 6], c[(i + 2) % 6]], Math.atan2(-x, -z) + (r() - 0.5) * 0.8, 0.45);
+    const f = [x * 0.8 + 6, -3, z * 0.8]; let o = [x, y, z]; for (let j = 1; j <= 6; j++) { const t = j / 6, q = [x + (f[0] - x) * t, y + (f[1] - y) * t - Math.sin(t * Math.PI) * 2.5, z + (f[2] - z) * t]; M.pano(o, [o[0], o[1] + 0.03, o[2]], [q[0], q[1] + 0.03, q[2]], q, 0xf3ead6); o = q; }
+  }
 }
 
 const PADRAO = { concreto: 'concreto', tijolo: 'tijolo', metal: 'ondulado', madeira: 'madeira', asfalto: 'asfalto', terra: 'terra' };

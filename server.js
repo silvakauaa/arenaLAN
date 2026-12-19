@@ -733,10 +733,11 @@ function botGoal(b) {
   const foes = [...players.values()].filter(o => o.alive && isEnemy(b, o));
   const foe = foes.length ? foes.sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z))[Math.random() < 0.6 ? 0 : Math.floor(Math.random() * foes.length)] : null;
   const keep = b.guns[0]?.T.melee ? 1 : 9;
+  const climb = !b.guns[0]?.T.melee && Math.random() < 0.4 ? 16 : 0;   // às vezes resolve dominar um lugar alto
   let best = null, bs = -1e9;
   for (let i = 0; i < 9; i++) {
     const n = pick(nav.nodes);
-    let sc = Math.random() * 10 - crowd(b, n.x, n.z) * 6 - Math.hypot(n.x - b.x, n.z - b.z) * 0.15;
+    let sc = (n.y > 2.2 ? climb : 0) + Math.random() * 10 - crowd(b, n.x, n.z) * 6 - Math.hypot(n.x - b.x, n.z - b.z) * 0.15;
     if (Math.hypot(n.x - b.x, n.z - b.z) < 5) sc -= 20;
     if (foe) sc -= Math.abs(Math.hypot(n.x - foe.x, n.z - foe.z) - keep) * 0.7;
     if (sc > bs) { bs = sc; best = n; }
@@ -835,7 +836,7 @@ function botThink(b, g, eye, t) {
     if (src && Math.hypot(src.x - b.x, src.z - b.z) > 2.5) { if (!b.goal || Math.hypot(b.goal.x - src.x, b.goal.z - src.z) > 4) setGoal(b, { x: src.x, y: src.y || 0, z: src.z }, t); }
     else { b.state = 'patrol'; b.goal = null; }
   } else if (b.state === 'patrol' && b.heard && t - b.heard.t < 2 && Math.random() < 0.12 * b.care + 0.05 && crowd(b, b.heard.x, b.heard.z) < 2) b.state = 'search';
-  if (b.state === 'patrol' && (!b.goal || Math.hypot(b.goal.x - b.x, b.goal.z - b.z) < 2 || t - b.pathAt > 14)) setGoal(b, botGoal(b), t);
+  if (b.state === 'patrol' && (!b.goal || (Math.hypot(b.goal.x - b.x, b.goal.z - b.z) < 2 && Math.abs(b.goal.y - b.y) < 1.5) || t - b.pathAt > 14)) setGoal(b, botGoal(b), t);
   if (b.avail.size && b.streak >= 3) for (const id of [...b.avail]) useStreak(b, id, b.lastSeen || {});
 }
 // Aponta para onde o bot acha que o alvo está: vê com atraso, antecipa parte do movimento e soma o erro da mão.

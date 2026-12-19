@@ -346,8 +346,86 @@ function buildVila() {
   };
 }
 
-const MAP_BUILDERS = { vila: buildVila, arena: buildArena };
-export const MAP_LIST = [{ id: 'vila', name: 'Cais da Garoupa' }, { id: 'arena', name: 'Feira do Caju' }];
+// ---------- Laje das Pipas: terraço pequeno no alto do morro, para partidas rápidas. Girado 180° (o que vale em (x, z) vale em (-x, -z)).
+// Térreo em volta da churrasqueira, dois puxadinhos com laje em cima, duas passarelas altas e o telhado central, que se alcança no pulo.
+function buildLaje() {
+  const { boxes, detail, bx, escada, barraca, caixote, canteiro, barril, parede, peca } = kit();
+  const V = 0xffffff, LAJE = 3.0, CX = 1.5, CH = 0.7, CE = 3.2, L = 19, gira = fn => { fn(1); fn(-1); };
+  const MUR = 0xe9dcc0, MAD = 0xc9a273, FER = 0x6f8a86;
+  // --- beirada: mureta e, acima dela, um limite invisível que segura todo mundo
+  gira(s => {
+    bx(s * L, 0, -L - 0.3, s * (L + 0.3), 1.05, L + 0.3, MUR, 'tijolo', 'reboco'); bx(-L, 0, s * L, L, 1.05, s * (L + 0.3), MUR, 'tijolo', 'reboco');
+    bx(s * L, 1.05, -L - 1, s * (L + 1), 14, L + 1, V, 'ar', 'liso', 'oculta'); bx(-L, 1.05, s * L, L, 14, s * (L + 1), V, 'ar', 'liso', 'oculta');
+  });
+  detail.push({ t: 'morro' });
+
+  // --- churrasqueira no centro: piso elevado, quatro pilares e telhado onde se pode subir
+  bx(-4.4, 0, -3.4, 4.4, CH, 3.4, 0xd9b59a, 'concreto', 'ladrilho');
+  gira(s => {
+    bx(s * 4.4, 0, -1.6, s * 4.95, CH / 2, 1.6, 0xd5c7ab, 'concreto', 'pedra'); bx(-1.8, 0, s * 3.4, 1.8, CH / 2, s * 3.95, 0xd5c7ab, 'concreto', 'pedra');
+    for (const z of [-3.05, 3.05]) bx(s * 4.05 - 0.2, CH, z - 0.2, s * 4.05 + 0.2, CE - 0.2, z + 0.2, 0xf3ead6, 'concreto', 'reboco');
+    bx(s * 2.4, CH, s * 3.4, s * 3.85, CH + 1.1, s * 2.7, 0xc98f6b, 'tijolo', 'tijolo');   // bancada
+    bx(s * -3.85, CH, s * 3.3, s * -2.3, CH + 0.95, s * 2.6, 0xe9dcc0, 'tijolo', 'azulejo');
+  });
+  bx(-4.8, CE - 0.2, -3.8, 4.8, CE, 3.8, 0xc98f6b, 'tijolo', 'telha');
+  peca('churrasqueira', 0, 0, 1.5, 1.5, 1.1, 'tijolo', { y: CH, teto: CE });
+  peca('tanque', 1.6, -0.6, 1.5, 1.2, 1.5, 'metal', { y: CE, c: 0x7fb0c4 });
+
+  gira(s => {
+    // --- puxadinho: cômodo com três portas, janela e laje em cima
+    const x0 = 5, x1 = 13, z0 = 6.4, z1 = 13, e = 0.35, c = s > 0 ? 0xe3b9a0 : 0xa9c9b8, H = LAJE - 0.22, p = (a, b, h0, h1) => [s * a, s * b, h0, h1];
+    parede('x', s * x0, s * x1, s * z0, s * (z0 + e), 0, H, [p(6.4, 8.4, 0, 2.3), p(10.2, 12, 1.0, 2.0)], c);
+    parede('x', s * x0, s * x1, s * (z1 - e), s * z1, 0, H, [p(9.4, 11.2, 0, 2.3), p(6, 7.6, 1.0, 2.0)], c);
+    parede('z', s * (z0 + e), s * (z1 - e), s * x0, s * (x0 + e), 0, H, [p(8.2, 9.9, 0, 2.3)], c);
+    parede('z', s * (z0 + e), s * (z1 - e), s * (x1 - e), s * x1, 0, H, [p(8.6, 10.4, 0, 2.3)], c);
+    bx(s * x0, H, s * z0, s * x1, LAJE, s * z1, 0xd8ccb2, 'concreto', 'concreto');
+    detail.push({ t: 'puxadinho', s, x0, x1, z0, z1, h: H, c, portas: [['x', 6.4, 8.4, z0, -1], ['x', 9.4, 11.2, z1, 1], ['z', 8.2, 9.9, x0, -1], ['z', 8.6, 10.4, x1, 1]] });
+    caixote(s * 6.1, s * 7.5, 0.95, 1.0); peca('sofa', s * 9.2, s * 9.2, 1.9, 0.8, 0.9, 'madeira', { s });
+    // laje de cima: mureta baixa dos lados, caixa d'água e engradados
+    bx(s * 12.8, LAJE, s * z0, s * 13, LAJE + 0.85, s * 10.2, MUR, 'tijolo', 'reboco'); bx(s * 7.4, LAJE, s * 12.8, s * 13, LAJE + 0.85, s * 13, MUR, 'tijolo', 'reboco');
+    peca('tanque', s * 8.1, s * 10.4, 1.5, 1.25, 1.5, 'metal', { y: LAJE, c: 0x7fb0c4 }); caixote(s * 11.6, s * 11.8, 1.0, 1.0, LAJE, 'laranja');
+    // subidas: escada a oeste, engradados a leste
+    escada(s * 5, s * 11.5, [-s, 0], 1.8, 0, LAJE, 0xd5c7ab, 'pedra', 0.375, 0.48);
+    caixote(s * 13.7, s * 11.9, 1.3, 1.4);
+    // --- passarela de tábuas até a casa da caixa d'água, com escada na outra ponta
+    bx(s * 9.8, LAJE - 0.22, s * 6.4, s * 11.6, LAJE, s * -5.4, MAD, 'madeira', 'madeira');
+    for (const z of [2.6, -2.2]) { bx(s * 9.8, LAJE, s * (z + 1.5), s * 9.92, LAJE + 0.9, s * (z - 1.5), FER, 'metal', 'grade'); bx(s * 11.48, LAJE, s * (z + 1.1), s * 11.6, LAJE + 0.9, s * (z - 2.1), FER, 'metal', 'grade'); }
+    for (const z of [0.2, -5]) bx(s * 10.7 - 0.14, 0, s * z - 0.14, s * 10.7 + 0.14, LAJE - 0.22, s * z + 0.14, 0x8a6446, 'madeira', 'liso');
+    escada(s * 10.7, s * -5.4, [0, -s], 1.8, 0, LAJE, MAD, 'madeira', 0.375, 0.48);
+    // --- plataforma da caixa d'água grande
+    bx(s * 6.4, 0, s * -13.4, s * 13, CX, s * -8.76, 0xcbbfa6, 'concreto', 'concreto');
+    escada(s * 6.4, s * -12.2, [-s, 0], 2.0, 0, CX, 0xd5c7ab, 'pedra', 0.375, 0.48); escada(s * 13, s * -10, [s, 0], 2.0, 0, CX, 0xd5c7ab, 'pedra', 0.375, 0.48);
+    peca('tanque', s * 8.2, s * -10.6, 2.2, 2.0, 2.2, 'metal', { y: CX, c: s > 0 ? 0xe6b85c : 0x7fb0c4, grande: true }); caixote(s * 11.9, s * -12.5, 1.1, 1.05, CX, 'caju');
+    // --- base: biombo pintado, vasos e cantos para respirar
+    bx(s * 14.7, 0, s * 1.6, s * 15, 2.5, s * 6.4, s > 0 ? 0xd9b9c0 : 0xb9c9d6, 'tijolo', 'reboco'); detail.push({ t: 'mural', s, x: 14.7, x2: 15, z: 4, w: 4.8 });
+    bx(s * 14.7, 0, s * -6.6, s * 15, 2.5, s * -2.2, MUR, 'tijolo', 'reboco'); detail.push({ t: 'mural', s, x: 14.7, x2: 15, z: -4.4, w: 4.4, b: true });
+    // --- coberturas do térreo
+    peca('toto', s * 7.1, s * 1.2, 1.6, 1.0, 0.95, 'madeira', { s }); peca('tijolos', s * 7.6, s * -4.6, 1.5, 1.25, 1.1, 'tijolo'); caixote(s * 13, s * -0.6, 1.1, 1.2);
+    peca('tanque', s * 1.2, s * 7.6, 1.5, 1.25, 1.5, 'metal', { c: 0x7fb0c4 }); peca('tijolos', s * 2.6, s * 14.6, 1.1, 1.25, 1.6, 'tijolo'); barril(s * -1.4, s * 10.6, 0xc7a04a);
+    peca('tijolos', s * 2.4, s * -10.4, 1.5, 1.25, 1.1, 'tijolo'); caixote(s * 9, s * 16.6, 1.2, 1.25, 0, 'limao'); caixote(s * 10.2, s * 16.8, 0.95, 0.95); canteiro(s * 17.6, s * 17.4, 1.6, false);
+    barraca(s * 3.2, s * -16.4, true, s > 0 ? 1 : 2, s > 0 ? 'caju' : 'limao'); caixote(s * 16.4, s * 10.2, 1.2, 1.25); canteiro(s * 17.6, s * -7.2, 1.6, false);
+    // varais, lâmpadas e bandeirinhas
+    detail.push({ t: 'varal', a: [s * 5.2, LAJE + 2.1, s * 12.6], b: [s * 12.6, LAJE + 2.1, s * 12.6], poste: LAJE, s }, { t: 'varal', a: [s * 15, 3.5, s * -2.4], b: [s * 18.8, 3.5, s * -2.4], poste: 0, s },
+      { t: 'lampadas', a: [s * 4.8, CE + 0.2, s * 3.8], b: [s * 5.1, LAJE + 0.1, s * 6.5] }, { t: 'lampadas', a: [s * -4.8, CE + 0.1, s * 3.8], b: [s * -9.8, LAJE + 1.1, s * 5.4] },
+      { t: 'bandeirinhas', a: [s * 4.8, CE + 0.5, s * -3.8], b: [s * 8.2, CX + 3.6, s * -10.6] }, { t: 'parabolica', x: s * 12.2, y: LAJE, z: s * 7.1, s });
+  });
+
+  const spawns = [], wp = [], par = (l, ...p) => { for (const q of p) l.push([...q], q.length > 2 ? [-q[0], q[1], -q[2]] : [-q[0], -q[1]]); };
+  const base = [[17, 12], [17, 7.4], [17, 3.6], [17, -0.4], [17, -5], [17, -13]];
+  par(spawns, ...base, [5.4, -17.6], [0.6, 12.6], [7, 15]);
+  par(wp, [7.4, 5.2], [7.4, 8], [10.3, 14.4], [10.3, 11.8], [3.8, 9], [6.2, 9], [14.2, 9.5], [11.6, 9.7], [0.6, 11.5], [5.8, LAJE, 11.5], [10.7, LAJE, 8], [10.7, LAJE, 4.6], [10.7, LAJE, -4.6], [10.7, CX, -9.8], [2.6, -12.2], [7.1, CX, -12.4], [15, -10], [12.2, CX, -10],
+    [5.8, 0], [3, CH, 0], [0, 5.2], [0, CH, 2.2]);
+  par(wp, [4.5, -5.75], [11.25, 2], [16, -16], [-7, 16.25], [5.75, 3, 6.5], [14, 15.25], [0, 16.25], [2.75, 1.5, 12.25], [11, -2.25], [-15.75, 0.25], [12.25, -15.5], [-5.75, -16], [8.25, -6.75], [-16.25, 4.75], [-16.25, -4], [-14.5, 1.4, -11.25], [6.5, 1.5, -8.5], [1.75, -8.5], [-13, 6.75]);
+  return {
+    id: 'laje', name: 'Laje das Pipas', half: 19, ground: 'concreto', piso: 'laje', sky: 'tarde', boxes, detail, spawns,
+    teamSpawns: [null, base.map(([x, z]) => [-x, -z]), base],
+    flags: [{ name: 'A', x: -7.4, y: 0, z: -8.6 }, { name: 'B', x: 0, y: CH, z: 2 }, { name: 'C', x: 7.4, y: 0, z: 8.6 }],
+    waypoints: wp,
+  };
+}
+
+const MAP_BUILDERS = { vila: buildVila, arena: buildArena, laje: buildLaje };
+export const MAP_LIST = [{ id: 'vila', name: 'Cais da Garoupa' }, { id: 'arena', name: 'Feira do Caju' }, { id: 'laje', name: 'Laje das Pipas' }];
 
 // Mapa ativo (mutável). Os campos são trocados por setMap; sempre leia WORLD.x na hora de usar.
 export const WORLD = { id: '', name: '', half: 40, ground: 'terra', sky: 'dia', boxes: [], spawns: [], teamSpawns: [],

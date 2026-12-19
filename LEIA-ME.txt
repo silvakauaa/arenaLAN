@@ -27,6 +27,7 @@ MODOS (rodam em sequência; dá para fixar um no arena-config.json)
 MAPAS
   Cais da Garoupa (porto: farol, balsa com passadiço, armazéns e guindaste)
   Feira do Caju (largo com coreto, torre e barracas)
+  Laje das Pipas (terraço pequeno e frenético, bom para 4 a 8 jogadores)
 
 CONTROLES (todos podem ser trocados em Ajustes > Teclas)
   WASD mover · Shift correr (toque 2x correndo: corrida tática)
