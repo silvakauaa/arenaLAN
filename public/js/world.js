@@ -96,7 +96,7 @@ export function buildMap() {
   for (const c of [...mapGroup.children]) { mapGroup.remove(c); c.geometry?.dispose(); }
   if (shadowsOn) mapGroup.add(fundoSombra);   // precisa ser o primeiro a entrar no mapa de sombra
   for (const m of montarCenario(WORLD)) mapGroup.add(m);
-  ajustaSol(); sombraPronta = false;
+  ajustaSol(); sombraPronta = !shadowsOn;   // no Baixo não há sombra para assar
 }
 // A cidade não se mexe: a sombra dela é desenhada uma vez. Depois, o mapa de sombra nunca é limpo por inteiro
 // (isso custava memória de vídeo a cada quadro): só se restauram os trechos onde havia personagem no quadro anterior.
@@ -136,11 +136,15 @@ function assaSombra() {
   const cidade = mapGroup.children.filter(m => m !== fundoSombra), some = scene.children.filter(o => o !== mapGroup && !o.isLight && o.visible);
   for (const m of cidade) m.castShadow = true;
   for (const o of some) o.visible = false;
-  renderer.shadowMap.needsUpdate = true;
-  renderer.render(scene, camera);
-  sombraFixa = sun.shadow.map; sun.shadow.map = null; fundoSombra.customDepthMaterial.uniforms.fixa.value = sombraFixa.texture;   // o three cria outro mapa, igual, para os personagens
-  for (const m of cidade) m.castShadow = false;
-  for (const o of some) o.visible = true;
+  try {
+    renderer.shadowMap.needsUpdate = true;
+    renderer.render(scene, camera);
+    sombraFixa = sun.shadow.map; sun.shadow.map = null;   // o three cria outro mapa, igual, para os personagens
+    if (sombraFixa) fundoSombra.customDepthMaterial.uniforms.fixa.value = sombraFixa.texture;
+  } finally {   // aconteça o que acontecer, ninguém fica invisível
+    for (const m of cidade) m.castShadow = !sombraFixa;
+    for (const o of some) o.visible = true;
+  }
 }
 // o mapa de sombra cobre o mapa inteiro, justo na direção da luz: não treme e não precisa seguir o jogador
 function ajustaSol() {
