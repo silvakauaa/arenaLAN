@@ -143,9 +143,10 @@ class Oclusao {
 
 // ---------- Acumulador: um pedaço de malha a cada 20 m, para o navegador descartar o que está fora da tela
 const _c = new THREE.Color(), _A = new THREE.Vector3(), _B = new THREE.Vector3(), _C = new THREE.Vector3();
+const simples = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d); g.deleteAttribute('uv'); return g; };
 class Malha {
-  constructor(oc) { this.p = new Map(); this.oc = oc; }
-  pedaco(x, z) { const k = Math.floor(x / 20) + ',' + Math.floor(z / 20); let c = this.p.get(k); if (!c) this.p.set(k, c = { pos: [], nor: [], cor: [], pint: [] }); return c; }
+  constructor(oc, lado = 20) { this.p = new Map(); this.oc = oc; this.lado = lado; }
+  pedaco(x, z) { const k = Math.floor(x / this.lado) + ',' + Math.floor(z / this.lado); let c = this.p.get(k); if (!c) this.p.set(k, c = { pos: [], nor: [], cor: [], pint: [] }); return c; }
   vert(P, x, y, z, n, cor, cam, oc) {
     const esc = ESTILO[NOMES[cam]][0], ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
     P.pos.push(x, y, z); P.nor.push(n[0], n[1], n[2]); P.cor.push(cor.r, cor.g, cor.b);
@@ -177,7 +178,9 @@ class Malha {
     g.translate(x, y, z); this.geo(g, cor, estilo, oclui);
   }
   bloco(x0, y0, z0, x1, y1, z1, cor, estilo = 'liso', ch = 0.02, oclui = true) {
-    this.em(caixa(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), ch), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, cor, estilo, oclui);
+    const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0), d = Math.abs(z1 - z0);
+    // peça miúda: chanfro de 1 ou 2 cm não aparece e custa quatro vezes mais triângulos
+    this.em(!oclui && ch <= 0.02 ? simples(w, h, d) : caixa(w, h, d, ch), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, cor, estilo, oclui);
   }
   // quadrilátero visível dos dois lados (lona, bandeirinha)
   pano(a, b, c, d, cor, estilo = 'liso', corBaixo = cor) {
@@ -632,7 +635,7 @@ function chao(M, mundo) {
 }
 // ---------- Fundo (fora do mapa, sem colisão e sem sombra)
 function fundo(mundo, r) {
-  const M = new Malha(new Oclusao([])), H = mundo.half, mar = mundo.detail.some(d => d.t === 'mar'), N = mundo.cais ? -1.3 : -7;   // nível da água
+  const M = new Malha(new Oclusao([]), 90), H = mundo.half, mar = mundo.detail.some(d => d.t === 'mar'), N = mundo.cais ? -1.3 : -7;   // nível da água
   const morro = (x, y, z, R, h, cor) => { const g = new THREE.IcosahedronGeometry(1, 2); g.deleteAttribute('uv'); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(p.getX(i) * 5 + x) * Math.cos(p.getZ(i) * 4 + z) * 0.08; p.setXYZ(i, p.getX(i) * R * k, p.getY(i) * h * k, p.getZ(i) * R * k); } g.computeVertexNormals(); M.em(g, x, y, z, cor, 'liso', false); };
   const casas = [0xeadbb9, 0xb4c6a6, 0xdfb88e, 0xa9c4c6, 0xdabab2, 0xe9cf95, 0xc9b3c4];
   for (let i = 0; i < 13; i++) {   // morros com casinhas empilhadas
