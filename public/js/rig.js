@@ -77,7 +77,10 @@ function calibrate(rig) {
   spine.add(rig.gun);
   rig.gun.position.copy(spine.worldToLocal(grip.clone()));
   rig.gun.quaternion.copy(wq(spine).invert().multiply(rootQ));
+  rig.gunP = rig.gun.position.clone(); rig.gunQ = rig.gun.quaternion.clone();
   const inv = rootQ.clone().invert();
+  rig.peitoRel = inv.clone().multiply(wq(spine));   // orientação do peito na pose de mira, em relação ao corpo
+  rig.base = null;
   rig.handRel = {}; rig.wristOff = {};
   for (const side of ['r', 'l']) {
     rig.handRel[side] = inv.clone().multiply(wq(b['hand_' + side]));
@@ -95,8 +98,8 @@ function basisQuat(loc, fW, tW) {
   return mk(fW, tW).multiply(mk(loc.f, loc.t).invert());
 }
 // Leva as mãos até a arma (chamar com as matrizes em dia). Reusa vetores: roda para cada soldado a cada quadro.
-const _gq = Q(), _rq = Q(), _side = V(), _t = V(), _sh = V(), _q = Q(), _v4 = V();
-export function handsToGun(rig) {
+const _gq = Q(), _rq = Q(), _side = V(), _t = V(), _sh = V(), _q = Q(), _v4 = V(), _v5 = V(), liso = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+export function handsToGun(rig, an) {
   if (!rig.gun) return;
   rig.gun.updateMatrixWorld(true);
   wq(rig.gun, _gq); wq(rig.root, _rq);
@@ -107,6 +110,11 @@ export function handsToGun(rig) {
   setHandWorld(rig.bones.hand_r, _q.copy(_gq).multiply(rig.handRel.r));
   if (rig.leftOnGrip) wp(rig.gun, _t).add(_v4.copy(rig.leftOnGrip).add(rig.wristOff.l).applyQuaternion(_gq));
   else wp(rig.gun.userData.fore, _t).add(_v4.set(0.05, -0.09, -0.06).applyQuaternion(_gq));
+  if (an?.recDur) {   // recarga: a mão esquerda vai ao pente, desce ao bolso, volta com o novo
+    const r = an.recarga, k = liso(r / 0.16) * (1 - liso((r - 0.74) / 0.18)), q = liso((r - 0.2) / 0.16) * (1 - liso((r - 0.42) / 0.18));
+    _v5.setFromMatrixPosition((rig.gun.userData.mag || rig.gun).matrixWorld).add(_v4.set(0.06, -0.14, -0.04).applyQuaternion(_gq));
+    wp(rig.bones.pelvis, _v4).addScaledVector(_side, 0.2); _v5.lerp(_v4, q); _t.lerp(_v5, k);
+  }
   wp(rig.bones.upperarm_l, _sh); _sh.y -= 0.6; _sh.addScaledVector(_side, 0.35);
   solveArm(rig, 'l', _t, _sh);
   setHandWorld(rig.bones.hand_l, _q.copy(_gq).multiply(rig.leftOnGrip ? rig.handRel.l : rig.leftRel));
