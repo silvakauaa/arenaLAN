@@ -164,7 +164,7 @@ const VIEWS = {
   skins: { x: 0.05, y: 0.88, d: 5.7, side: 0.195, yaw: 0.7, h: 0.4 },
   arma: { x: 0.31, y: 1.3, d: 2.75, side: 0.272, yaw: 1.4, h: 0.1 },
   faca: { x: 0, y: 1.36, d: 2.6, side: 0.272, yaw: 0.75, h: 0.1 },
-  podio: { x: 0, y: 1.22, d: 8.3, side: 0, yaw: 0, h: 0.3 },
+  podio: { x: 0, y: 1.3, d: 10, side: 0, yaw: 0, h: 0.3 },
   missoes: { x: 0, y: 0.9, d: 6.2, side: 0.195, yaw: 0.8, h: 0.5 },
   ajustes: { x: 0, y: 0.9, d: 6.2, side: 0.195, yaw: 0.8, h: 0.5 },
 };
@@ -195,7 +195,7 @@ export function renderVitrine(dt, noPodio = false) {
   const aspect = innerWidth / innerHeight;
   const alvo = noPodio ? VIEWS.podio : goal;
   podio.g.visible = noPodio; pedestal.visible = !noPodio;
-  if (noPodio && podio.t === 0) view = { ...alvo, d: calm.matches ? alvo.d : 10.5, h: calm.matches ? alvo.h : 1.5 };   // a câmera desce até o pódio
+  if (noPodio && podio.t === 0) view = { ...alvo, d: calm.matches ? alvo.d : 12.2, h: calm.matches ? alvo.h : 1.5 };   // a câmera desce até o pódio
   if (noPodio) podio.t += dt;
   for (const k in view) view[k] = damp(view[k], alvo[k], noPodio ? 2.6 : 7, dt);
   if (!held) { yaw += spin; spin *= Math.exp(-5 * dt); if (idle > 2.5) yaw = damp(yaw, goal.yaw + Math.round((yaw - goal.yaw) / 6.2832) * 6.2832 + (calm.matches ? 0 : Math.sin(time * 0.35) * 0.14), 2.5, dt); }
