@@ -72,18 +72,15 @@ const glow = new Particles(Math.round(1000 * Q), true);
 const n = k => Math.max(1, Math.round(k * Q));
 
 // ---------- Marcas de bala (InstancedMesh, mais antigas são reaproveitadas)
-const decalTex = (() => {
+const decalTex = (() => {   // furo escuro com a borda lascada mais clara
   const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d');
-  const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30);
-  grd.addColorStop(0, 'rgba(10,10,10,1)'); grd.addColorStop(0.3, 'rgba(25,22,20,0.9)'); grd.addColorStop(0.6, 'rgba(60,55,50,0.35)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
-  g.strokeStyle = 'rgba(20,20,20,0.5)'; g.lineWidth = 1.5;
-  for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28; g.beginPath(); g.moveTo(32, 32); g.lineTo(32 + Math.cos(a) * 26, 32 + Math.sin(a) * 26); g.stroke(); }
+  const g = c.getContext('2d'); g.translate(32, 32);
+  const lasca = (r0, r1, k, cor) => { g.fillStyle = cor; g.beginPath(); for (let i = 0; i < k; i++) { const a = i / k * 6.283, r = i % 2 ? r0 : r1 * (0.8 + Math.random() * 0.3); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); };
+  lasca(13, 27, 18, 'rgba(255,248,235,.55)'); lasca(10, 15, 14, 'rgba(70,58,52,.75)'); g.fillStyle = 'rgba(34,28,28,.95)'; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fill();
   return new THREE.CanvasTexture(c);
 })();
 const DECALS = P.decals;
-const decalMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.16),
+const decalMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.15, 0.15),
   new THREE.MeshBasicMaterial({ map: decalTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), DECALS);
 decalMesh.count = 0; decalMesh.frustumCulled = false;
 scene.add(decalMesh);
@@ -101,33 +98,68 @@ function addDecal(p, nrm) {
   decalMesh.instanceMatrix.needsUpdate = true;
 }
 
-// ---------- Impactos por material
+// ---------- Cacos: pedacinhos sólidos que pulam e quicam (uma única chamada de desenho)
+const CACOS = Math.round(60 + 120 * Q);
+const cacoMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), CACOS);
+cacoMesh.frustumCulled = false; cacoMesh.count = 0; scene.add(cacoMesh);
+const cacos = [], _cor = new THREE.Color(), _ce = new THREE.Euler();
+cacoMesh.setColorAt(0, _cor);
+function caco(x, y, z, vx, vy, vz, s, cor, vida, chao = -1e3) {
+  if (cacos.length >= CACOS) cacos.shift();
+  cacos.push({ x, y, z, vx, vy, vz, s, vida, t: vida, chao, cor: _cor.set(cor).clone(), a: rand(0, 6), b: rand(0, 6), g: rand(-14, 14), k: rand(0.5, 1) });
+}
+function updateCacos(dt) {
+  for (let i = cacos.length - 1; i >= 0; i--) {
+    const c = cacos[i]; c.t -= dt; if (c.t <= 0) { cacos.splice(i, 1); continue; }
+    c.vy -= 16 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.a += c.g * dt; c.b += c.g * 0.7 * dt;
+    if (c.y < c.chao) { c.y = c.chao; c.vy *= -0.35; c.vx *= 0.6; c.vz *= 0.6; c.g *= 0.5; }
+  }
+  cacos.forEach((c, i) => {
+    const s = c.s * Math.min(1, c.t / (c.vida * 0.35));
+    cacoMesh.setMatrixAt(i, _m.compose(_p.set(c.x, c.y, c.z), _q.setFromEuler(_ce.set(c.a, c.b, 0)), _s.set(s, s * c.k, s * 0.8))); cacoMesh.setColorAt(i, c.cor);
+  });
+  cacoMesh.count = cacos.length;
+  if (cacos.length) { cacoMesh.instanceMatrix.needsUpdate = true; cacoMesh.instanceColor.needsUpdate = true; }
+}
+
+// ---------- Impactos por material: cor do caco, cor da poeira
 const IMPACT = {
-  concreto: [0.62, 0.6, 0.57], tijolo: [0.6, 0.38, 0.3], asfalto: [0.3, 0.3, 0.3], terra: [0.45, 0.36, 0.25],
-  madeira: [0.5, 0.35, 0.2], metal: [0.55, 0.55, 0.58],
+  concreto: [0xd9d0c2, 0xe9e2d6], tijolo: [0xdfb48c, 0xf0dcc2], asfalto: [0x6d7480, 0x9aa0a8], terra: [0xb98a58, 0xd6b285],
+  madeira: [0xc08a4e, 0xdcb588], metal: [0xaab4be, 0xcfd6dc],
 };
 export function impact(p, nrm, mat) {
+  if (mat === 'ar') return;   // barreira invisível na borda do mapa
   if (mat === 'carne') return blood(p);
-  const c = IMPACT[mat] || IMPACT.concreto;
+  const [cor, po] = IMPACT[mat] || IMPACT.concreto, c = _cor.set(po), r = c.r, g = c.g, b = c.b;
   const nx = nrm ? nrm[0] : 0, ny = nrm ? nrm[1] : 1, nz = nrm ? nrm[2] : 0;
-  for (let i = 0; i < n(mat === 'metal' ? 4 : 8); i++)
-    dust.spawn(p[0], p[1], p[2], nx * rand(0.5, 2) + rand(-0.6, 0.6), ny * rand(0.5, 2) + rand(0, 0.8), nz * rand(0.5, 2) + rand(-0.6, 0.6),
-               rand(0.5, 1.1), 0.05, rand(0.25, 0.5), c[0], c[1], c[2], 0.75, 1.5, 2.5);
-  const sparks = mat === 'metal' ? 10 : mat === 'concreto' || mat === 'tijolo' ? 3 : 0;
-  for (let i = 0; i < n(sparks); i++)
+  for (let i = 0; i < n(4); i++)   // sopro de poeira claro, na direção da superfície
+    dust.spawn(p[0], p[1], p[2], nx * rand(0.6, 2.4) + rand(-0.5, 0.5), ny * rand(0.6, 2.4) + rand(0, 0.6), nz * rand(0.6, 2.4) + rand(-0.5, 0.5),
+               rand(0.25, 0.55), 0.06, rand(0.2, 0.42), r, g, b, 0.6, 0.6, 4);
+  for (let i = 0; i < n(mat === 'metal' ? 2 : 6); i++)
+    caco(p[0], p[1], p[2], nx * rand(1.5, 4) + rand(-1.3, 1.3), ny * rand(1.5, 4) + rand(0.4, 2.6), nz * rand(1.5, 4) + rand(-1.3, 1.3), rand(0.018, 0.045), cor, rand(0.35, 0.7));
+  glow.spawn(p[0] + nx * 0.03, p[1] + ny * 0.03, p[2] + nz * 0.03, 0, 0, 0, 0.07, 0.26, 0.1, 1, 0.86, 0.55, 0.8);
+  for (let i = 0; i < n(mat === 'metal' ? 9 : 2); i++)
     glow.spawn(p[0], p[1], p[2], nx * rand(2, 6) + rand(-3, 3), ny * rand(2, 6) + rand(0, 3), nz * rand(2, 6) + rand(-3, 3),
-               rand(0.12, 0.3), 0.04, 0.01, 1, 0.75, 0.35, 1, 14, 1);
-  if (mat === 'madeira') for (let i = 0; i < n(4); i++)
-    dust.spawn(p[0], p[1], p[2], nx * 3 + rand(-1, 1), ny * 3 + rand(0, 2), nz * 3 + rand(-1, 1), 0.6, 0.04, 0.03, 0.42, 0.28, 0.14, 1, 12, 0.5);
+               rand(0.1, 0.24), 0.045, 0.01, 1, 0.78, 0.35, 1, 14, 1);
   if (nrm) addDecal(p, nrm);
 }
-export function blood(p) {
-  for (let i = 0; i < n(7); i++)
-    dust.spawn(p[0], p[1], p[2], rand(-1, 1), rand(-0.2, 1.2), rand(-1, 1), rand(0.25, 0.5), 0.06, rand(0.2, 0.35), 0.45, 0.04, 0.03, 0.85, 4, 2);
+// acerto no corpo: estalo claro e cacos coral, sem sangue (nítido e fácil de ler de longe)
+export function blood(p, d = null) {
+  const dx = d ? d[0] * 2.2 : 0, dz = d ? d[2] * 2.2 : 0;
+  glow.spawn(p[0], p[1], p[2], 0, 0, 0, 0.09, 0.42, 0.14, 1, 0.95, 0.85, 0.95);
+  for (let i = 0; i < n(7); i++) caco(p[0], p[1], p[2], dx + rand(-1.9, 1.9), rand(0.3, 3), dz + rand(-1.9, 1.9), rand(0.02, 0.048), i % 3 ? 0xff5a4d : 0xfff2e2, rand(0.3, 0.55));
+}
+// eliminação: anel que abre e confete nas cores do lado
+export function abate(p, meu) {
+  glow.spawn(p[0], p[1], p[2], 0, 0, 0, 0.16, 0.5, meu ? 2.1 : 1.2, 1, 0.62, 0.42, meu ? 0.75 : 0.45);
+  for (let i = 0; i < n(meu ? 34 : 14); i++) {
+    const a = rand(0, 6.28), v = rand(1.2, 4.6);
+    caco(p[0], p[1], p[2], Math.cos(a) * v, rand(1.5, 5.5), Math.sin(a) * v, rand(0.03, 0.075), [0xff5a4d, 0xffb52e, 0xfff2e2][i % 3], rand(0.6, 1.2));
+  }
 }
 
 // ---------- Tracers (cilindros aditivos que viajam rápido)
-const tracerGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 5, 1, true).rotateX(Math.PI / 2);
+const tracerGeo = new THREE.CylinderGeometry(0.016, 0.004, 1, 6, 1, true).rotateX(Math.PI / 2);
 const tracers = [];
 for (let i = 0; i < 40; i++) {
   const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -144,7 +176,7 @@ function updateTracers(dt) {
   for (const tr of tracers) {
     if (!tr.m.visible) continue;
     tr.t += dt;
-    const head = Math.min(tr.len, tr.t * 420), tail = Math.max(0, head - 4.5);
+    const vai = tr.t * 480, head = Math.min(tr.len, vai), tail = Math.max(0, vai - 6);
     if (tail >= tr.len - 0.01) { tr.m.visible = false; continue; }
     tr.m.position.copy(tr.a).addScaledVector(tr.d, (head + tail) / 2);
     tr.m.lookAt(_p.copy(tr.m.position).add(tr.d));
@@ -154,9 +186,9 @@ function updateTracers(dt) {
 
 // ---------- Clarões (luzes fixas no pool: o número de luzes não muda, evitando recompilar shaders)
 const lights = [];
-for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffb060, 0, 10, 2); scene.add(l); lights.push({ l, t: 0, peak: 0 }); }
+for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xffc27a, 0, 10, 2); scene.add(l); lights.push({ l, t: 0, peak: 0 }); }
 let lightNext = 0;
-export function flashLight(p, intensity = 6, dur = 0.06, dist = 10, color = 0xffb060) {
+export function flashLight(p, intensity = 6, dur = 0.06, dist = 10, color = 0xffc27a) {
   const L = lights[lightNext]; lightNext = (lightNext + 1) % lights.length;
   L.l.position.copy(p); L.l.color.set(color); L.l.distance = dist; L.peak = intensity; L.t = dur; L.dur = dur;
 }
@@ -165,15 +197,15 @@ function updateLights(dt) {
 }
 
 // ---------- Cápsulas ejetadas
-const shellGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.03, 6);
-const shellMat = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 0.9, roughness: 0.3 });
+const shellGeo = new THREE.CylinderGeometry(0.0062, 0.0072, 0.032, 8);
+const shellMat = new THREE.MeshStandardMaterial({ color: 0xffc04a, metalness: 0.35, roughness: 0.35 });
 const shells = [];
 for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(shellGeo, shellMat); m.visible = false; scene.add(m); shells.push({ m, v: new THREE.Vector3(), w: new THREE.Vector3(), t: 0, floor: 0 }); }
 let shellNext = 0;
 export function ejectShell(pos, right, up, floorY, shotgun) {
   const s = shells[shellNext]; shellNext = (shellNext + 1) % shells.length;
   s.m.position.copy(pos); s.m.visible = true; s.t = 1.6; s.floor = floorY;
-  s.m.scale.setScalar(shotgun ? 2.2 : 1);
+  s.m.scale.setScalar(shotgun ? 1.2 : 0.58);
   s.v.copy(right).multiplyScalar(rand(1.8, 2.8)).addScaledVector(up, rand(1.5, 2.5));
   s.w.set(rand(-20, 20), rand(-20, 20), rand(-20, 20));
 }
@@ -200,10 +232,10 @@ export function explosion(p, big = false) {
   for (let i = 0; i < n(30 * k); i++) {
     const a = rand(0, 6.28), sp = rand(1, 5) * k;
     dust.spawn(p[0] + rand(-0.5, 0.5), p[1] + rand(0, 1), p[2] + rand(-0.5, 0.5), Math.cos(a) * sp, rand(1, 5) * k, Math.sin(a) * sp,
-               rand(1.5, 3.2), 0.8 * k, rand(2.5, 4.5) * k, rand(0.18, 0.3), rand(0.16, 0.26), rand(0.14, 0.22), 0.85, -0.6, 1.6);
+               rand(1.5, 3.2), 0.8 * k, rand(2.5, 4.5) * k, ...(i % 3 ? [0.86, 0.78, 0.7] : [0.5, 0.46, 0.46]), 0.8, -0.6, 1.6);
   }
   for (let i = 0; i < n(16); i++)
-    dust.spawn(p[0], p[1] + 0.2, p[2], rand(-8, 8), rand(4, 12), rand(-8, 8), rand(0.8, 1.6), 0.07, 0.07, 0.25, 0.22, 0.18, 1, 20, 0.3);
+    caco(p[0], p[1] + 0.2, p[2], rand(-8, 8), rand(4, 11), rand(-8, 8), rand(0.06, 0.15), i % 2 ? 0xb98a58 : 0x6d7480, rand(0.8, 1.6), p[1]);
 }
 
 // ---------- Fumaça (sprites grandes e macios)
@@ -278,11 +310,11 @@ export function warmup(draw, extra = []) {
   const temp = [...nadeMats.map(m => new THREE.Mesh(nadeGeo, m)),
                 new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, fog: true }))];
   for (const o of temp) { o.position.copy(at); scene.add(o); }
-  const objs = [tracers[0].m, shells[0].m, ...temp, ...extra].map(o => [o, o.visible, o.frustumCulled]);
+  const objs = [tracers[0].m, shells[0].m, cacoMesh, ...temp, ...extra].map(o => [o, o.visible, o.frustumCulled]);
   for (const [o] of objs) { o.visible = true; o.frustumCulled = false; }
   const count = decalMesh.count;
-  decalMesh.count = Math.max(1, count);
-  draw();
+  decalMesh.count = Math.max(1, count); const nc = cacoMesh.count; cacoMesh.count = 1;
+  draw(); cacoMesh.count = nc;
   decalMesh.count = count;
   for (const [o, visible, culled] of objs) { o.visible = visible; o.frustumCulled = culled; }
   for (const o of temp) scene.remove(o);
@@ -291,5 +323,5 @@ export function warmup(draw, extra = []) {
 // fumaça saindo da granada de fumaça antes de estourar / rastro da frag
 export function update(dt) {
   dust.update(dt); glow.update(dt);
-  updateTracers(dt); updateLights(dt); updateShells(dt); updateSmokes(dt); updateNades(dt);
+  updateTracers(dt); updateCacos(dt); updateLights(dt); updateShells(dt); updateSmokes(dt); updateNades(dt);
 }

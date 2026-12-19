@@ -60,6 +60,29 @@ function buildBuffers() {
       d[i] = crack[i] * Math.exp(-t * 260) * g.crack * 0.9 + body[i] * Math.exp(-t * 4.6 / g.dur) * g.body * 2.2 + th * g.body * 0.9;
     }
   })));
+  // fuzil: três camadas somadas (estalo seco, corpo com saturação, mecânica do ferrolho) para bater sem cansar em rajada
+  BUF.gun[0] = [0, 1, 2, 3].map(() => buffer(0.3, (d, n, sr) => {
+    const corpo = new Float32Array(n), ar = new Float32Array(n);
+    for (let i = 0; i < n; i++) { corpo[i] = Math.random() * 2 - 1; ar[i] = corpo[i]; }
+    onePole(corpo, 1500, sr); onePole(corpo, 2600, sr); onePole(ar, 5200, sr);
+    let fase = 0; const f1 = rand(112, 122), clk = rand(0.034, 0.04);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr; fase += 2 * Math.PI * (48 + f1 * Math.exp(-t * 42)) / sr;
+      const estalo = ar[i] * Math.exp(-t * 190) * 1.5, peito = corpo[i] * (Math.exp(-t * 30) * 3.4 + Math.exp(-t * 11) * 0.5), soco = Math.sin(fase) * Math.exp(-t * 24) * 1.15;
+      const k = t - clk, ferro = k > 0 ? (Math.sin(2 * Math.PI * 2350 * k) * 0.5 + Math.sin(2 * Math.PI * 3720 * k) * 0.3 + ar[i] * 0.5) * Math.exp(-k * 150) * 0.2 : 0;
+      d[i] = Math.tanh((estalo + peito + soco) * 1.35) * 0.86 + ferro;
+    }
+  }));
+  // com silenciador: sopro curto e a mecânica em primeiro plano
+  BUF.mudo = [0, 1, 2].map(() => buffer(0.2, (d, n, sr) => {
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    onePole(d, 1300, sr);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, k = t - 0.03;
+      d[i] = d[i] * 2.6 * Math.exp(-t * 42) * Math.min(1, t * 900) + Math.sin(2 * Math.PI * 150 * t) * Math.exp(-t * 40) * 0.35
+        + (k > 0 ? (Math.sin(2 * Math.PI * 2100 * k) * 0.6 + (Math.random() * 2 - 1) * 0.4) * Math.exp(-k * 130) * 0.24 : 0);
+    }
+  }));
   // versão distante: só o grave abafado e longo
   BUF.far = buffer(0.9, (d, n, sr) => {
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
@@ -79,14 +102,29 @@ function buildBuffers() {
   BUF.step = { concreto: step(1800, 0, 55, 2.2), tijolo: step(1600, 0, 55, 2.2), asfalto: step(1400, 0, 60, 2.2),
                metal: step(3200, 1900, 35, 1.6), madeira: step(700, 420, 45, 2.6), terra: step(900, 0, 40, 2.4) };
   const click = (f, dur, noise) => buffer(dur, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.sin(2 * Math.PI * f * t) * 0.6 + (Math.random() * 2 - 1) * noise) * Math.exp(-t * 90); } });
-  BUF.magOut = click(1300, 0.08, 0.6); BUF.magIn = click(900, 0.1, 0.8); BUF.rack = buffer(0.25, (d, n, sr) => {
-    for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.random() * 2 - 1) * (t < 0.12 ? 0.35 : 0) * Math.exp(-t * 10) + (t > 0.12 ? Math.sin(2 * Math.PI * 1500 * t) * Math.exp(-(t - 0.12) * 80) * 0.8 : 0); }
+  // recarga: cada peça é uma sequência de batidas [instante, força, tom, ruído] sobre um arrasto de metal ou plástico
+  const peca = (dur, batidas, arrasto = []) => buffer(dur, (d, n, sr) => {
+    const r = new Float32Array(n); for (let i = 0; i < n; i++) r[i] = Math.random() * 2 - 1; onePole(r, 4200, sr);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr; let v = 0;
+      for (const [a, g, f, q] of batidas) { const k = t - a; if (k > 0) v += g * (Math.sin(2 * Math.PI * f * k) * 0.4 * Math.exp(-k * 85) + Math.sin(2 * Math.PI * f * 2.63 * k) * 0.18 * Math.exp(-k * 120) + r[i] * q * Math.exp(-k * 130)); }
+      for (const [a, b, g] of arrasto) if (t > a && t < b) v += r[i] * g * Math.sin(Math.PI * (t - a) / (b - a));
+      d[i] = Math.tanh(v * 1.5) * 0.8;
+    }
   });
+  BUF.magOut = peca(0.2, [[0, 0.7, 1250, 1.1], [0.07, 0.35, 620, 0.7]], [[0.01, 0.15, 0.3]]);
+  BUF.magIn = peca(0.2, [[0.0, 0.45, 520, 0.8], [0.055, 1.15, 760, 1.6], [0.09, 0.35, 1900, 0.5]], [[0, 0.06, 0.35]]);
+  BUF.rack = peca(0.3, [[0.0, 0.7, 1450, 1.1], [0.12, 1.2, 980, 1.7], [0.15, 0.35, 2300, 0.5]], [[0.01, 0.12, 0.5]]);
+  BUF.desliza = buffer(0.6, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 1500, sr); for (let i = 0; i < n; i++) { const t = i / sr; d[i] *= 1.7 * Math.min(1, t * 40) * Math.exp(-t * 5.5); } });
+  BUF.lasca = [0, 1, 2].map(() => buffer(0.09, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, rand(1800, 3200), sr); for (let i = 0; i < n; i++) d[i] *= 2.2 * Math.exp(-i / sr * 75); }));
   BUF.empty = click(2200, 0.05, 0.3);
   BUF.cloth = buffer(0.3, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 1200, sr); for (let i = 0; i < n; i++) d[i] *= Math.sin(Math.PI * i / n) * 1.2; });
-  BUF.hit = buffer(0.06, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.sin(2 * Math.PI * 2100 * t) * 0.5 + (Math.random() * 2 - 1) * 0.5) * Math.exp(-t * 110); } });
-  BUF.head = buffer(0.18, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = Math.sin(2 * Math.PI * 3200 * t) * Math.exp(-t * 28) * 0.7 + (Math.random() * 2 - 1) * Math.exp(-t * 200) * 0.4; } });
-  BUF.kill = buffer(0.35, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = Math.sin(2 * Math.PI * 160 * t) * Math.exp(-t * 18) * 0.9 + Math.sin(2 * Math.PI * 2600 * t) * Math.exp(-t * 14) * 0.35; } });
+  // acerto: "tuc" curto e seco, que fura o som do próprio tiro sem incomodar
+  BUF.hit = buffer(0.09, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = Math.sin(2 * Math.PI * (950 + 900 * Math.exp(-t * 90)) * t) * Math.exp(-t * 62) * 0.8 + (Math.random() * 2 - 1) * Math.exp(-t * 420) * 0.5; } });
+  // cabeça: sininho com dois parciais
+  BUF.head = buffer(0.26, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.sin(2 * Math.PI * 2093 * t) * 0.5 + Math.sin(2 * Math.PI * 3136 * t) * 0.32 + Math.sin(2 * Math.PI * 5274 * t) * 0.12 * Math.exp(-t * 30)) * Math.exp(-t * 19) + (Math.random() * 2 - 1) * Math.exp(-t * 320) * 0.45; } });
+  // eliminação: soco grave e duas notas que sobem (quinta)
+  BUF.kill = buffer(0.5, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr, k = t - 0.07; d[i] = Math.sin(2 * Math.PI * (62 + 120 * Math.exp(-t * 30)) * t) * Math.exp(-t * 17) * 0.95 + Math.sin(2 * Math.PI * 784 * t) * Math.exp(-t * 17) * 0.34 + (k > 0 ? (Math.sin(2 * Math.PI * 1175 * k) * 0.42 + Math.sin(2 * Math.PI * 2350 * k) * 0.14) * Math.exp(-k * 10) * Math.min(1, k * 300) : 0); } });
   BUF.hurt = buffer(0.25, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 300, sr); for (let i = 0; i < n; i++) d[i] *= 4 * Math.exp(-i / sr * 14); });
   BUF.bounce = click(2600, 0.06, 0.3);
   BUF.whistle = buffer(1.6, (d, n, sr) => { let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr, f = 1500 - t * 600; ph += 2 * Math.PI * f / sr; d[i] = Math.sin(ph) * 0.35 * Math.min(1, t * 3); } });
@@ -130,13 +168,15 @@ function play(buf, { pos = null, gain = 1, rate = 1, busName = 'fx', rev = 0, oc
   src.start();
   return src;
 }
-export function shot(w, pos, local) {
+// abafado = silenciador; pente = fração de munição restante (as últimas balas soam mais agudas e secas)
+export function shot(w, pos, local, abafado = false, pente = 1) {
   if (!ctx) return;
-  const variants = BUF.gun[w] || BUF.gun[0];
-  const rate = rand(0.94, 1.06);
-  if (local) { play(variants[Math.floor(Math.random() * 3)], { gain: 0.9, rate, rev: 0.35 * GUN[w].tail }); return; }
+  const variants = BUF.gun[w] || BUF.gun[0], perfil = GUN[w] || GUN[0];
+  const rate = rand(0.965, 1.035) * (local && pente < 0.2 ? 1 + (0.2 - pente) * 0.7 : 1);
+  if (abafado) { play(BUF.mudo[Math.floor(Math.random() * 3)], local ? { gain: 0.75, rate, rev: 0.08 } : { pos, gain: 0.7, rate, rev: 0.1, ref: 2.2 }); return; }
+  if (local) { play(variants[Math.floor(Math.random() * variants.length)], { gain: 0.85, rate, rev: 0.3 * perfil.tail }); return; }
   const d = Math.hypot(pos[0] - listener.x, pos[2] - listener.z);
-  if (d < 45) play(variants[Math.floor(Math.random() * 3)], { pos, gain: 1.1, rate, rev: 0.4 * GUN[w].tail, ref: 4 });
+  if (d < 45) play(variants[Math.floor(Math.random() * 3)], { pos, gain: 1.1, rate, rev: 0.4 * perfil.tail, ref: 4 });
   play(BUF.far, { pos, gain: Math.min(1, d / 40) * 1.4, rate: rate * (w === 2 || w === 4 ? 0.8 : 1), rev: 0.6, ref: 12 });
 }
 export function footstep(mat, pos, vol, local) {
@@ -148,8 +188,10 @@ export function footstep(mat, pos, vol, local) {
 export function explosionSound(pos) { play(BUF.boom, { pos, gain: 2.2, rev: 0.8, ref: 10, occl: false }); }
 export function whistle(pos) { play(BUF.whistle, { pos, gain: 1.2, ref: 15, occl: false }); }
 export function bounce(pos) { play(BUF.bounce, { pos, gain: 0.5, rate: rand(0.8, 1.2), ref: 2 }); }
+export function slideSfx() { play(BUF.desliza, { gain: 0.55, rate: rand(0.95, 1.08) }); }
+export function impactSfx(mat, pos) { play(mat === 'metal' ? BUF.bounce : BUF.lasca?.[Math.floor(Math.random() * 3)], { pos, gain: mat === 'metal' ? 0.4 : 0.55, rate: rand(0.8, 1.2) * (mat === 'madeira' ? 0.7 : 1), ref: 3, occl: false }); }
 export function reloadSfx(kind) { play(BUF[kind] || BUF.tick, { gain: 0.6, rate: rand(0.95, 1.05) }); }
-export function hitSfx(kind) { play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.6 : 0.8 }); }
+export function hitSfx(kind) { play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.7 : 0.85, rate: kind === 'body' ? rand(0.97, 1.04) : 1 }); }
 export function uiSfx(kind) { play(kind === 'chime' ? BUF.chime : BUF.tick, { busName: 'ui', gain: 0.5 }); }
 export function hurtSfx() { play(BUF.hurt, { gain: 0.8 }); }
 export function meleeSfx(pos) { play(BUF.cloth, pos ? { pos, gain: 1, rate: 1.7, ref: 2.5 } : { gain: 0.7, rate: 1.7 }); }
