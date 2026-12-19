@@ -143,7 +143,9 @@ export function anima(an, rig, root, body, T, st, dt, chaoEm) {
   body.rotation.set(deitado * 1.35 + az * solo * reto, 0, -ax * solo * reto);
   body.position.set(0, deitado * 0.1 + (an.pouso * (1 - an.desl) - an.quedaQ) * reto, -deitado * 0.9);
   root.updateMatrixWorld(true);
-  if (an.desl > 0.01 && reto > 0.5) { body.position.y += (0.4 - (wp(b.pelvis, _m).y - st.y)) * an.desl; root.updateMatrixWorld(true); }
+  // o clipe faz o quadril quicar demais para quem mira: fica menos da metade do sobe e desce
+  const hq = wp(b.pelvis, _m).y - st.y - body.position.y; an.hq = an.hq === undefined ? hq : aprox(an.hq, hq, 3.5, dt); body.position.y += (an.hq - hq) * 0.62 * an.mov * solo * reto; root.updateMatrixWorld(true);
+  if (an.desl > 0.01 && reto > 0.5) { body.position.y += (0.29 - (wp(b.pelvis, _m).y - st.y)) * an.desl; root.updateMatrixWorld(true); }
   wq(rig.root, _rootQ); _qa.setFromAxisAngle(Y, an.corpo + Math.PI);
   _lat.copy(X).applyQuaternion(_qa);
 
@@ -151,7 +153,7 @@ export function anima(an, rig, root, body, T, st, dt, chaoEm) {
   const ik = reto > 0.5;
   for (const s of LADOS) { wp(b['foot_' + s], _peP[s]); wq(b['foot_' + s], _peQ[s]); }
   if (Math.abs(an.quadril) > 0.004) { rotateBoneWorld(b.pelvis, Y, an.quadril); }
-  if (an.desl > 0.01) rotateBoneWorld(b.pelvis, _lat, -0.42 * an.desl);
+  if (an.desl > 0.01) rotateBoneWorld(b.pelvis, _lat, -0.62 * an.desl);
 
   if (ik) {
     let falta = 0;
@@ -166,7 +168,7 @@ export function anima(an, rig, root, body, T, st, dt, chaoEm) {
       let tx = bx * cq + bz * sq + pv.x * o, tz = -bx * sq + bz * cq + pv.z * o, ty = Math.max(_m.y, 0.07);
       if (an.anda && !ar) ty = apoia ? 0.09 + clamp(fp / apoioF - 0.7, 0, 0.3) * 0.16 : 0.09 + Math.sin(Math.PI * Math.pow(q, 0.75)) * clamp(0.05 + sv * 0.036, 0.07, 0.3) * (0.75 + 0.25 * Math.cos(rel));   // de lado e de costas o pé sobe menos
       if (an.desl > 0.01) {   // deslize: uma perna esticada à frente, a outra recolhida
-        const fr = lado > 0 ? 0.72 : 0.27, k = an.desl, dx = Math.sin(rel), dz = Math.cos(rel);
+        const fr = lado > 0 ? 0.84 : 0.3, k = an.desl, dx = Math.sin(rel), dz = Math.cos(rel);
         tx += (lado * (lado > 0 ? 0.07 : 0.16) + dx * fr - tx) * k; tz += (dz * fr - tz) * k; ty += ((lado > 0 ? 0.1 : 0.09) - ty) * k;
       }
       _alvo.set(tx, 0, tz).applyQuaternion(_qa); _alvo.x += st.x; _alvo.z += st.z;
@@ -232,7 +234,7 @@ export function anima(an, rig, root, body, T, st, dt, chaoEm) {
   an.recT = Math.max(0, an.recT - dt); an.recarga = an.recDur ? 1 - an.recT / an.recDur : 0; if (an.recT <= 0) an.recDur = 0;
   if (reto > 0.02) {
     const gp = an.golpe > 0 ? Math.sin((1 - an.golpe) * Math.PI) : 0, bal = Math.sin((an.fase) * Math.PI * 2) * an.mov * solo;
-    const yawP = ang(an.mira - an.corpo) + an.corpo + Math.PI, inc = clamp(sp / 8, 0, 1) * 0.13 * solo * (1 - agach) * Math.max(0, Math.cos(rel)) + agach * 0.12 - an.desl * 0.3;
+    const yawP = ang(an.mira - an.corpo) + an.corpo + Math.PI, inc = clamp(sp / 8, 0, 1) * 0.13 * solo * (1 - agach) * Math.max(0, Math.cos(rel)) + agach * 0.12 - an.desl * 0.52;
     _qb.setFromAxisAngle(Y, yawP + bal * (0.05 + 0.07 * an.corre) - gp * 0.35);
     _q.setFromAxisAngle(X, -an.pitch * 0.82 + inc + gp * 0.35 - an.coice * 0.07); _qb.multiply(_q);
     _q.setFromAxisAngle(Z, an.lean * -0.32 + bal * 0.03 * (1 + an.corre)); _qb.multiply(_q);
@@ -255,8 +257,12 @@ const _ea = new THREE.Euler(0, 0, 0, 'YXZ');
 function poseArma(an, rig, bob) {
   const g = rig.gun; if (!g || !rig.gunP) return;
   const c = suave(clamp(an.corre, 0, 1)), t = an.troca > 0 ? suave(an.troca) : 0, r = an.recDur ? Math.sin(clamp(an.recarga * 1.15, 0, 1) * Math.PI) : 0, rr = suave(clamp(r * 1.6, 0, 1)), gp = an.golpe > 0 ? Math.sin((1 - an.golpe) * Math.PI) : 0, p = rig.pistola || rig.faca ? 0.35 : 1;
-  _ea.set(0.52 * c * p + 0.85 * t - 0.28 * rr - an.coice * 0.05, 0.75 * c * p + 0.3 * t + 0.18 * rr + gp * 0.55, 0.12 * c * p + 0.45 * rr);
+  _ea.set(0.52 * c * p + 0.85 * t - 0.28 * rr - an.coice * 0.05 + an.desl * 0.36, 0.75 * c * p + 0.3 * t + 0.18 * rr + gp * 0.55, 0.12 * c * p + 0.45 * rr);
   g.quaternion.copy(rig.gunQ).multiply(_qa.setFromEuler(_ea));
   _m.set(0.035 * c * p + gp * 0.04, -0.085 * c * p - 0.2 * t - 0.03 * rr + bob, -0.02 * c - 0.1 * t - an.coice * 0.035 + gp * 0.14).applyQuaternion(rig.gunQ);
+  if (rig.faca && gp) {   // karambit engancha de lado; butterfly estoca; piranha corta na diagonal
+    const f = rig.facaTipo; g.quaternion.multiply(_qa.setFromEuler(_ea.set(f === 2 ? -0.2 * gp : 0, f === 1 ? gp * 0.8 : 0, (f === 1 ? 1.1 : f ? 0.2 : 0.6) * gp)));
+    _d.set(f === 1 ? 0.22 * gp : 0.08 * gp, f === 2 ? 0.1 * gp : 0.04 * gp, f === 2 ? 0.16 * gp : 0.05 * gp).applyQuaternion(rig.gunQ); _m.add(_d);
+  }
   g.position.copy(rig.gunP).add(_m);
 }
