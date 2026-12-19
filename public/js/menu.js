@@ -51,7 +51,7 @@ setDragTest(menuOpen);
 $('play').onclick = () => { saveSettings(); emit('play'); };
 $('leave').onclick = () => { saveSettings(); emit('leave'); };
 for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { uiSfx('tick'); trial = {}; open(b.dataset.tab); };
-function open(id) { tab = id; setView(id); render(); $('sheet').scrollTop = 0; }
+function open(id) { tab = id; render(); $('sheet').scrollTop = 0; }
 function changed() { saveSettings(); sendLoadout(); uiSfx('tick'); render(); }
 
 // O que a vitrine mostra: a classe atual, com o que estiver sendo provado por cima
@@ -71,6 +71,8 @@ const bar = k => `<div class="bar"><i style="transform:scaleX(${clamp(k, 0, 1).t
 const SCREENS = { arsenal, skins, missoes, ajustes };
 function render() {
   $('menu').dataset.tab = tab;
+  setView((tab === 'skins' && skinTab === 'camo') || (tab === 'arsenal' && slot === 'a') ? 'arma' : tab);
+  const focus = focusKey();
   const missions = today(), left = missions.filter(m => !m.done).length;
   for (const b of document.querySelectorAll('#tabs button')) {
     const on = b.dataset.tab === tab;
@@ -89,6 +91,14 @@ function render() {
   const at = stage();
   if (fn) { fn(sheet, at); sheet.scrollTop = keep; } else sheet.innerHTML = '';
   renderRooms();
+  if (focus) document.querySelector(focus)?.focus({ preventScroll: true });   // a folha é refeita a cada troca: devolve o foco a quem usa o teclado
+}
+function focusKey() {
+  const el = document.activeElement, box = el?.closest?.('#tabs, #kit, #sheet');
+  if (!box) return '';
+  if (el.id) return '#' + CSS.escape(el.id);
+  const d = [...el.attributes].find(a => a.name.startsWith('data-'));
+  return d ? `#${box.id} ${el.parentElement.classList[0] ? '.' + el.parentElement.classList[0] + ' ' : ''}[${d.name}="${CSS.escape(d.value)}"]` : '';
 }
 const each = (root, sel, fn) => { for (const el of root.querySelectorAll(sel)) fn(el); };
 
@@ -163,7 +173,7 @@ function skins(root, { lo }) {
   root.innerHTML = `
     <div class="slots"><button data-k="skin" class="${isGun ? '' : 'on'}">Uniforme</button><button data-k="camo" class="${isGun ? 'on' : ''}">Pintura da arma</button></div>
     <div class="decals">${list.map((x, i) => `<button data-i="${i}" style="--n:${6 / list.filter(y => y.rar === x.rar).length}" class="r-${x.rar} ${i === sel ? 'on' : ''} ${can(i) ? '' : 'lock'}" aria-pressed="${i === sel}"><canvas width="${Math.round(636 / list.filter(y => y.rar === x.rar).length)}" height="${x.rar === 'comum' ? 84 : 104}"></canvas><b>${esc(x.name)}</b>${can(i) ? '' : need(x)}</button>`).join('')}</div>
-    <div class="gunInfo"><h2>${esc(it.name)}</h2><p><span class="rar r-${it.rar}">${RARITY[it.rar]}</span> ${can(sel) ? (isGun ? `Em uso na ${esc(short(gun))}. Cada arma guarda a sua pintura.` : 'Em uso.') : `Provando. Libera no nível ${it.unlock}${byM ? ` ou com maestria ${byM} da ${esc(short(gun))}` : ''}.`}</p></div>
+    <div class="gunInfo"><h2>${esc(it.name)}</h2><p><span class="rar r-${it.rar}">${RARITY[it.rar]}</span> ${can(sel) ? (isGun ? `Em uso na ${esc(short(gun))}. Cada arma guarda a sua pintura.` : 'Em uso.') : `<span class="lockTag">${icon('cadeado')}Libera no nível ${it.unlock}</span> ${byM ? `Ou com maestria ${byM} da ${esc(short(gun))}. ` : ''}Você está só provando.`}</p></div>
     ${isGun ? '' : `<h3>Sua cor quando não há times</h3><div class="colors">${PLAYER_COLORS.map((c, i) => `<button data-c="${i}" class="${i === S.color ? 'on' : ''}" style="--c:${hex(c)}" aria-label="Cor ${i + 1}" aria-pressed="${i === S.color}"></button>`).join('')}</div>`}`;
   each(root, '.decals button', b => {
     const i = +b.dataset.i;
@@ -201,19 +211,28 @@ function missoes(root) {
 const slider = (id, label, min, max, step, show = v => v.toFixed(step < 1 ? 2 : 0)) => `<label class="sl" for="${id}"><span>${label}</span><output id="${id}V">${show(+S[id])}</output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${S[id]}"></label>`;
 const pct = v => `${Math.round(v * 100)}%`;
 const check = (id, label) => `<label class="chk"><input type="checkbox" id="${id}" ${S[id] ? 'checked' : ''}><span>${label}</span></label>`;
+const fader = (id, label) => `<label class="fader" for="${id}"><output id="${id}V">${pct(S[id])}</output><input type="range" id="${id}" min="0" max="1" step="0.05" value="${S[id]}"><span>${label}</span></label>`;
+const QUALITY = { baixo: 'Sem sombras e com menos nitidez', medio: 'Para notebook com vídeo integrado', alto: 'Sombras e luz melhores', ultra: 'Para placa de vídeo dedicada' };
+const KEY_GROUPS = [['Movimento', ['pular', 'correr', 'agachar', 'deitar', 'inclinarE', 'inclinarD']], ['Combate', ['recarregar', 'granada', 'coronhada', 'inspecionar', 'radar', 'morteiro', 'drone']], ['Partida', ['placar', 'chat', 'chatEquipe']]];
+const cap = k => `<button data-k="${k}" aria-label="${KEY_LABELS[k]}: ${keyName(S.keys[k])}">${keyName(S.keys[k])}</button>`;
+const CFG = {
+  mira: ['Mira', () => `<div class="hero">${slider('sens', 'Sensibilidade do mouse', 0.1, 4, 0.05)}</div>
+    <div class="cfg">${slider('adsSens', 'Sensibilidade mirando', 0.2, 2, 0.05)}${slider('fov', 'Campo de visão', 70, 110, 1)}${slider('tremor', 'Tremor da câmera', 0, 1, 0.05, pct)}</div>
+    <div class="checks">${check('dmgNumbers', 'Mostrar números de dano')}${check('invertY', 'Inverter mouse na vertical')}</div>`],
+  imagem: ['Imagem', () => `<div class="quality">${Object.entries(PRESETS).map(([k, p], i) => `<button data-p="${k}" class="${k === S.preset ? 'on' : ''}" aria-pressed="${k === S.preset}"><i style="--q:${i + 1}"></i><b>${p.label}</b><span>${QUALITY[k]}</span></button>`).join('')}</div>
+    <p class="note">Trocar a qualidade recarrega a página.</p><div class="checks">${check('showFps', 'Mostrar FPS (F3)')}</div>`],
+  som: ['Som', () => `<div class="mixer">${fader('volMaster', 'Geral')}${fader('volFx', 'Efeitos')}${fader('volUi', 'Interface')}${fader('volAmb', 'Ambiente')}</div>`],
+  teclas: ['Teclas', () => `<div class="keys"><section class="move"><h3>${KEY_GROUPS[0][0]}</h3><div class="wasd">${['frente', 'esquerda', 'tras', 'direita'].map(cap).join('')}</div>${keyRows(KEY_GROUPS[0][1])}</section>
+    <section><h3>${KEY_GROUPS[1][0]}</h3>${keyRows(KEY_GROUPS[1][1])}<h3>${KEY_GROUPS[2][0]}</h3>${keyRows(KEY_GROUPS[2][1])}</section></div>
+    <p class="note">Escolha uma tecla e aperte a nova. Esc cancela. <button id="resetKeys" class="btn mini">Restaurar padrão</button></p>`],
+};
+const keyRows = ids => ids.map(k => `<div><span>${KEY_LABELS[k]}</span>${cap(k)}</div>`).join('');
+let cfgTab = 'mira';
 function ajustes(root) {
   const shows = { volMaster: pct, volFx: pct, volUi: pct, volAmb: pct, tremor: pct };
-  root.innerHTML = `
-    <label class="rename">Seu nome <input id="name" maxlength="16" value="${esc(S.name)}"></label>
-    <h2>Mira e câmera</h2><div class="cfg">
-      ${slider('sens', 'Sensibilidade', 0.1, 4, 0.05)}${slider('adsSens', 'Sensibilidade mirando', 0.2, 2, 0.05)}
-      ${slider('fov', 'Campo de visão', 70, 110, 1)}${slider('tremor', 'Tremor da câmera', 0, 1, 0.05, pct)}
-      ${check('invertY', 'Inverter mouse na vertical')}${check('dmgNumbers', 'Mostrar números de dano')}</div>
-    <h2>Imagem</h2><div class="slots">${Object.entries(PRESETS).map(([k, p]) => `<button data-p="${k}" class="${k === S.preset ? 'on' : ''}">${p.label}</button>`).join('')}</div>
-    <p class="note">Trocar a qualidade recarrega a página. Em notebook com vídeo integrado, use o Médio.</p>${check('showFps', 'Mostrar FPS (F3)')}
-    <h2>Som</h2><div class="cfg">${slider('volMaster', 'Geral', 0, 1, 0.05, pct)}${slider('volFx', 'Efeitos', 0, 1, 0.05, pct)}${slider('volUi', 'Interface', 0, 1, 0.05, pct)}${slider('volAmb', 'Ambiente', 0, 1, 0.05, pct)}</div>
-    <h2>Teclas <button id="resetKeys" class="btn mini">Restaurar padrão</button></h2>
-    <div class="keys">${Object.keys(KEY_LABELS).map(k => `<div><span>${KEY_LABELS[k]}</span><button data-k="${k}">${keyName(S.keys[k])}</button></div>`).join('')}</div>`;
+  root.innerHTML = `<label class="plaque"><span>Seu nome</span><input id="name" maxlength="16" value="${esc(S.name)}" spellcheck="false"></label>
+    <div class="slots">${Object.entries(CFG).map(([k, [n]]) => `<button data-c="${k}" class="${k === cfgTab ? 'on' : ''}" aria-pressed="${k === cfgTab}">${n}</button>`).join('')}</div>${CFG[cfgTab][1]()}`;
+  each(root, '[data-c]', b => { b.onclick = () => { cfgTab = b.dataset.c; uiSfx('tick'); render(); }; });
   $('name').oninput = e => { S.name = e.target.value.trim().slice(0, 16); saveSettings(); setPlate(S.name || 'Soldado', levelInfo().lvl); };
   each(root, 'input[type=range]', el => { el.oninput = () => {
     S[el.id] = +el.value; $(el.id + 'V').textContent = (shows[el.id] || (v => v.toFixed(+el.step < 1 ? 2 : 0)))(+el.value);
@@ -221,10 +240,22 @@ function ajustes(root) {
   }; });
   each(root, 'input[type=checkbox]', el => { el.onchange = () => { S[el.id] = el.checked; saveSettings(); }; });
   each(root, '[data-p]', b => { b.onclick = () => { if (b.dataset.p === S.preset) return; S.preset = b.dataset.p; saveSettings(); location.reload(); }; });
-  $('resetKeys').onclick = () => { S.keys = { ...DEFAULT_KEYS }; saveSettings(); render(); };
+  if (cfgTab === 'teclas') $('resetKeys').onclick = () => { S.keys = { ...DEFAULT_KEYS }; saveSettings(); render(); };
   each(root, '.keys button', b => { b.onclick = () => {
-    b.textContent = 'Aperte a tecla'; b.classList.add('wait');
-    addEventListener('keydown', e => { e.preventDefault(); e.stopPropagation(); if (e.code !== 'Escape') S.keys[b.dataset.k] = e.code; saveSettings(); render(); }, { capture: true, once: true });
+    b.textContent = '…'; b.classList.add('wait');
+    const pick = e => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.repeat) return;   // a própria tecla que abriu a troca, ainda apertada
+      removeEventListener('keydown', pick, true);
+      if (!b.isConnected) return;
+      if (e.code !== 'Escape') {
+        const other = Object.keys(S.keys).find(k => S.keys[k] === e.code);   // tecla já usada: as duas ações trocam entre si
+        if (other) S.keys[other] = S.keys[b.dataset.k];
+        S.keys[b.dataset.k] = e.code;
+      }
+      saveSettings(); render();
+    };
+    addEventListener('keydown', pick, true);
   }; });
 }
 
