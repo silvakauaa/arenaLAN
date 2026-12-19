@@ -46,3 +46,18 @@ test('conexão morta é removida; a viva continua', async t => {
   await a.until(() => !ghost(), 'fantasma sair', 13000);
   assert.ok(a.row(), 'o jogador vivo foi derrubado');
 });
+
+test('a partida seguinte começa na hora, mesmo em outro mapa: o servidor não trava na troca', { timeout: 40000 }, async t => {
+  const { port } = await startServer(t, '--modo=ffa', '--mapa=vila,arena', '--tempo=2');
+  const a = new Client(port, 'A');
+  await a.ready();
+  await a.got('end');
+  let last = performance.now(), gap = 0;
+  const t0 = last, sp = a.msgs.filter(m => m.t === 'sp').length;
+  a.ws.addEventListener('message', () => { const n = performance.now(); gap = Math.max(gap, n - last); last = n; });
+  await a.until(() => a.msgs.filter(m => m.t === 'sp').length > sp, 'nascer na partida seguinte', 20000);
+  const wait = performance.now() - t0;
+  t.diagnostic(`nasceu ${(wait / 1000).toFixed(2)} s depois do fim; maior silêncio do servidor: ${gap.toFixed(0)} ms`);
+  assert.equal(a.msgs.filter(m => m.t === 'map').at(-1).map, 'arena');
+  assert.ok(wait < 12700, 'a próxima partida atrasou'); assert.ok(gap < 400, 'o servidor travou');
+});

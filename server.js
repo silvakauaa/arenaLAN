@@ -614,9 +614,30 @@ function onMelee(p, m) {
 }
 
 // ---------- Navegação dos bots (grafo de waypoints testado com a própria física)
+// Montar o grafo leva segundos num mapa grande. Cada mapa é montado uma vez só e, durante a tela de fim,
+// os mapas da votação são adiantados aos poucos, para a partida seguinte começar sem travar o servidor.
 let nav = { nodes: [], edges: [] };
+const navs = new Map(), navJobs = new Map();   // prontos e em andamento, por mapa
+function stepNav(budget) {   // trabalha no mapa ativo por até budget segundos
+  const id = WORLD.id, until = now() + budget;
+  if (!navJobs.has(id)) navJobs.set(id, navRows());
+  for (const job = navJobs.get(id); now() < until;) {
+    const st = job.next();
+    if (st.done) { navs.set(id, st.value); navJobs.delete(id); return; }
+  }
+}
 function buildNav() {
-  const t0 = now();
+  const t0 = now(), ready = navs.has(WORLD.id);
+  if (!ready) stepNav(Infinity);
+  nav = navs.get(WORLD.id);
+  if (STATS) console.log(`[nav] ${nav.nodes.length} nós, ${nav.edges.reduce((s, e) => s + e.length, 0)} ligações em ${((now() - t0) * 1000).toFixed(0)} ms`);
+}
+function prepareNav() {
+  const ids = vote ? voteOrder().map(o => o.map) : [mapList[(rot + 1) % mapList.length]], id = ids.find(x => !navs.has(x)), here = WORLD.id;
+  if (!id) return;
+  setMap(id); stepNav(TICK_MS * 0.0005); setMap(here);
+}
+function* navRows() {
   const nodes = WORLD.waypoints.map(w => (w.length > 2 ? { x: w[0], y: w[1], z: w[2] } : { x: w[0], y: 0, z: w[1] }));
   const edges = nodes.map(() => []);
   const walk = (a, b) => {
@@ -636,9 +657,9 @@ function buildNav() {
     if (i === j) continue;
     const a = nodes[i], b = nodes[j], d = Math.hypot(a.x - b.x, a.z - b.z);
     if (d < 30 && walk(a, b)) edges[i].push([j, d]);
+    yield;
   }
-  nav = { nodes, edges };
-  if (STATS) console.log(`[nav] ${nodes.length} nós, ${edges.reduce((s, e) => s + e.length, 0)} ligações em ${((now() - t0) * 1000).toFixed(0)} ms`);
+  return { nodes, edges };
 }
 function nearestNode(x, y, z) {
   let best = -1, bd = 1e9;
@@ -1031,6 +1052,7 @@ function voteCounts() {
   for (const [id, i] of vote.by) if (players.has(id)) n[i]++;
   return n;
 }
+function voteOrder() { const n = voteCounts(); return vote.opts.map((o, i) => [o, n[i]]).sort((a, b) => b[1] - a[1]).map(x => x[0]); }
 function voteResult() {
   if (!vote) return null;
   const n = voteCounts();
@@ -1287,7 +1309,7 @@ function tick() {
     updateProjectiles(dt, t);
     updateObjectives(dt, t);
     if (t >= matchEnd) endMatch();
-  } else if (t >= endAt) startMatch(false);
+  } else if (t >= endAt) startMatch(false); else prepareNav();
   recordHistory(t);
   if ([...players.values()].some(p => p.conn)) {
     const snap = snapshot(t);
