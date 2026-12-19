@@ -112,18 +112,18 @@ export function handsToGun(rig) {
   setHandWorld(rig.bones.hand_l, _q.copy(_gq).multiply(rig.leftOnGrip ? rig.handRel.l : rig.leftRel));
 }
 const _pq = Q();
-function setHandWorld(bone, q) { bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(q)); bone.updateMatrixWorld(true); }
+function setHandWorld(bone, q) { bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(q)).normalize(); bone.updateMatrixWorld(true); }
 // gira o osso para que a direção osso→de aponte para osso→para (pontos no mundo)
 const _p = V(), _a = V(), _b = V(), _d = Q(), _w = Q();
 export function rotateToward(bone, fromW, toW) {
   wp(bone, _p);
   _d.setFromUnitVectors(_a.copy(fromW).sub(_p).normalize(), _b.copy(toW).sub(_p).normalize());
-  bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(_d.multiply(wq(bone, _w))));
+  bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(_d.multiply(wq(bone, _w)))).normalize();
   bone.updateMatrixWorld(true);
 }
 export function rotateBoneWorld(bone, axisW, ang) {
   _d.setFromAxisAngle(axisW, ang);
-  bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(_d.multiply(wq(bone, _w))));
+  bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(_d.multiply(wq(bone, _w)))).normalize();
   bone.updateMatrixWorld(true);
 }
 // IK de dois ossos: leva o punho até "target", cotovelo para o lado de "pole" (tudo no mundo)
