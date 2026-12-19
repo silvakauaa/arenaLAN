@@ -243,7 +243,7 @@ on('sp', m => {
   W.slots = m.guns.map(([w, mag, res]) => ({ w, mag, res }));
   W.cur = 0; W.nades = m.nd; W.reloadEnd = 0; W.nadeAt = 0; W.meleeStart = -9; W.nextShot = 0; W.recP = W.recY = 0; W.burst = 0; W.switchStart = t();
   W.rajada = 0; W.clique = -9; degrau = 0; W.shake = W.rola = 0;
-  setFirstPersonLook(m.lo.sk | 0, m.lo.cm | 0, m.lo.a || [0, 0, 0]);
+  setFirstPersonLook(m.lo.sk | 0, m.lo.cm | 0, m.lo.a || [0, 0, 0], m.lo.f | 0, m.lo.fm | 0);
   showWeapon(W.slots[0].w);
   AU.setLowHealth(false);
   post.damage = 0;

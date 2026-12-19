@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepareTemplate } from './rig.js';
+import { medePassos } from './passada.js';
 import { GUN_SPECS } from './gunspecs.js';
 
 export const A = { soldier: null, guns: {}, ok: false };
@@ -25,7 +26,7 @@ export async function loadAssets(onProgress = () => {}) {
   // uma segunda tentativa cobre um engasgo da rede local
   const pega = url => loader.loadAsync(url).catch(() => loader.loadAsync(url));
   await Promise.all(lista.map(([k, url]) => pega(url).then(g => { pronto[k] = g; onProgress(++done / lista.length); })));
-  A.soldier = prepareTemplate(pronto.soldado);
+  A.soldier = prepareTemplate(pronto.soldado); medePassos(A.soldier);
   for (const f in arquivos) pronto[f] = toStandard(pronto[f].scene);
   for (const [id, sp] of Object.entries(GUN_SPECS)) A.guns[id] = pronto[sp.file];
   A.ok = true;

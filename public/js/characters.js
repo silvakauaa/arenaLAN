@@ -1,11 +1,12 @@
 // Soldados em 3ª pessoa: bonecos de maquete modelados por código sobre o esqueleto animado, com estampa, contorno e tombo.
 import * as THREE from 'three';
 import { scene, camera } from './world.js';
-import { PLAYER_COLORS, TEAM_COLORS } from '../shared/map.js';
+import { PLAYER_COLORS, TEAM_COLORS, WORLD } from '../shared/map.js';
 import { WEAPONS, SKINS } from '../shared/weapons.js';
-import { hex, damp } from './state.js';
+import { hex } from './state.js';
 import { A } from './assets.js';
 import * as R from './rig.js';
+import { novoAnim, anima } from './passada.js';
 import { Peca, caixa, torno, tubo, osso, esfera, normaisSuaves } from './forma.js';
 import { matPintado, matContorno } from './skins.js';
 import { montaArma } from './armas3d.js';
@@ -116,18 +117,27 @@ export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   const label = nameSprite(name || '', team ? (ally ? 0x9cc9ff : TEAM_COLORS[team]) : PLAYER_COLORS[colorIdx] ?? 0xffffff); label.visible = !!ally; root.add(label);
   const marker = markerSprite(); root.add(marker);
   scene.add(root);
-  return { kind: 'rig', root, body, rig, mat, label, marker, gunId: -1, gun: null, at: [0, 0, 0], camo: cm, skin: sk, ally, deadT: 0, ps: 0, lean: 0, speed: 0, far: Math.random() * 0.05,
-           dor: 0, dorDir: [0, 0, 0], flash: 0, vel: { x: 0, y: 0, z: 0 } };
+  return { kind: 'rig', root, body, rig, mat, label, marker, gunId: -1, gun: null, at: [0, 0, 0], faca: 0, facaCm: 0, saque: 1, camo: cm, skin: sk, ally, deadT: 0, far: Math.random() * 0.05, an: novoAnim(), flash: 0, vel: { x: 0, y: 0, z: 0 } };
 }
 export function setGun(m, w) {
   if (m.gunId === w) return;
+  if (m.gunId >= 0) { m.an.troca = 1; m.an.recT = m.an.recDur = 0; }   // saque: a arma nova sobe do quadril
   soltaArma(m);
-  const g = montaArma(WEAPONS[w]?.id || 'fuzil', m.camo, WEAPONS[w]?.slot === 0 ? m.at : null);
+  const g = montaArma(WEAPONS[w]?.id || 'fuzil', WEAPONS[w]?.id === 'faca' ? m.facaCm : m.camo, WEAPONS[w]?.slot === 0 ? m.at : null, m.faca);
+  if (g.userData.posa) { g.userData.inclina = [0.2, -0.35, -0.5][g.userData.faca]; g.scale.setScalar(1.3); g.userData.posa(1); m.saque = m.gunId >= 0 ? 0 : 1; }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   R.attachGun(m.rig, g);
   m.gun = { g: m.rig.gun, tip: m.rig.gun.userData.muzzle, modelo: g };
   m.gunId = w;
 }
+// modelo e pintura da faca
+export function setKnife(m, f, fm) {
+  f |= 0; fm |= 0; if (f === m.faca && fm === m.facaCm) return;
+  m.faca = f; m.facaCm = fm;
+  if (WEAPONS[m.gunId]?.id === 'faca') { const w = m.gunId; m.gunId = -1; setGun(m, w); }
+}
+// giro de exibição na vitrine e no pódio: k de 0 a 1
+export function exibeFaca(m, k) { m.saque = 1; m.gun?.modelo.userData.posa?.(k >= 1 ? 1 : k, 'mostra'); }
 // acessórios da primária [mira, cano, pente]; usado também pela vitrine do menu
 export function setAttachments(m, a) {
   const n = [0, 1, 2].map(i => a?.[i] | 0);
@@ -140,7 +150,11 @@ export function removeSoldier(m) {
   m.label.material.map.dispose(); m.label.material.dispose(); m.mat.dispose(); m.rig.meshes[0].skeleton.dispose();
 }
 // reação ao tiro: o tronco cede na direção da bala e o corpo pisca claro
-export function atinge(m, dir, forte = 1) { m.dor = Math.min(1.6, m.dor * 0.5 + forte); m.dorDir = dir; m.flash = 1; }
+export function atinge(m, dir, forte = 1) { m.an.dor = Math.min(1.4, m.an.dor * 0.5 + forte); m.an.dorDir = dir; m.flash = 1; }
+// gestos: coice do tiro, recarga (segundos) e golpe
+export const atira = m => { m.an.coice = Math.min(1.5, m.an.coice + 1); };
+export const recarrega = (m, dur) => { m.an.recT = m.an.recDur = dur; };
+export const golpeia = m => { m.an.golpe = 1; };
 // guarda de onde veio o tiro que eliminou, para o tombo
 export function preparaTombo(m, dir, forca, cabeca) { m.golpe = { dir, forca, cabeca, t: performance.now() }; }
 
@@ -164,7 +178,12 @@ function andaArma(l, dt) {
 }
 
 // ---------- Animação
-const REF = { Walk_Loop: 1.5, Jog_Fwd_Loop: 4.2, Sprint_Loop: 7.5, Crouch_Fwd_Loop: 1.6 };
+// altura do piso sob um ponto
+export function chaoEm(x, y, z) {
+  let h = 0;
+  for (const b of WORLD.boxes) if (b[4] > h && b[4] <= y + 0.12 && x > b[0] && x < b[3] && z > b[2] && z < b[5]) h = b[4];
+  return h;
+}
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _esf = new THREE.Sphere(new THREE.Vector3(), 1.4);
 // st: {x,y,z,yaw,pitch,ps,lean,alive}, speed em m/s
 export function animateSoldier(m, st, speed, dt) {
@@ -172,53 +191,22 @@ export function animateSoldier(m, st, speed, dt) {
   m.flash = Math.max(0, m.flash - dt * 11); u.clarao.value = m.flash * 0.75;
   if (!st.alive) return cai(m, st, dt);
   if (m.deadT > 0) {   // renasceu: devolve a arma e a pose
-    m.deadT = 0; m.tombo = m.golpe = m.prevPos = null; soltaArma(m);
+    m.deadT = 0; m.tombo = m.golpe = m.prevPos = null; m.an = novoAnim(); for (const n in rig.lower) rig.lower[n].reset().play(); rig.base = null; soltaArma(m);
     const w = m.gunId; m.gunId = -1; if (w >= 0) setGun(m, w);
     m.label.visible = !!m.ally; if (rig.meshes[1]) rig.meshes[1].visible = true; u.aroForca.value = m.ally === null ? 0 : 0.85;
   }
   m.root.visible = true;
-  m.root.position.set(st.x, st.y, st.z);
-  m.root.rotation.y = st.yaw + Math.PI;           // o rig olha para +Z; o jogo usa -Z como frente
-  m.ps = damp(m.ps, st.ps, 10, dt);
-  m.lean = damp(m.lean, st.lean || 0, 10, dt);
-  m.speed = damp(m.speed, speed, 10, dt);
-  m.dor = damp(m.dor, 0, 9, dt);
-  // fora da tela ou distante: atualiza a pose com menos frequência
+  // fora da tela ou distante: a pose é refeita com menos frequência; a posição anda em todo quadro
   m.far += dt;
   _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   _esf.center.set(st.x, st.y + 0.9, st.z);
   const d = _esf.center.distanceTo(camera.position);
-  if (m.prevPos && m.far < (!_fr.intersectsSphere(_esf) ? 0.12 : d > 45 ? 0.05 : d > 25 ? 0.022 : 0)) return;
-  const step = m.far; m.far = 0;
-  // direção do movimento em relação ao olhar (strafe: quadril vira, tronco continua mirando)
-  const prev = m.prevPos || st, mvx = st.x - prev.x, mvz = st.z - prev.z;
-  if (step > 0) { m.vel.x = mvx / step; m.vel.y = (st.y - prev.y) / step; m.vel.z = mvz / step; if (Math.hypot(m.vel.x, m.vel.z) > 14) m.vel.x = m.vel.y = m.vel.z = 0; }
+  if (m.prevPos && m.far < (!_fr.intersectsSphere(_esf) ? 0.1 : d > 45 ? 0.03 : 0)) { m.root.position.set(st.x, st.y, st.z); return; }
+  const step = m.far, prev = m.prevPos || st; m.far = 0;
+  if (step > 0) { m.vel.x = (st.x - prev.x) / step; m.vel.y = (st.y - prev.y) / step; m.vel.z = (st.z - prev.z) / step; if (Math.hypot(m.vel.x, m.vel.z) > 14) m.vel.x = m.vel.y = m.vel.z = 0; }
   m.prevPos = { x: st.x, y: st.y, z: st.z };
-  let rel = 0, back = false;
-  if (m.speed > 0.6 && Math.hypot(mvx, mvz) > 1e-4) {
-    const v = Math.atan2(-mvx, -mvz) - st.yaw; rel = Math.atan2(Math.sin(v), Math.cos(v));
-    if (Math.abs(rel) > Math.PI * 0.6) { back = true; rel += rel > 0 ? -Math.PI : Math.PI; }
-    rel = Math.max(-1.1, Math.min(1.1, rel));
-  }
-  m.hip = damp(m.hip || 0, rel, 8, step);
-  const crouch = m.ps > 0.5, sp = m.speed, ar = Math.abs(m.vel.y) > 2.6;
-  const clip = ar ? 'Jump_Loop' : m.ps > 1.5 ? 'Crouch_Idle_Loop' : crouch ? (sp > 0.5 ? 'Crouch_Fwd_Loop' : 'Crouch_Idle_Loop') : sp < 0.5 ? 'Idle_Loop' : sp < 3 ? 'Walk_Loop' : sp < 6.4 ? 'Jog_Fwd_Loop' : 'Sprint_Loop';
-  R.blend(rig, { [clip]: 1 }, step, 12);
-  if (REF[clip]) rig.lower[clip].timeScale = (back ? -1 : 1) * Math.max(0.6, Math.min(1.9, sp / REF[clip]));
-  rig.mixer.update(step);
-  const pr = Math.max(0, Math.min(1, m.ps - 1));   // deitado: corpo inteiro tomba para a frente
-  m.body.rotation.x = pr * 1.35; m.body.position.set(0, pr * 0.1, -pr * 0.9);
-  m.root.updateMatrixWorld(true);
-  R.wq(rig.root, _q); _r.set(-1, 0, 0).applyQuaternion(_q); _f.set(0, 0, 1).applyQuaternion(_q);
-  if (Math.abs(m.hip) > 0.01) { R.rotateBoneWorld(rig.bones.pelvis, UP, m.hip); R.rotateBoneWorld(rig.bones.spine_01, UP, -m.hip); }
-  const pitch = Math.max(-1.1, Math.min(1.1, st.pitch || 0));
-  R.rotateBoneWorld(rig.bones.spine_02, _r, -pitch * 0.5 - (crouch || ar ? 0 : Math.min(1, sp / 8) * 0.1));
-  R.rotateBoneWorld(rig.bones.spine_03, _r, -pitch * 0.5);
-  if (Math.abs(m.lean) > 0.01) R.rotateBoneWorld(rig.bones.spine_02, _f, m.lean * 0.35);
-  if (m.dor > 0.02 && _v.set(m.dorDir[2], 0, -m.dorDir[0]).lengthSq() > 0.01) {   // dobra no sentido do tiro
-    _v.normalize(); R.rotateBoneWorld(rig.bones.spine_02, _v, m.dor * 0.3); R.rotateBoneWorld(rig.bones.neck_01, _v, m.dor * 0.25);
-  }
-  R.handsToGun(rig);
+  if (m.saque < 1) { m.saque = Math.min(1, m.saque + step / 0.8); if (m.an.golpe > 0) m.saque = 1; m.gun?.modelo.userData.posa?.(m.saque, 'saca'); }
+  anima(m.an, rig, m.root, m.body, A.soldier, st, step, chaoEm);
 }
 function cai(m, st, dt) {
   const u = m.mat.userData.u;
