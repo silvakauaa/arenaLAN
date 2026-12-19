@@ -1095,7 +1095,7 @@ function snapshot(t) {
   const tl = Math.max(0, Math.round(state === 'play' ? matchEnd - t : endAt - t));
   const p = [];
   for (const q of players.values()) {
-    const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0) | (q.alive && t < q.safeUntil ? 8 : 0);   // 8: protegido ao renascer
+    const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0) | (q.alive && t < q.safeUntil ? 8 : 0) | (q.alive && q.guns[q.cur]?.reloadEnd > t ? 16 : 0);   // 8: protegido ao renascer; 16: recarregando
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
             q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm, q.conn ? q.conn.rtt : 0,
             mode === 'gg' ? q.step : 0, attOf(q).reduce((n, i, k) => n + i * 10 ** k, 0),   // 22: passo na Corrida Armada; 23: acessórios (mira + 10·cano + 100·pente)
