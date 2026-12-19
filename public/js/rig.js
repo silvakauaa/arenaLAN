@@ -109,7 +109,7 @@ export function handsToGun(rig, an) {
   solveArm(rig, 'r', _t, _sh);
   setHandWorld(rig.bones.hand_r, _q.copy(_gq).multiply(rig.handRel.r));
   if (rig.leftOnGrip) wp(rig.gun, _t).add(_v4.copy(rig.leftOnGrip).add(rig.wristOff.l).applyQuaternion(_gq));
-  else wp(rig.gun.userData.fore, _t).add(_v4.set(0.05, -0.09, -0.06).applyQuaternion(_gq));
+  else wp(rig.gun.userData.fore, _t).add(_v4.set(0.045, -0.066, -0.06).applyQuaternion(_gq));
   if (rig.faca) {   // mão livre em guarda; correndo, o braço balança
     const bal = an ? Math.sin(an.fase * Math.PI * 2) * (an.mov || 0) * Math.min(1, (an.sv || 0) / 6) : 0;
     wp(rig.bones.upperarm_l, _t).add(_v4.set(-0.03, -0.2 - Math.abs(bal) * 0.06, 0.3 + bal * 0.16).applyQuaternion(_rq));
