@@ -207,6 +207,7 @@ export function animateSoldier(m, st, speed, dt) {
   _esf.center.set(st.x, st.y + 0.9, st.z);
   const d = _esf.center.distanceTo(camera.position);
   if (m.prevPos && m.far < (!_fr.intersectsSphere(_esf) ? 0.1 : d > 45 ? 0.03 : 0)) { m.root.position.set(st.x, st.y, st.z); return; }
+  const perto = d < 14 || m.ally === null; if (m.gun && m.gun.sombra !== perto) { m.gun.sombra = perto; m.gun.modelo.traverse(o => { if (o.isMesh) o.castShadow = perto; }); }   // de longe, a sombra do corpo basta
   const step = m.far, prev = m.prevPos || st; m.far = 0;
   if (step > 0) { m.vel.x = (st.x - prev.x) / step; m.vel.y = (st.y - prev.y) / step; m.vel.z = (st.z - prev.z) / step; if (Math.hypot(m.vel.x, m.vel.z) > 14) m.vel.x = m.vel.y = m.vel.z = 0; }
   m.prevPos = { x: st.x, y: st.y, z: st.z };
@@ -219,7 +220,7 @@ function cai(m, st, dt) {
   if (m.deadT === 0) {
     const g = m.golpe && performance.now() - m.golpe.t < 1500 ? m.golpe : { dir: [Math.sin(st.yaw), 0, Math.cos(st.yaw)], forca: 2.6 };
     if (!m.prevPos) { m.root.position.set(st.x, st.y, st.z); m.root.rotation.y = st.yaw + Math.PI; }
-    m.label.visible = false; if (m.rig.meshes[1]) m.rig.meshes[1].visible = false; u.aroForca.value = 0;
+    m.label.visible = false; if (m.rig.meshes[1]) m.rig.meshes[1].visible = false; u.aroForca.value = 0.001;
     m.tombo = iniciaTombo(m.rig, m.vel, g.dir, g.forca, g.cabeca); largaArma(m, g.dir);
   }
   m.deadT += dt;
