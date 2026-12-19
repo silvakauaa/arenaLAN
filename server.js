@@ -794,7 +794,7 @@ function botThink(b, g, eye, t) {
 function botAim(b, T, W, eye, dt, t) {
   const s = posAt(T, t - BL.lag) || T, d = Math.hypot(s.x - b.x, s.z - b.z) || 1;
   const k = BL.lag * BL.lead;
-  const x = s.x + (T.vx || 0) * k, z = s.z + (T.vz || 0) * k, y = s.y + POSTURES[s.ps].h * (W.pellets > 1 || d > 22 ? 0.62 : 0.7);
+  const x = s.x + (T.vx || 0) * k, z = s.z + (T.vz || 0) * k, y = s.y + POSTURES[s.ps].h * (W.pellets > 1 || d > 22 ? 0.6 : 0.65);
   const floor = BL.floor * b.reflex * (1 + Math.min(1, Math.hypot(b.vx, b.vz) / 6) * 0.6) * (W.scope ? 0.7 : 1);
   b.errM = floor + (b.errM - floor) * Math.exp(-dt / BL.settle * 2);
   b.errA += dt * between(-6, 9);

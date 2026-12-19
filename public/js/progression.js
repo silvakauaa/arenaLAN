@@ -1,14 +1,18 @@
-// Progressão do jogador (XP, nível, desbloqueios e estatísticas), salva só no navegador.
+// Progressão do jogador: XP, nível, estatísticas, maestria por arma e skins liberadas. Salva só no navegador.
 import { G, on, emit } from './state.js';
+import { WEAPONS, GRENADES, PERKS, SKINS, CAMOS, ATTACHMENTS } from '../shared/weapons.js';
 
 const KEY = 'arena-prog-v1';
 export const MAX_LEVEL = 40;
+// "w" guarda abates por arma (id -> quantidade); "daily" é das missões. Progresso salvo por versões antigas só ganha os campos novos.
 export const PROG = (() => {
   let p = {};
-  try { p = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { p = {}; }
-  return { xp: 0, kills: 0, deaths: 0, headshots: 0, matches: 0, wins: 0, medals: {}, ...p };
+  try { p = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { p = {}; }
+  const base = { xp: 0, kills: 0, deaths: 0, headshots: 0, matches: 0, wins: 0 };
+  for (const k of Object.keys(base)) if (!Number.isFinite(p[k])) delete p[k];
+  return { ...base, daily: null, ...p, medals: { ...p.medals }, w: { ...p.w } };
 })();
-const save = () => localStorage.setItem(KEY, JSON.stringify(PROG));
+export const saveProg = () => { try { localStorage.setItem(KEY, JSON.stringify(PROG)); } catch { /* navegador sem espaço: segue jogando */ } };
 export const xpForLevel = n => 600 + (n - 1) * 220;   // XP para ir do nível n ao n+1
 export function levelInfo(xp = PROG.xp) {
   let lvl = 1, rest = xp;
@@ -18,23 +22,77 @@ export function levelInfo(xp = PROG.xp) {
 export const level = () => levelInfo().lvl;
 export const unlocked = item => (item?.unlock ?? 1) <= level();
 
-on('xp', m => {
+export const RARITY = { comum: 'Comum', rara: 'Rara', epica: 'Épica', lendaria: 'Lendária' };
+// Tudo que se libera por nível, com o tipo para mostrar ao jogador.
+export const UNLOCKS = [
+  ...WEAPONS.map(item => ({ kind: 'Arma', item })),
+  ...ATTACHMENTS.flat().map(item => ({ kind: 'Acessório', item })),
+  ...GRENADES.map(item => ({ kind: 'Granada', item })),
+  ...PERKS.map(item => ({ kind: 'Vantagem', item })),
+  ...SKINS.map(item => ({ kind: 'Uniforme', item })),
+  ...CAMOS.map(item => ({ kind: 'Pintura', item })),
+].filter(u => u.item.unlock > 1).sort((a, b) => a.item.unlock - b.item.unlock);
+
+// ---------- Maestria: abates com a arma sobem o nível dela. Cada nível dá XP e, do 2º em diante, libera uma pintura só naquela arma.
+export const MASTERY = [
+  { kills: 10, xp: 150, camo: null },
+  { kills: 30, xp: 300, camo: 'colmeia' },
+  { kills: 75, xp: 500, camo: 'fliperama' },
+  { kills: 150, xp: 800, camo: 'placa' },
+  { kills: 300, xp: 1500, camo: 'trovoada' },
+];
+export function masteryOf(id) {
+  const kills = PROG.w[id] || 0;
+  const lvl = MASTERY.filter(m => kills >= m.kills).length, next = MASTERY[lvl] || null, from = lvl ? MASTERY[lvl - 1].kills : 0;
+  return { kills, lvl, next, k: next ? (kills - from) / (next.kills - from) : 1 };
+}
+export function camoUnlocked(i, weaponId) {
+  const c = CAMOS[i];
+  if (!c) return false;
+  return unlocked(c) || MASTERY.slice(0, masteryOf(weaponId).lvl).some(m => m.camo === c.id);
+}
+
+// ---------- Ganhos
+export const RUN = { xp: 0, kills: 0, goals: [] };   // resumo desta partida, para a tela de fim
+export function addXp(n) {
   const before = level();
-  PROG.xp += m.a;
+  PROG.xp += n; RUN.xp += n;
+  const after = level();
+  if (after > before) {
+    const items = UNLOCKS.filter(u => u.item.unlock > before && u.item.unlock <= after);
+    RUN.goals.push(`Nível ${after}`, ...items.map(u => u.item.name));
+    emit('levelup', { lvl: after, items });
+  }
+  saveProg();
+}
+on('xp', m => {
   if (m.md) PROG.medals[m.r] = (PROG.medals[m.r] || 0) + 1;
   if (m.r === 'Tiro na cabeça') PROG.headshots++;
-  save();
-  const after = level();
-  if (after > before) emit('levelup', after);
+  addXp(m.a);
 });
 on('kill', m => {
-  if (m.k === G.myId && m.v !== G.myId) PROG.kills++;
+  if (m.k === G.myId && m.v !== G.myId) {
+    PROG.kills++; RUN.kills++;
+    const W = WEAPONS[m.w];
+    if (W) {
+      const before = masteryOf(W.id).lvl;
+      PROG.w[W.id] = (PROG.w[W.id] || 0) + 1;
+      const now = masteryOf(W.id).lvl;
+      if (now > before) {
+        const r = MASTERY[now - 1], camo = CAMOS.find(c => c.id === r.camo) || null;
+        RUN.goals.push(`Maestria ${now}: ${W.name}`);
+        emit('maestria', { W, lvl: now, camo, xp: r.xp });
+        addXp(r.xp);
+      }
+    }
+  }
   if (m.v === G.myId) PROG.deaths++;
-  save();
+  saveProg();
 });
+export const iWon = m => (m.team ? m.team === G.team : !!m.wid && m.wid === G.myId);
 on('end', m => {
   PROG.matches++;
-  const won = m.team ? m.team === G.team : m.mvp?.id === G.myId;
-  if (won) PROG.wins++;
-  save();
+  if (iWon(m)) PROG.wins++;
+  saveProg();
 });
+on('mapready', () => { RUN.xp = 0; RUN.kills = 0; RUN.goals = []; });
