@@ -9,7 +9,7 @@ import * as R from './rig.js';
 import { novoAnim, anima } from './passada.js';
 import { Peca, caixa, torno, tubo, osso, esfera, normaisSuaves } from './forma.js';
 import { matPintado, matContorno, TEMPO } from './skins.js';
-import { montaArma } from './armas3d.js';
+import { montaArma, uneArma } from './armas3d.js';
 import { efeitoSoldado } from './efeitos.js';
 import { iniciaTombo, passoTombo, poseTombo } from './boneco.js';
 
@@ -125,6 +125,7 @@ export function setGun(m, w) {
   if (m.gunId >= 0) { m.an.troca = 1; m.an.recT = m.an.recDur = 0; }   // saque: a arma nova sobe do quadril
   soltaArma(m);
   const g = montaArma(WEAPONS[w]?.id || 'fuzil', WEAPONS[w]?.id === 'faca' ? m.facaCm : m.camo, WEAPONS[w]?.slot === 0 ? m.at : null, m.faca);
+  if (!g.userData.posa) uneArma(g, w + '_' + (WEAPONS[w]?.slot === 0 ? m.at : ''));
   if (g.userData.posa) { g.userData.inclina = [0.2, -0.35, -0.5][g.userData.faca]; g.scale.setScalar(1.3); g.userData.posa(1); m.saque = m.gunId >= 0 ? 0 : 1; }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   R.attachGun(m.rig, g);

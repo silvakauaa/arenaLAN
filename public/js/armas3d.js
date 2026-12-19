@@ -1,6 +1,7 @@
 // Armas em 3D. Referencial único: metros, cano para -Z, cima +Y, origem na empunhadura (onde a mão direita segura).
 // O fuzil e os acessórios estão aqui; as outras armas, em arsenal.js; as facas, em facas.js.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Peca, caixa, perfil, cano, torno } from './forma.js';
 import { matPintado, estampa } from './skins.js';
 import { ARSENAL } from './arsenal.js';
@@ -161,5 +162,11 @@ export function montaArma(id, cm = 0, at = [0, 0, 0], f = 0) {
   g.userData.id = id;
   for (const [k, p] of Object.entries(g.userData.pts)) { const o = new THREE.Object3D(); o.position.set(...p); g.add(o); g.userData[k] = o; }
   return g;
+}
+// Nas mãos dos outros soldados ninguém vê peça correndo: a arma vira uma malha só (uma chamada de desenho em vez de seis).
+export function uneArma(g, chave) {
+  const ms = g.children.filter(o => o.isMesh); if (ms.length < 2) return g;
+  const geom = geo('una_' + chave, () => mergeGeometries(ms.map(o => { o.updateMatrix(); return o.geometry.clone().applyMatrix4(o.matrix); })));
+  for (const o of ms) g.remove(o); g.add(new THREE.Mesh(geom, ms[0].material)); return g;
 }
 export { estampa };
