@@ -58,7 +58,7 @@ export function attachGun(rig, modelo) {
   const holder = new THREE.Group();
   modelo.position.set(0, 0, 0); modelo.rotation.set(0, Math.PI, 0);   // o esqueleto olha para +Z
   holder.add(modelo);
-  rig.gun = holder; rig.pistola = !!modelo.userData.pistola;
+  rig.gun = holder; rig.pistola = !!modelo.userData.pistola; rig.faca = modelo.userData.faca != null; rig.facaTipo = modelo.userData.faca | 0;
   for (const k of ['fore', 'muzzle', 'sight', 'mag']) holder.userData[k] = modelo.userData[k];
   calibrate(rig);
   return holder;
@@ -73,11 +73,14 @@ function calibrate(rig) {
   const rootQ = wq(r);
   const palm = side => wp(b['hand_' + side]).lerp(wp(b['middle_01_' + side]), 0.7);
   // fuzis: empunhadura ~0,27 m à frente do ombro direito (coronha no ombro); pistola: onde a pose deixa a palma
-  const grip = rig.pistola ? palm('r') : wp(b.upperarm_r).add(V().set(0.07, -0.13, 0.27).applyQuaternion(rootQ));
+  const grip = rig.faca ? wp(b.upperarm_r).add(V().set(0.03, -0.25, 0.33).applyQuaternion(rootQ)) : rig.pistola ? palm('r') : wp(b.upperarm_r).add(V().set(0.07, -0.13, 0.27).applyQuaternion(rootQ));
   spine.add(rig.gun);
   rig.gun.position.copy(spine.worldToLocal(grip.clone()));
   rig.gun.quaternion.copy(wq(spine).invert().multiply(rootQ));
+  rig.gunP = rig.gun.position.clone(); rig.gunQ = rig.gun.quaternion.clone();
   const inv = rootQ.clone().invert();
+  rig.peitoRel = inv.clone().multiply(wq(spine));   // orientação do peito na pose de mira, em relação ao corpo
+  rig.base = null;
   rig.handRel = {}; rig.wristOff = {};
   for (const side of ['r', 'l']) {
     rig.handRel[side] = inv.clone().multiply(wq(b['hand_' + side]));
@@ -95,8 +98,8 @@ function basisQuat(loc, fW, tW) {
   return mk(fW, tW).multiply(mk(loc.f, loc.t).invert());
 }
 // Leva as mãos até a arma (chamar com as matrizes em dia). Reusa vetores: roda para cada soldado a cada quadro.
-const _gq = Q(), _rq = Q(), _side = V(), _t = V(), _sh = V(), _q = Q(), _v4 = V();
-export function handsToGun(rig) {
+const _gq = Q(), _rq = Q(), _side = V(), _t = V(), _sh = V(), _q = Q(), _v4 = V(), _v5 = V(), liso = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+export function handsToGun(rig, an) {
   if (!rig.gun) return;
   rig.gun.updateMatrixWorld(true);
   wq(rig.gun, _gq); wq(rig.root, _rq);
@@ -107,6 +110,16 @@ export function handsToGun(rig) {
   setHandWorld(rig.bones.hand_r, _q.copy(_gq).multiply(rig.handRel.r));
   if (rig.leftOnGrip) wp(rig.gun, _t).add(_v4.copy(rig.leftOnGrip).add(rig.wristOff.l).applyQuaternion(_gq));
   else wp(rig.gun.userData.fore, _t).add(_v4.set(0.05, -0.09, -0.06).applyQuaternion(_gq));
+  if (rig.faca) {   // mão livre em guarda; correndo, o braço balança
+    const bal = an ? Math.sin(an.fase * Math.PI * 2) * (an.mov || 0) * Math.min(1, (an.sv || 0) / 6) : 0;
+    wp(rig.bones.upperarm_l, _t).add(_v4.set(-0.03, -0.2 - Math.abs(bal) * 0.06, 0.3 + bal * 0.16).applyQuaternion(_rq));
+  }
+  if (an?.pose === 'vence') wp(rig.bones.upperarm_l, _t).add(_v4.set(0.14, 0.44 + Math.abs(Math.sin(an.t * 2.1)) * 0.07, 0.1).applyQuaternion(_rq));
+  if (an?.recDur) {   // recarga: a mão esquerda vai ao pente, desce ao bolso, volta com o novo
+    const r = an.recarga, k = liso(r / 0.16) * (1 - liso((r - 0.74) / 0.18)), q = liso((r - 0.2) / 0.16) * (1 - liso((r - 0.42) / 0.18));
+    _v5.setFromMatrixPosition((rig.gun.userData.mag || rig.gun).matrixWorld).add(_v4.set(0.06, -0.14, -0.04).applyQuaternion(_gq));
+    wp(rig.bones.pelvis, _v4).addScaledVector(_side, 0.2); _v5.lerp(_v4, q); _t.lerp(_v5, k);
+  }
   wp(rig.bones.upperarm_l, _sh); _sh.y -= 0.6; _sh.addScaledVector(_side, 0.35);
   solveArm(rig, 'l', _t, _sh);
   setHandWorld(rig.bones.hand_l, _q.copy(_gq).multiply(rig.leftOnGrip ? rig.handRel.l : rig.leftRel));
@@ -118,12 +131,12 @@ const _p = V(), _a = V(), _b = V(), _d = Q(), _w = Q();
 export function rotateToward(bone, fromW, toW) {
   wp(bone, _p);
   _d.setFromUnitVectors(_a.copy(fromW).sub(_p).normalize(), _b.copy(toW).sub(_p).normalize());
-  bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(_d.multiply(wq(bone, _w)))).normalize();
+  bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(_d.multiply(wq(bone, _w)))).normalize();   // sem isto o erro se acumula quadro a quadro
   bone.updateMatrixWorld(true);
 }
 export function rotateBoneWorld(bone, axisW, ang) {
   _d.setFromAxisAngle(axisW, ang);
-  bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(_d.multiply(wq(bone, _w)))).normalize();
+  bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(_d.multiply(wq(bone, _w)))).normalize();   // sem isto o erro se acumula quadro a quadro
   bone.updateMatrixWorld(true);
 }
 // IK de dois ossos: leva o punho até "target", cotovelo para o lado de "pole" (tudo no mundo)

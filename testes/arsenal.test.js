@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, Client, sleep, WP, M, duel } = require('./apoio.js');
+const { startServer, startWithBots, Client, sleep, WP, M, duel } = require('./apoio.js');
 
 const up = w => ({ t: 'sh', w, d: [[0, 1, 0]] });   // para cima: não acerta ninguém
 const ffa = ['--modo=ffa', '--mapa=arena'];
@@ -23,6 +23,41 @@ test('acessórios: pente, recarga e validação são do servidor', async t => {
   while (fxOf(b, a).length < 2 && performance.now() - t0 < 2500) { a.send(up(0)); await sleep(20); }
   const dt = (performance.now() - t0) / 1000;
   assert.ok(dt > 1.2 && dt < 1.6, `voltou a atirar em ${dt.toFixed(2)} s`);
+});
+
+test('facas: modelo e pintura são validados, vão no snapshot e não mudam as armas', async t => {
+  const { port } = await startWithBots(t, 6, ...ffa);
+  const a = new Client(port, 'A', { lo: { p: 0, s: 5, a: [1, 0, 2], f: 2, fm: 4 } }), b = new Client(port, 'B', { lo: { p: 0, f: 99, fm: -3 } }), velho = new Client(port, 'C');
+  await Promise.all([a.ready(), b.ready(), velho.ready()]);
+  const faca = c => b.row(c.welcome.id).slice(24);
+  assert.deepEqual(faca(a), [2, 4]);
+  assert.equal(b.row(a.welcome.id)[23], 201, 'acessórios continuam no 23');
+  assert.deepEqual(faca(b), [0, 0], 'faca inexistente vira a primeira');
+  assert.deepEqual(faca(velho), [0, 0], 'cliente sem os campos novos');
+  assert.deepEqual([a.msgs.find(m => m.t === 'sp').lo.f, a.msgs.find(m => m.t === 'sp').lo.fm], [2, 4]);
+  assert.deepEqual(a.guns.at(-1), b.guns.at(-1), 'a faca é a mesma arma para todos');
+  const bots = b.snap.p.filter(r => r[12]);
+  assert.equal(new Set(bots.map(r => r[24])).size, WP.KNIVES.length, 'os bots usam todas as facas');
+  assert.ok(new Set(bots.map(r => r[25])).size >= 5, 'bots com a mesma pintura');
+});
+
+test('dados de skins e facas: índices antigos no lugar, campos válidos e efeito liberado cedo', () => {
+  assert.deepEqual(WP.KNIVES.map(k => [k.id, k.unlock]), [['piranha', 1], ['karambit', 2], ['butterfly', 4]]);
+  // o navegador guarda o índice: estes não podem mudar de lugar
+  assert.deepEqual(WP.SKINS.slice(0, 8).map(s => s.id), ['recruta', 'duna', 'asfalto', 'ararinha', 'azulejo', 'fliperama', 'guarana', 'boitata']);
+  assert.deepEqual(WP.CAMOS.slice(0, 10).map(s => s.id), ['fabrica', 'areia', 'mata', 'colmeia', 'azulejo', 'chiclete', 'fliperama', 'placa', 'ouro', 'trovoada']);
+  const pats = ['solido', 'faixas', 'retalhos', 'ondas', 'hexagonos', 'respingos', 'pixels', 'chamas', 'circuito', 'azulejo', 'raios', 'galaxia', 'lava', 'escamas', 'holografico', 'neon', 'cristal'];
+  const fx = ['brasas', 'faiscas', 'petalas', 'vagalumes', 'pixels', 'estrelas'];
+  for (const list of [WP.SKINS, WP.CAMOS]) {
+    assert.equal(new Set(list.map(s => s.id)).size, list.length, 'id repetido');
+    assert.equal(new Set(list.map(s => s.name)).size, list.length, 'nome repetido');
+    for (const s of list) {
+      assert.ok(pats.includes(s.pat) && (!s.fx || fx.includes(s.fx)), s.id);
+      assert.ok(['comum', 'rara', 'epica', 'lendaria'].includes(s.rar) && s.unlock >= 1 && s.unlock <= 40, s.id);
+      if (s.pat !== 'solido') assert.equal(s.cols.length, 3, s.id);
+    }
+    assert.ok(list.some(s => s.fx && s.unlock <= 3), 'nada com efeito nos primeiros níveis');
+  }
 });
 
 test('cano longo mantém o dano mais longe que o silenciador', () => {

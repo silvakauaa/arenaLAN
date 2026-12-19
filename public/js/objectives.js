@@ -49,12 +49,17 @@ on('mort', m => {
 });
 
 const _p = new THREE.Vector3();
+// O marcador não entra embaixo do HUD: placar em cima, vida e munição embaixo, minimapa no canto. Medidas em rem, como no CSS.
+let rem = 16;
+const medeRem = () => { rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; };
+addEventListener('resize', medeRem); medeRem();
 function screenMark(el, x, y, z, extra = '') {
   _p.set(x, y, z).project(camera);
   const behind = _p.z > 1;
   let sx = (_p.x * 0.5 + 0.5) * innerWidth, sy = (-_p.y * 0.5 + 0.5) * innerHeight;
-  if (behind) { sx = innerWidth - sx; sy = innerHeight - 40; }
-  sx = Math.max(30, Math.min(innerWidth - 30, sx)); sy = Math.max(60, Math.min(innerHeight - 60, sy));
+  if (behind) { sx = innerWidth - sx; sy = innerHeight; }
+  sx = Math.max(30, Math.min(innerWidth - 30, sx)); sy = Math.max(7 * rem, Math.min(innerHeight - (sx > innerWidth - 17 * rem ? 19 : 9) * rem, sy));
+  if (sx < 17 * rem && sy < 17 * rem) { if (17 * rem - sx < 17 * rem - sy) sx = 17 * rem; else sy = 17 * rem; }
   el.style.transform = `translate(${sx}px, ${sy}px)`;
   const d = Math.hypot(x - camera.position.x, z - camera.position.z);
   el.dataset.d = `${d.toFixed(0)}m${extra}`;

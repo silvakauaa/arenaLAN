@@ -36,9 +36,12 @@ CONTROLES (todos podem ser trocados em Ajustes > Teclas)
   R recarregar · G granada · V golpe (pelas costas elimina) · 1/2/3 ou roda trocar arma (3 = faca) · I inspecionar arma
   4 radar · 5 morteiro (no ponto da mira) · 6 drone (sequências de abates: 3, 5 e 7)
   Tab placar · T chat geral · Y chat da equipe · F3 desempenho · Esc menu/classes
+  Eliminado: Espaço volta já · 1 a 5 trocam a classe
+  Ao renascer você fica protegido por 1,5 s, ou até atacar
 
 PRÓXIMA PARTIDA
-  No fim de cada partida, vote com 1, 2 ou 3 no próximo modo e mapa. Sem votos ou
+  No fim de cada partida, Espaço pula o pódio e E equipa o que você liberou.
+  Vote com 1, 2 ou 3 no próximo modo e mapa. Sem votos ou
   com empate, segue a rotação quando ela estiver entre as mais votadas.
 
 ARSENAL
@@ -48,8 +51,8 @@ ARSENAL
   Clique numa arma bloqueada para ver como ela é antes de liberar.
 
 SKINS, MISSÕES E MAESTRIA
-  Uniformes e pinturas saem jogando, sem dinheiro real. Cada arma guarda a sua
-  pintura. São 3 missões por dia, e completar as três dá um bônus de XP.
+  Uniformes, pinturas e facas (Piranha, Karambit e Butterfly) saem jogando, sem dinheiro real. Cada arma guarda a sua
+  pintura, e as facas só mudam de aparência. São 3 missões por dia, e completar as três dá um bônus de XP.
   Cada arma tem 5 níveis de maestria (10, 30, 75, 150 e 300 abates), que dão XP
   e liberam pinturas só para ela. Tudo fica salvo no navegador deste PC.
 

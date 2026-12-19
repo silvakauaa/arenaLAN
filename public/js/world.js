@@ -94,8 +94,57 @@ export const mapGroup = new THREE.Group();
 scene.add(mapGroup);
 export function buildMap() {
   for (const c of [...mapGroup.children]) { mapGroup.remove(c); c.geometry?.dispose(); }
+  if (shadowsOn) mapGroup.add(fundoSombra);   // precisa ser o primeiro a entrar no mapa de sombra
   for (const m of montarCenario(WORLD)) mapGroup.add(m);
-  ajustaSol();
+  ajustaSol(); sombraPronta = !shadowsOn;   // no Baixo não há sombra para assar
+}
+// A cidade não se mexe: a sombra dela é desenhada uma vez. Depois, o mapa de sombra nunca é limpo por inteiro
+// (isso custava memória de vídeo a cada quadro): só se restauram os trechos onde havia personagem no quadro anterior.
+let sombraPronta = !shadowsOn, sombraFixa = null, sombraNova = true;
+const TRECHOS = 48, ALCANCE = 4.5;   // m em volta de cada personagem; cobre o corpo caído e a arma
+const trechos = new THREE.InstancedBufferAttribute(new Float32Array(TRECHOS * 4), 4);
+const geoTrecho = new THREE.InstancedBufferGeometry();
+geoTrecho.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+geoTrecho.setAttribute('trecho', trechos); geoTrecho.instanceCount = 0;
+const fundoSombra = new THREE.Mesh(geoTrecho, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
+fundoSombra.frustumCulled = false; fundoSombra.castShadow = true;
+fundoSombra.customDepthMaterial = new THREE.ShaderMaterial({
+  depthFunc: THREE.AlwaysDepth, blending: THREE.NoBlending, toneMapped: false, uniforms: { fixa: { value: null } },
+  vertexShader: 'attribute vec4 trecho; varying vec2 vUv; void main(){ vec2 p = trecho.xy + position.xy * trecho.zw; vUv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }',
+  fragmentShader: '#include <packing>\nuniform sampler2D fixa; varying vec2 vUv; void main(){ vec4 c = texture2D(fixa, vUv); gl_FragColor = c; gl_FragDepth = unpackRGBAToDepth(c); }',
+});
+const limpa = renderer.clear.bind(renderer);
+renderer.clear = (...q) => { if (!sombraFixa || sombraNova || renderer.getRenderTarget() !== sun.shadow.map || !sun.shadow.map) limpa(...q); };
+const _ps = new THREE.Vector3(), anteriores = [];
+const fazSombra = o => o.userData.fazSombra || (o.userData.fazSombra = (() => { let s = false; o.traverse(x => { s ||= x.isMesh && x.castShadow; }); return s; })());
+function marcaTrechos() {
+  const c = sun.shadow.camera, rx = ALCANCE * 2 / (c.right - c.left), ry = ALCANCE * 2 / (c.top - c.bottom);
+  let n = 0;
+  sombraNova = !sun.shadow.map || anteriores.length > TRECHOS;
+  if (sombraNova) trechos.setXYZW(n++, 0, 0, 1, 1);
+  else for (const p of anteriores) trechos.setXYZW(n++, p[0], p[1], rx, ry);
+  geoTrecho.instanceCount = n; trechos.needsUpdate = true;
+  anteriores.length = 0;
+  for (const o of scene.children) if (o !== mapGroup && !o.isLight && o.visible && fazSombra(o)) {
+    _ps.copy(o.position).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);
+    anteriores.push([_ps.x, _ps.y]);
+  }
+}
+function assaSombra() {
+  sombraPronta = true;
+  sombraFixa?.dispose(); sun.shadow.map?.dispose(); sombraFixa = sun.shadow.map = null; geoTrecho.instanceCount = 0; anteriores.length = 0;
+  const cidade = mapGroup.children.filter(m => m !== fundoSombra), some = scene.children.filter(o => o !== mapGroup && !o.isLight && o.visible);
+  for (const m of cidade) m.castShadow = true;
+  for (const o of some) o.visible = false;
+  try {
+    renderer.shadowMap.needsUpdate = true;
+    renderer.render(scene, camera);
+    sombraFixa = sun.shadow.map; sun.shadow.map = null;   // o three cria outro mapa, igual, para os personagens
+    if (sombraFixa) fundoSombra.customDepthMaterial.uniforms.fixa.value = sombraFixa.texture;
+  } finally {   // aconteça o que acontecer, ninguém fica invisível
+    for (const m of cidade) m.castShadow = !sombraFixa;
+    for (const o of some) o.visible = true;
+  }
 }
 // o mapa de sombra cobre o mapa inteiro, justo na direção da luz: não treme e não precisa seguir o jogador
 function ajustaSol() {
@@ -138,14 +187,13 @@ addEventListener('resize', () => {
   composer?.setSize(innerWidth, innerHeight);
 });
 
-let quadro = 0;
 renderer.info.autoReset = false;
 const info = { calls: 0, triangles: 0, points: 0, lines: 0 };
 export function render(dt, time) {
   Object.assign(info, renderer.info.render); renderer.info.reset();
-  TEMPO.value = time % 1000;
-  // a sombra dos personagens se atualiza em quadros alternados no Médio
-  if (P.shadows && (POS || quadro++ % 2 === 0)) renderer.shadowMap.needsUpdate = true;
+  TEMPO.value = performance.now() / 1000 % 1000;
+  if (!sombraPronta) assaSombra();
+  if (shadowsOn) { marcaTrechos(); renderer.shadowMap.needsUpdate = true; }
   scene.userData.antes?.();   // gancho dos testes: reposiciona a câmera para as fotos
   sky.position.copy(camera.position);
   if (composer) composer.render(dt);
@@ -160,5 +208,6 @@ export function render(dt, time) {
     veuMat.uniforms.dano.value = post.damage; veuMat.uniforms.clarao.value = post.flash;
     renderer.autoClear = false; renderer.render(veu, veuCam);
   }
+  renderer.autoClear = true;   // o menu desenha com o mesmo renderer e precisa da tela limpa
 }
 export function stats() { return info; }

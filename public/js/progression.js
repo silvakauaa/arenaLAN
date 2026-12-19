@@ -1,6 +1,6 @@
 // Progressão do jogador: XP, nível, estatísticas, maestria por arma e skins liberadas. Salva só no navegador.
 import { G, on, emit } from './state.js';
-import { WEAPONS, GRENADES, PERKS, SKINS, CAMOS, ATTACHMENTS } from '../shared/weapons.js';
+import { WEAPONS, GRENADES, PERKS, SKINS, CAMOS, ATTACHMENTS, KNIVES } from '../shared/weapons.js';
 
 const KEY = 'arena-prog-v1';
 export const MAX_LEVEL = 40;
@@ -13,7 +13,8 @@ export const PROG = (() => {
   return { ...base, daily: null, ...p, medals: { ...p.medals }, w: { ...p.w } };
 })();
 export const saveProg = () => { try { localStorage.setItem(KEY, JSON.stringify(PROG)); } catch { /* navegador sem espaço: segue jogando */ } };
-export const xpForLevel = n => 600 + (n - 1) * 220;   // XP para ir do nível n ao n+1
+// XP para ir do nível n ao n+1. Os dois primeiros são curtos: a karambit sai já na primeira partida.
+export const xpForLevel = n => [0, 300, 550][n] ?? 600 + (n - 1) * 220;
 export function levelInfo(xp = PROG.xp) {
   let lvl = 1, rest = xp;
   while (lvl < MAX_LEVEL && rest >= xpForLevel(lvl)) { rest -= xpForLevel(lvl); lvl++; }
@@ -29,6 +30,7 @@ export const UNLOCKS = [
   ...ATTACHMENTS.flat().map(item => ({ kind: 'Acessório', item })),
   ...GRENADES.map(item => ({ kind: 'Granada', item })),
   ...PERKS.map(item => ({ kind: 'Vantagem', item })),
+  ...KNIVES.map(item => ({ kind: 'Faca', item })),
   ...SKINS.map(item => ({ kind: 'Uniforme', item })),
   ...CAMOS.map(item => ({ kind: 'Pintura', item })),
 ].filter(u => u.item.unlock > 1).sort((a, b) => a.item.unlock - b.item.unlock);
@@ -53,7 +55,7 @@ export function camoUnlocked(i, weaponId) {
 }
 
 // ---------- Ganhos
-export const RUN = { xp: 0, kills: 0, goals: [] };   // resumo desta partida, para a tela de fim
+export const RUN = { xp: 0, kills: 0, goals: [], items: [] };   // resumo desta partida, para a tela de fim
 export function addXp(n) {
   const before = level();
   PROG.xp += n; RUN.xp += n;
@@ -61,6 +63,7 @@ export function addXp(n) {
   if (after > before) {
     const items = UNLOCKS.filter(u => u.item.unlock > before && u.item.unlock <= after);
     RUN.goals.push(`Nível ${after}`, ...items.map(u => u.item.name));
+    RUN.items.push(...items);
     emit('levelup', { lvl: after, items });
   }
   saveProg();
@@ -81,6 +84,7 @@ on('kill', m => {
       if (now > before) {
         const r = MASTERY[now - 1], camo = CAMOS.find(c => c.id === r.camo) || null;
         RUN.goals.push(`Maestria ${now}: ${W.name}`);
+        if (camo && !unlocked(camo)) RUN.items.push({ kind: 'Pintura', item: camo, gun: W.id });
         emit('maestria', { W, lvl: now, camo, xp: r.xp });
         addXp(r.xp);
       }
@@ -95,4 +99,4 @@ on('end', m => {
   if (iWon(m)) PROG.wins++;
   saveProg();
 });
-on('mapready', () => { RUN.xp = 0; RUN.kills = 0; RUN.goals = []; });
+on('mapready', () => { RUN.xp = 0; RUN.kills = 0; RUN.goals = []; RUN.items = []; });

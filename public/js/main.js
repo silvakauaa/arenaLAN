@@ -19,6 +19,7 @@ import { showMenu, hideMenu, currentLoadout, menuOpen } from './menu.js';
 import { VM } from './viewmodel.js';
 import './progression.js';
 import { renderVitrine } from './vitrine.js';
+import { cenaFinal, updateFinal } from './final.js';
 
 // carrega modelos/texturas (com progresso) e monta o mapa de fundo do menu
 await loadAssets(p => { $('loadFill').style.transform = `scaleX(${p})`; });
@@ -151,9 +152,9 @@ function frame() {
   }
   scene.userData.camPos = camera.position;
   FX.update(dt);
-  updateHud(dt);
+  updateHud(dt); updateFinal();
   AU.setListener(camera);
-  if (menuOpen()) renderVitrine(dt); else render(dt, G.nowS);   // menu aberto: só a vitrine é desenhada
+  if (menuOpen()) renderVitrine(dt); else if (cenaFinal()) renderVitrine(dt, cenaFinal() !== 'novo'); else render(dt, G.nowS);   // menu e fim de partida: só a vitrine é desenhada
 }
 frame();
 addEventListener('beforeunload', () => saveSettings());

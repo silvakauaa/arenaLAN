@@ -49,3 +49,22 @@ test('missões: três por dia, iguais para a mesma data, e contam uma vez', asyn
   P.PROG.daily.day = '2020-01-01';
   assert.ok(D.today().every(m => m.got === 0 && !m.done));
 });
+
+test('itens liberados na partida ficam na lista da tela de fim, e o começo rende rápido', async () => {
+  const st = await import('../public/js/state.js'), P = await import('../public/js/progression.js');
+  assert.equal(P.levelInfo(299).lvl, 1); assert.equal(P.levelInfo(300).lvl, 2); assert.equal(P.levelInfo(850).lvl, 3);
+  assert.ok(P.UNLOCKS.some(u => u.kind === 'Faca' && u.item.id === 'karambit' && u.item.unlock === 2));
+  st.emit('mapready', {});
+  assert.deepEqual(P.RUN.items, []);
+  const lvl = P.level(), next = P.UNLOCKS.find(u => u.item.unlock > lvl);
+  let need = 0; while (P.levelInfo(P.PROG.xp + need).lvl < next.item.unlock) need += 10;
+  P.addXp(need);
+  assert.ok(P.RUN.items.some(u => u.item === next.item));
+});
+
+test('ordem do placar: o vencedor abre a lista em todos os modos', async () => {
+  const { ranking } = await import('../public/js/state.js');
+  const r = (id, k, d, pts, passo) => Object.assign(Array(26).fill(0), { 0: id, 10: k, 11: d, 17: pts, 22: passo });
+  const L = [r(1, 5, 1, 900, 3), r(2, 9, 4, 800, 2), r(3, 7, 0, 850, 12)], ids = (m, w) => ranking(L, m, w).map(x => x[0]).join('');
+  assert.equal(ids('ffa'), '231'); assert.equal(ids('tdm'), '132'); assert.equal(ids('gg'), '312'); assert.equal(ids('ffa', 1), '123');
+});
