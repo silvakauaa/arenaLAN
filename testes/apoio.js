@@ -30,7 +30,7 @@ class Client {
     this.closed = new Promise(ok => { this.ws.onclose = ok; });
     this.ws.onmessage = e => {
       const m = JSON.parse(e.data);
-      if (m.t === 's') this.snap = m; else this.msgs.push(m);
+      if (m.t === 's') this.snap = m; else { if (m.t === 'end') m.snap = this.snap; this.msgs.push(m); }   // end.snap: o placar que o jogador vê no fim
       if (m.t === 'w') this.welcome = m;
       if (m.t === 'sp' || m.t === 'cor') this.pos = { x: m.x, y: m.y, z: m.z };
       if (m.t === 'sp' || m.t === 'gun') this.guns = m.guns;

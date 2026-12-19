@@ -50,6 +50,8 @@ test('a corrida inteira: avança a cada abate, rebaixa na faca e termina na últ
   }
   const end = await v.got('end');
   assert.equal(end.win, 'A'); assert.equal(end.wid, a.welcome.id);
+  const eu = end.snap.p.find(r => r[0] === a.welcome.id);
+  assert.deepEqual([end.snap.st, eu[10], eu[17]], ['end', end.mvp.k, end.mvp.s], 'o placar do fim já conta o último abate');
 });
 
 test('bots jogam a Corrida Armada e avançam', { timeout: 90000 }, async t => {

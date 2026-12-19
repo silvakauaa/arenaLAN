@@ -1035,6 +1035,7 @@ function endMatch() {
     p.alive = false;
   }
   openVote();
+  broadcast(snapshot(t));   // o placar final já com o último abate, antes de o cliente desenhar a tela de fim
   broadcast({ t: 'end', vote: vote ? vote.opts.map(o => ({ mode: MODES[o.mode].name, map: mapName(o.map) })) : null, win: winner, team: winTeam, wid: MODES[mode].teams ? 0 : first?.id ?? 0, mvp: mvp ? { id: mvp.id, name: mvp.name, k: mvp.k, d: mvp.d, s: mvp.score } : null,
               next: { mode: MODES[modeList[(rot + 1) % modeList.length]].name, map: MAP_LIST.find(m => m.id === mapList[(rot + 1) % mapList.length])?.name } });
 }
