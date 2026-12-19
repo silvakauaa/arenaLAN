@@ -1,185 +1,143 @@
-// Rig do soldado (manequim CC0 da Quaternius) usado em 3ª pessoa e nos braços em 1ª pessoa.
+// Esqueleto do soldado (ossos e animações CC0 da Quaternius); o corpo é modelado por código em characters.js.
 // - Pernas: clipes de locomoção sem os ossos do tronco; tronco/braços: pose de mira sem os ossos das pernas.
-// - Arma presa à mão direita, encaixe calculado a partir da própria pose de mira (sem números mágicos por arma além da empunhadura).
-// - Mão esquerda vai ao guarda-mão por IK analítica de dois ossos.
+// - Arma presa ao peito; as duas mãos chegam nela por IK de dois ossos.
 import * as THREE from 'three';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
-const UPPER = /^(spine_0[23]|neck_01|Head|clavicle_[lr]|upperarm_[lr]|lowerarm_[lr]|hand_[lr]|(index|middle|pinky|ring|thumb)_0\d(_leaf)?_[lr])$/;
-const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
-const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const UPPER = /^(spine_0[23]|neck_01|Head|clavicle_[lr]|upperarm_[lr]|lowerarm_[lr]|hand_[lr]|(middle|thumb)_01_[lr])$/;
+const DEDOS = /^(index|middle|pinky|ring|thumb)_0\d(_leaf)?_[lr]$|_leaf/;
+const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+// posição/rotação no mundo lidas da matriz já calculada (getWorldPosition recalcula todos os pais a cada chamada)
+export const wp = (o, out = V()) => out.setFromMatrixPosition(o.matrixWorld);
+export const wq = (o, out = Q()) => out.setFromRotationMatrix(o.matrixWorld);
 
-// Separa os clipes em "parte de baixo" (locomoção) e "parte de cima" (mira), para não brigarem pelos mesmos ossos.
 function splitClip(clip, upper) {
   const tracks = clip.tracks.filter(t => UPPER.test(t.name.split('.')[0]) === upper);
   return new THREE.AnimationClip(clip.name + (upper ? '_cima' : '_baixo'), clip.duration, tracks);
 }
 export function prepareTemplate(gltf) {
-  const clips = {};
-  for (const c of gltf.animations) clips[c.name] = c;
+  const scene = gltf.scene, fora = [];
+  // sem a malha original e sem os dedos (a luva é uma peça só): 27 ossos em vez de 65
+  scene.traverse(o => { if (o.isSkinnedMesh || (o.isBone && DEDOS.test(o.name) && !/^(middle|thumb)_01_[lr]$/.test(o.name))) fora.push(o); });
+  for (const o of fora) o.parent?.remove(o);
+  scene.updateMatrixWorld(true);
+  const nomes = [], inversas = [];
+  scene.traverse(o => { if (o.isBone) { nomes.push(o.name); inversas.push(o.matrixWorld.clone().invert()); } });
+  const tem = new Set(nomes), clips = {};
+  for (const c of gltf.animations) { c.tracks = c.tracks.filter(t => tem.has(t.name.split('.')[0]) && !t.name.endsWith('.scale')); clips[c.name] = c; }
   const lower = {}, upper = {};
-  for (const n of ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Jump_Loop'])
-    if (clips[n]) lower[n] = splitClip(clips[n], false);
-  for (const n of ['Pistol_Aim_Neutral', 'Pistol_Idle_Loop', 'Pistol_Reload', 'Sprint_Loop'])
-    if (clips[n]) upper[n] = splitClip(clips[n], true);
-  return { scene: gltf.scene, clips, lower, upper };
+  for (const n of ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Jump_Loop']) if (clips[n]) lower[n] = splitClip(clips[n], false);
+  if (clips.Pistol_Aim_Neutral) upper.Pistol_Aim_Neutral = splitClip(clips.Pistol_Aim_Neutral, true);
+  return { scene, lower, upper, inversas, indice: Object.fromEntries(nomes.map((n, i) => [n, i])) };
 }
 
-// cria uma cópia independente (esqueleto próprio) com materiais recoloridos
-export function createRig(T, colors) {
-  const root = SkeletonUtils.clone(T.scene);
-  const bones = {};
-  const meshes = [];
-  root.traverse(o => {
-    if (o.isBone) bones[o.name] = o;
-    if (o.isSkinnedMesh) {
-      meshes.push(o);
-      o.userData.joints = /Joint/i.test([].concat(o.material)[0]?.name || '');
-      o.material = new THREE.MeshStandardMaterial({ color: o.userData.joints ? colors.joints : colors.main, roughness: 0.85, metalness: 0.02 });
-      o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false;
-    }
-  });
-  const mixer = new THREE.AnimationMixer(root);
-  const act = (clip, w = 0) => { const a = mixer.clipAction(clip); a.setEffectiveWeight(w); a.play(); return a; };
-  const lower = {}, upper = {};
-  for (const [n, c] of Object.entries(T.lower)) lower[n] = act(c, n === 'Idle_Loop' ? 1 : 0);
-  for (const [n, c] of Object.entries(T.upper)) upper[n] = act(c, n === 'Pistol_Aim_Neutral' ? 1 : 0);
-  return { root, bones, meshes, mixer, lower, upper, gun: null, gunSpec: null, lowW: { Idle_Loop: 1 }, upW: { Pistol_Aim_Neutral: 1 } };
+// cópia independente do esqueleto, vestida com a geometria dada: uma malha por material
+export function createRig(T, geometria, materiais) {
+  const root = T.scene.clone(true), bones = {}, lista = [];
+  root.traverse(o => { if (o.isBone) { bones[o.name] = o; lista[T.indice[o.name]] = o; } });
+  const esq = new THREE.Skeleton(lista, T.inversas);
+  const meshes = materiais.map(m => { const s = new THREE.SkinnedMesh(geometria, m); s.bind(esq, new THREE.Matrix4()); s.frustumCulled = false; root.add(s); return s; });
+  const mixer = new THREE.AnimationMixer(root), lower = {}, upper = {};
+  const act = clip => { const a = mixer.clipAction(clip); a.play(); return a; };
+  for (const [n, c] of Object.entries(T.lower)) lower[n] = act(c);
+  for (const [n, c] of Object.entries(T.upper)) upper[n] = act(c);
+  return { root, bones, meshes, mixer, lower, upper, gun: null, lowW: { Idle_Loop: 1 } };
 }
-export function setColors(rig, colors) {
-  for (const m of rig.meshes) m.material.color.set(m.userData.joints ? colors.joints : colors.main);
-}
-
-// pesos-alvo suavizados (crossfade contínuo)
-export function blend(rig, group, targets, dt, speed = 8) {
-  const actions = rig[group], cur = group === 'lower' ? rig.lowW : rig.upW;
-  for (const n of Object.keys(actions)) {
+// pesos-alvo suavizados (crossfade contínuo); ações com peso zero ficam desligadas e não custam nada
+export function blend(rig, targets, dt, speed = 8) {
+  const cur = rig.lowW;
+  for (const n in rig.lower) {
     const t = targets[n] || 0, c = cur[n] || 0;
-    cur[n] = c + (t - c) * Math.min(1, dt * speed);
-    actions[n].setEffectiveWeight(cur[n]);
+    let w = c + (t - c) * Math.min(1, dt * speed); if (w < 0.01 && !t) w = 0;
+    cur[n] = w; rig.lower[n].enabled = w > 0; rig.lower[n].setEffectiveWeight(w);
   }
 }
 
-// ---------- Arma
-// spec: { grip, fore, muzzle, sight, mag: [x,y,z] no modelo (cano para +X, cima +Y, origem = empunhadura); len: metros; pistol: bool }
-// A arma fica presa ao peito (spine_03). Fuzis: empunhadura ~0,27 m à frente do ombro direito (coronha no ombro).
-// Pistola: empunhadura onde a pose de mira deixa a palma direita. As mãos vão até a arma por IK a cada quadro.
-export function attachGun(rig, gunScene, spec) {
-  if (rig.gun) rig.gun.parent?.remove(rig.gun);
+// ---------- Arma (montaArma de armas3d.js: cano para -Z, origem na empunhadura)
+export function attachGun(rig, modelo) {
+  rig.gun?.parent?.remove(rig.gun);
   const holder = new THREE.Group();
-  const model = gunScene.clone(true);
-  const box = new THREE.Box3().setFromObject(model);
-  const s = spec.len / (box.max.x - box.min.x);
-  model.scale.setScalar(s);
-  model.rotation.y = -Math.PI / 2;           // +X do modelo -> +Z (frente do rig)
-  // rotação Y de -90°: (x, y, z) do modelo vira (-z, y, x); a empunhadura vai para a origem do holder
-  model.position.set(spec.grip[2] * s, -spec.grip[1] * s, -spec.grip[0] * s);
-  holder.add(model);
-  rig.gun = holder; rig.gunModel = model; rig.gunSpec = spec;
-  for (const k of ['fore', 'muzzle', 'sight', 'mag']) {
-    if (!spec[k]) continue;
-    const o = new THREE.Object3D(); o.position.set(...spec[k]); model.add(o); holder.userData[k] = o;
-  }
+  modelo.position.set(0, 0, 0); modelo.rotation.set(0, Math.PI, 0);   // o esqueleto olha para +Z
+  holder.add(modelo);
+  rig.gun = holder; rig.pistola = !!modelo.userData.pistola;
+  for (const k of ['fore', 'muzzle', 'sight', 'mag']) holder.userData[k] = modelo.userData[k];
   calibrate(rig);
   return holder;
 }
 function calibrate(rig) {
   const r = rig.root, b = rig.bones, spine = b.spine_03;
-  for (const a of Object.values(rig.lower)) a.setEffectiveWeight(0);
-  for (const a of Object.values(rig.upper)) a.setEffectiveWeight(0);
-  rig.lower.Idle_Loop?.setEffectiveWeight(1); rig.lowW = { Idle_Loop: 1 };
-  rig.upper.Pistol_Aim_Neutral?.setEffectiveWeight(1); rig.upW = { Pistol_Aim_Neutral: 1 };
+  for (const n in rig.lower) { const a = rig.lower[n].reset(); a.enabled = n === 'Idle_Loop'; a.setEffectiveWeight(a.enabled ? 1 : 0); a.play(); }
+  rig.lowW = { Idle_Loop: 1 };
+  for (const n in rig.upper) rig.upper[n].reset().setEffectiveWeight(1).play();
   rig.mixer.update(0);
-  r.updateMatrixWorld(true);
-  const rootQ = r.getWorldQuaternion(new THREE.Quaternion());
-  const palm = side => b['hand_' + side].getWorldPosition(new THREE.Vector3()).lerp(b['middle_01_' + side].getWorldPosition(new THREE.Vector3()), 0.7);
-  let grip;
-  if (rig.gunSpec.pistol) grip = palm('r');
-  else grip = b.upperarm_r.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.07, -0.13, 0.27).applyQuaternion(rootQ));
-  // pose de repouso da arma no espaço do peito
+  r.updateWorldMatrix(true, true);
+  const rootQ = wq(r);
+  const palm = side => wp(b['hand_' + side]).lerp(wp(b['middle_01_' + side]), 0.7);
+  // fuzis: empunhadura ~0,27 m à frente do ombro direito (coronha no ombro); pistola: onde a pose deixa a palma
+  const grip = rig.pistola ? palm('r') : wp(b.upperarm_r).add(V().set(0.07, -0.13, 0.27).applyQuaternion(rootQ));
   spine.add(rig.gun);
   rig.gun.position.copy(spine.worldToLocal(grip.clone()));
-  rig.gun.quaternion.copy(spine.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rootQ));
-  rig.holdPos = rig.gun.position.clone(); rig.holdQuat = rig.gun.quaternion.clone();
-  // orientação de cada mão relativa à arma, e do punho em relação à palma (no referencial da arma)
+  rig.gun.quaternion.copy(wq(spine).invert().multiply(rootQ));
   const inv = rootQ.clone().invert();
   rig.handRel = {}; rig.wristOff = {};
   for (const side of ['r', 'l']) {
-    rig.handRel[side] = inv.clone().multiply(b['hand_' + side].getWorldQuaternion(new THREE.Quaternion()));
-    rig.wristOff[side] = b['hand_' + side].getWorldPosition(new THREE.Vector3()).sub(palm(side)).applyQuaternion(inv);
+    rig.handRel[side] = inv.clone().multiply(wq(b['hand_' + side]));
+    rig.wristOff[side] = wp(b['hand_' + side]).sub(palm(side)).applyQuaternion(inv);
   }
-  // na pistola a mão esquerda envolve a direita: alvo = palma esquerda relativa à empunhadura
-  rig.leftOnGrip = rig.gunSpec.pistol ? palm('l').sub(grip).applyQuaternion(inv) : null;
-  const hl = b.hand_l, hlq = hl.getWorldQuaternion(new THREE.Quaternion()).invert(), hp = hl.getWorldPosition(new THREE.Vector3());
-  rig.lhLocal = {
-    f: b.middle_01_l.getWorldPosition(new THREE.Vector3()).sub(hp).normalize().applyQuaternion(hlq),
-    t: b.thumb_01_l.getWorldPosition(new THREE.Vector3()).sub(hp).normalize().applyQuaternion(hlq),
-  };
+  rig.leftOnGrip = rig.pistola ? palm('l').sub(grip).applyQuaternion(inv) : null;
+  const hlq = wq(b.hand_l).invert(), hp = wp(b.hand_l);
+  const loc = { f: wp(b.middle_01_l).sub(hp).normalize().applyQuaternion(hlq), t: wp(b.thumb_01_l).sub(hp).normalize().applyQuaternion(hlq) };
+  // orientação fixa da mão esquerda sob o guarda-mão, no referencial da arma
+  rig.leftRel = basisQuat(loc, V().set(-1, 0.35, 0.1).normalize(), V().set(-0.3, 0.2, 1).normalize());
 }
-// Leva as mãos até a arma (chamar depois do mixer e de mexer no holder). w = peso da mão esquerda (0 solta).
-export function handsToGun(rig, wLeft = 1, leftExtra = null) {
-  if (!rig.gun) return;
-  rig.root.updateMatrixWorld(true);
-  const gq = rig.gun.getWorldQuaternion(new THREE.Quaternion());
-  const rq = rig.root.getWorldQuaternion(new THREE.Quaternion());
-  const grip = rig.gun.getWorldPosition(new THREE.Vector3());
-  const side = new THREE.Vector3(1, 0, 0).applyQuaternion(rq), down = new THREE.Vector3(0, -1, 0);
-  // mão direita
-  const wr = grip.clone().add(rig.wristOff.r.clone().applyQuaternion(gq));
-  const shR = rig.bones.upperarm_r.getWorldPosition(new THREE.Vector3());
-  solveArm(rig, 'r', wr, shR.clone().addScaledVector(down, 0.6).addScaledVector(side, -0.35));
-  setHandWorld(rig.bones.hand_r, gq.clone().multiply(rig.handRel.r));
-  // mão esquerda
-  if (wLeft > 0) {
-    let target;
-    if (rig.leftOnGrip) target = grip.clone().add(rig.leftOnGrip.clone().applyQuaternion(gq));
-    else target = rig.gun.userData.fore.getWorldPosition(new THREE.Vector3());
-    if (leftExtra) target.add(leftExtra);
-    // fuzil: punho esquerdo abaixo e um pouco à esquerda/atrás do guarda-mão (palma sobe e envolve)
-    const wl = target.add((rig.leftOnGrip ? rig.wristOff.l.clone() : new THREE.Vector3(0.05, -0.09, -0.06)).applyQuaternion(gq));
-    if (wLeft < 1) wl.lerp(rig.bones.hand_l.getWorldPosition(new THREE.Vector3()), 1 - wLeft);
-    const shL = rig.bones.upperarm_l.getWorldPosition(new THREE.Vector3());
-    solveArm(rig, 'l', wl, shL.clone().addScaledVector(down, 0.6).addScaledVector(side, 0.35));
-    if (rig.leftOnGrip) setHandWorld(rig.bones.hand_l, gq.clone().multiply(rig.handRel.l));
-    else setHandWorld(rig.bones.hand_l, basisQuat(rig.lhLocal, new THREE.Vector3(-1, 0.35, 0.1).normalize().applyQuaternion(gq),
-                                                     new THREE.Vector3(-0.3, 0.2, 1).normalize().applyQuaternion(gq)));
-  }
-}
-// rotação (mundo) que leva as direções locais (dedos f, polegar t) às direções desejadas fW, tW
+// rotação que leva as direções locais (dedos f, polegar t) às desejadas
 function basisQuat(loc, fW, tW) {
-  const mk = (f, t) => { const x = f.clone().normalize(), z = new THREE.Vector3().crossVectors(x, t).normalize(), y = new THREE.Vector3().crossVectors(z, x);
-                         return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
+  const mk = (f, t) => { const x = f.clone().normalize(), z = V().crossVectors(x, t).normalize(), y = V().crossVectors(z, x); return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
   return mk(fW, tW).multiply(mk(loc.f, loc.t).invert());
 }
-function setHandWorld(bone, q) {
-  const pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-  bone.quaternion.copy(pq.invert().multiply(q));
+// Leva as mãos até a arma (chamar com as matrizes em dia). Reusa vetores: roda para cada soldado a cada quadro.
+const _gq = Q(), _rq = Q(), _side = V(), _t = V(), _sh = V(), _q = Q(), _v4 = V();
+export function handsToGun(rig) {
+  if (!rig.gun) return;
+  rig.gun.updateMatrixWorld(true);
+  wq(rig.gun, _gq); wq(rig.root, _rq);
+  _side.set(1, 0, 0).applyQuaternion(_rq);
+  wp(rig.gun, _t).add(_v4.copy(rig.wristOff.r).applyQuaternion(_gq));
+  wp(rig.bones.upperarm_r, _sh); _sh.y -= 0.6; _sh.addScaledVector(_side, -0.35);
+  solveArm(rig, 'r', _t, _sh);
+  setHandWorld(rig.bones.hand_r, _q.copy(_gq).multiply(rig.handRel.r));
+  if (rig.leftOnGrip) wp(rig.gun, _t).add(_v4.copy(rig.leftOnGrip).add(rig.wristOff.l).applyQuaternion(_gq));
+  else wp(rig.gun.userData.fore, _t).add(_v4.set(0.05, -0.09, -0.06).applyQuaternion(_gq));
+  wp(rig.bones.upperarm_l, _sh); _sh.y -= 0.6; _sh.addScaledVector(_side, 0.35);
+  solveArm(rig, 'l', _t, _sh);
+  setHandWorld(rig.bones.hand_l, _q.copy(_gq).multiply(rig.leftOnGrip ? rig.handRel.l : rig.leftRel));
+}
+const _pq = Q();
+function setHandWorld(bone, q) { bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(q)); bone.updateMatrixWorld(true); }
+// gira o osso para que a direção osso→de aponte para osso→para (pontos no mundo)
+const _p = V(), _a = V(), _b = V(), _d = Q(), _w = Q();
+export function rotateToward(bone, fromW, toW) {
+  wp(bone, _p);
+  _d.setFromUnitVectors(_a.copy(fromW).sub(_p).normalize(), _b.copy(toW).sub(_p).normalize());
+  bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(_d.multiply(wq(bone, _w))));
   bone.updateMatrixWorld(true);
 }
-// ---------- IK de dois ossos (braço): leva o punho até "target" (mundo), cotovelo para o lado de "pole" (mundo)
-function rotateToward(bone, fromW, toW) {
-  const p = bone.getWorldPosition(_v3);
-  const a = _v1.copy(fromW).sub(p).normalize(), b = _v2.copy(toW).sub(p).normalize();
-  const d = _q1.setFromUnitVectors(a, b);
-  const wq = bone.getWorldQuaternion(_q2);
-  const pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-  bone.quaternion.copy(pq.invert().multiply(d.multiply(wq)));
+export function rotateBoneWorld(bone, axisW, ang) {
+  _d.setFromAxisAngle(axisW, ang);
+  bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(_d.multiply(wq(bone, _w))));
   bone.updateMatrixWorld(true);
 }
-export function solveArm(rig, side, target, pole) {
+// IK de dois ossos: leva o punho até "target", cotovelo para o lado de "pole" (tudo no mundo)
+const _A = V(), _B = V(), _C = V(), _dir = V(), _bend = V(), _elb = V(), _fim = V();
+function solveArm(rig, side, target, pole) {
   const up = rig.bones['upperarm_' + side], lo = rig.bones['lowerarm_' + side], ha = rig.bones['hand_' + side];
-  up.updateMatrixWorld(true);
-  const A = up.getWorldPosition(new THREE.Vector3()), B = lo.getWorldPosition(new THREE.Vector3()), C = ha.getWorldPosition(new THREE.Vector3());
-  const l1 = A.distanceTo(B), l2 = B.distanceTo(C);
-  const toT = target.clone().sub(A), dist = Math.min(Math.max(toT.length(), 0.05), l1 + l2 - 1e-3);
-  const dir = toT.normalize();
-  const cosA = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
-  const angA = Math.acos(Math.max(-1, Math.min(1, cosA)));
-  const pd = pole.clone().sub(A);
-  const bend = pd.sub(dir.clone().multiplyScalar(pd.dot(dir))).normalize();
-  const elbow = A.clone().addScaledVector(dir, Math.cos(angA) * l1).addScaledVector(bend, Math.sin(angA) * l1);
-  rotateToward(up, B, elbow);
-  const C2 = ha.getWorldPosition(new THREE.Vector3());
-  rotateToward(lo, C2, A.clone().addScaledVector(dir, dist));
+  wp(up, _A); wp(lo, _B); wp(ha, _C);
+  const l1 = _A.distanceTo(_B), l2 = _B.distanceTo(_C);
+  _dir.copy(target).sub(_A);
+  const dist = Math.min(Math.max(_dir.length(), 0.05), l1 + l2 - 1e-3); _dir.normalize();
+  const ang = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist))));
+  _bend.copy(pole).sub(_A); _bend.addScaledVector(_dir, -_bend.dot(_dir)).normalize();
+  _elb.copy(_A).addScaledVector(_dir, Math.cos(ang) * l1).addScaledVector(_bend, Math.sin(ang) * l1);
+  _fim.copy(_A).addScaledVector(_dir, dist);
+  rotateToward(up, _B, _elb);
+  rotateToward(lo, wp(ha, _C), _fim);
 }
-export const pointOf = (rig, k, out = new THREE.Vector3()) => (rig.gun?.userData[k] ? rig.gun.userData[k].getWorldPosition(out) : out);
