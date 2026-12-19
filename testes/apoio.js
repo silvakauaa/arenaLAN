@@ -12,7 +12,7 @@ const freePort = () => new Promise((ok, no) => {
 const startServer = (t, ...extra) => startWithBots(t, 0, ...extra);
 async function startWithBots(t, bots, ...extra) {
   const port = await freePort();
-  const p = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), String(port), String(bots), 'normal', '--sem-navegador', '--sem-anuncio', ...extra]);
+  const p = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), String(port), String(bots), 'normal', '--sem-navegador', '--sem-anuncio', ...(extra.some(x => x.startsWith('--protecao')) ? [] : ['--protecao=0']), ...extra]);   // sem proteção ao renascer, para os testes de dano não esperarem
   let log = '';
   t.after(() => p.kill());
   await new Promise((ok, no) => {

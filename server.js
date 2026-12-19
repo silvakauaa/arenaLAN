@@ -35,14 +35,15 @@ const TICK_MS = 1000 / TICK_HZ;
 const LAG_MS = Math.max(0, Number(argVal('lag')) || 0);   // --lag=ms simula latência em cada sentido
 const STATS = process.argv.includes('--stats');
 const ANNOUNCE = cfg.anunciarNaRede !== false && !process.argv.includes('--sem-anuncio');
-const RESPAWN_TIME = 3.5, END_TIME = 12;
+const RESPAWN_TIME = 3.5, QUICK_RESPAWN = 1.6, END_TIME = 12;   // QUICK: espera mínima de quem pede para voltar logo
+const SAFE_TIME = Math.max(0, Number(argVal('protecao') ?? 1.5)) || 0;   // segundos sem levar dano ao renascer; acaba antes se a pessoa atacar
 const PING_MS = 2000, DEAD_MS = 8000;        // ping do WebSocket; sem nenhum byte por DEAD_MS a conexão é dada como morta
 const REJOIN_S = 60;                         // por quanto tempo guarda o placar de quem caiu
 const MAX_BACKLOG = 64 * 1024;               // bytes parados no socket: acima disso pula snapshots (o próximo já traz tudo)
 
 const MODES = {
-  ffa: { name: 'Todos contra todos', teams: false, limit: Number(cfg.limiteAbates || 25), time: 300 },
-  tdm: { name: 'Mata-mata em equipe', teams: true, limit: Number(cfg.limiteEquipe || 75), time: 480 },
+  ffa: { name: 'Todos contra todos', teams: false, limit: Number(argVal('limite') || cfg.limiteAbates || 25), time: 300 },
+  tdm: { name: 'Mata-mata em equipe', teams: true, limit: Number(argVal('limite') || cfg.limiteEquipe || 75), time: 480 },
   dom: { name: 'Dominação', teams: true, limit: 200, time: 540 },
   kc: { name: 'Confirmação', teams: true, limit: 50, time: 480 },
   gg: { name: 'Corrida Armada', teams: false, limit: GUNGAME.length, time: 480 },
@@ -207,7 +208,7 @@ function sanitizeLoadout(lo) {
 function newPlayer(name, color, conn, bot, lo) {
   const p = { id: nextId++, name, color, conn, bot, team: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
               ps: 0, lean: 0, sprint: 0, hp: 100, alive: false, k: 0, d: 0, score: 0, streak: 0, step: 0, avail: new Set(),
-              lo: sanitizeLoadout(lo), nextLo: null, guns: [], cur: 0, nadeCount: 0, respawnAt: 0, lastKiller: 0,
+              lo: sanitizeLoadout(lo), nextLo: null, guns: [], cur: 0, nadeCount: 0, respawnAt: 0, diedAt: -9, safeUntil: 0, lastKiller: 0,
               token: '', nextMelee: 0, recentKills: [], dmgBy: new Map(), firedAt: -9, hist: [], lastSt: null, viol: 0, onGround: true,
               // bots
               target: null, nextThink: 0, reactAt: 0, nextShot: 0, strafe: 1, goal: null, path: [], pathAt: 0, state: 'patrol',
@@ -267,6 +268,22 @@ function balanceTeams() {
 }
 
 // ---------- Spawn
+// Olhar inicial: o lado mais aberto, de preferência para o centro. Ninguém nasce de cara para a parede.
+function openYaw(p) {
+  const mid = Math.atan2(p.x, p.z), eye = [p.x, p.y + POSTURES[0].eye, p.z];
+  let best = mid, bs = -1;
+  for (let i = 0; i < 16; i++) {
+    const a = mid + i * Math.PI / 8, sc = Math.min(22, rayWorld(eye, [-Math.sin(a), 0, -Math.cos(a)], 22)) + 7 * Math.cos(a - mid);
+    if (sc > bs) { bs = sc; best = a; }
+  }
+  return Math.atan2(Math.sin(best), Math.cos(best));
+}
+const SPAWN_NEAR = 30;   // além disso, mais longe não é melhor: só aumenta a caminhada
+function exposed(p, s) {
+  const c = s.length > 2 ? [s[0], s[1] + 1.4, s[2]] : [s[0], 1.4, s[1]];
+  for (const o of players.values()) if (o !== p && o.alive && isEnemy(o, p) && los([o.x, o.y + 1.6, o.z], c)) return true;
+  return false;
+}
 function spawn(p) {
   const t = now();
   const teams = MODES[mode].teams;
@@ -275,15 +292,17 @@ function spawn(p) {
   for (const s of pool) {
     let m = 200;
     for (const o of players.values()) if (o !== p && o.alive && isEnemy(o, p)) m = Math.min(m, Math.hypot(o.x - s[0], o.z - s[1]));
-    const sc = m + Math.random() * 12;
+    // perto o bastante para voltar logo à ação, mas fora da vista de quem está vivo
+    let sc = Math.min(m, SPAWN_NEAR) + Math.random() * 8;
+    if (exposed(p, s)) sc -= 25;
     if (sc > bs) { bs = sc; best = s; }
   }
   equip(p);
   const sy = best.length > 2 ? best[1] : 0, sz = best.length > 2 ? best[2] : best[1];
   Object.assign(p, { x: best[0], y: sy, z: sz, vx: 0, vy: 0, vz: 0, hp: 100, alive: true, ps: 0, lean: 0, target: null,
                      goal: null, path: [], state: 'patrol', lastSeen: null, heard: null, look: null, coverTry: 0, burstLeft: 0, dmgBy: new Map(), streak: 0 });
-  p.yaw = Math.atan2(p.x, p.z);
-  p.lastSt = { t, x: p.x, y: p.y, z: p.z };
+  p.yaw = openYaw(p);
+  p.lastSt = { t, x: p.x, y: p.y, z: p.z }; p.safeUntil = t + SAFE_TIME;
   p.conn?.send({ t: 'sp', x: p.x, y: p.y, z: p.z, yaw: p.yaw, lo: { ...p.lo, a: attOf(p) }, guns: gunList(p), nd: p.nadeCount });
 }
 
@@ -295,6 +314,7 @@ function giveXp(p, amount, reason, medal) {
 function damage(v, a, dmg, w, part, opt = {}) {
   if (!v.alive || state !== 'play' || dmg <= 0) return;
   if (v !== a && !isEnemy(a, v)) return;   // sem fogo amigo
+  if (v !== a && now() < v.safeUntil) return;   // acabou de renascer
   if (opt.explosive && perkId(v) === 'colete') dmg *= 0.65;
   dmg = Math.round(dmg);
   v.hp = Math.max(0, v.hp - dmg);
@@ -309,7 +329,7 @@ function damage(v, a, dmg, w, part, opt = {}) {
 }
 function onKill(v, a, w, head, opt) {
   const t = now();
-  v.alive = false; v.d++; v.streak = 0;
+  v.alive = false; v.d++; v.streak = 0; v.diedAt = t;
   v.respawnAt = t + (v.conn && a !== v ? RESPAWN_TIME + 1.1 : RESPAWN_TIME);   // humanos: tempo para a killcam
   const md = MODES[mode];
   if (a !== v) {
@@ -431,6 +451,7 @@ function onGrenade(p, m) {
   throwNade(p, p.lo.g, o, v);
 }
 function throwNade(p, k, o, v) {
+  p.safeUntil = 0;   // atacar encerra a proteção
   const G = GRENADES[k];
   const n = { id: nextObj++, owner: p, k, x: o[0], y: o[1], z: o[2], vx: v[0], vy: v[1], vz: v[2], at: now() + G.fuse };
   nades.push(n);
@@ -528,6 +549,7 @@ function onShot(p, m) {
 }
 // Traça os raios de um disparo, avisa os clientes e aplica o dano (jogadores e bots passam por aqui).
 function fireRays(p, w, W, o, dirs, rt, quiet, mul) {
+  p.safeUntil = 0;
   const acc = new Map(), ends = [], mats = [];
   for (const d of dirs) {
     const r = traceShot(p, o, d, W.range[1] * 3, rt);
@@ -567,6 +589,7 @@ function onMelee(p, m) {
   const gun = p.guns[p.cur], knife = gun?.w === KNIFE;
   p.nextMelee = t + (knife ? WEAPONS[KNIFE].rate : MELEE.rate);
   if (gun) { finishReload(gun, t); gun.reloadEnd = 0; }
+  p.safeUntil = 0;
   broadcast({ t: 'ml', i: p.id, k: knife ? 1 : 0 }, p);
   const rt = Math.min(t, Math.max(t - MAX_REWIND, Number.isFinite(m.rt) ? m.rt : t));
   const eye = [p.x, p.y + POSTURES[p.ps].eye, p.z];
@@ -1050,7 +1073,7 @@ function snapshot(t) {
   const tl = Math.max(0, Math.round(state === 'play' ? matchEnd - t : endAt - t));
   const p = [];
   for (const q of players.values()) {
-    const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0);
+    const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0) | (q.alive && t < q.safeUntil ? 8 : 0);   // 8: protegido ao renascer
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
             q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm, q.conn ? q.conn.rtt : 0,
             mode === 'gg' ? q.step : 0, attOf(q).reduce((n, i, k) => n + i * 10 ** k, 0),   // 22: passo na Corrida Armada; 23: acessórios (mira + 10·cano + 100·pente)
@@ -1128,6 +1151,7 @@ function handleConn(rawConn) {
       case 'vt': onVote(me, m.i); break;
       case 'gr': onGrenade(me, m); break;
       case 'ks': useStreak(me, String(m.i), m); break;
+      case 'rs': if (!me.alive) me.respawnAt = Math.min(me.respawnAt, Math.max(now(), me.diedAt + QUICK_RESPAWN)); break;   // pulou a repetição
       case 'lo': me.nextLo = sanitizeLoadout(m.lo); if (!me.alive) { me.lo = me.nextLo; me.nextLo = null; } break;
       case 'ch': {
         const msg = cleanName(m.m, 90);
