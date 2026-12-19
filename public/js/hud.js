@@ -1,16 +1,17 @@
 // HUD da partida: placar, minimapa, vida, munição, acertos, medalhas, morte, fim de partida e chat.
 // Regra: só aparece o que ajuda agora (atalhos, sequências e ping surgem quando importam).
 import * as THREE from 'three';
-import { G, on, $, esc, hex, clamp, playerName, rosterEntry } from './state.js';
+import { G, on, $, esc, hex, clamp, playerName, rosterEntry, ranking } from './state.js';
 import { S, keyName } from './settings.js';
 import { WORLD, TEAM_NAMES, PLAYER_COLORS, rayWorld, rayBox, playerBoxes } from '../shared/map.js';
-import { WEAPONS, STREAKS, GUNGAME, KNIFE, tuned } from '../shared/weapons.js';
-import { gunSvg, icon, killIconId } from './icones.js';
-import { PROG, RUN, iWon } from './progression.js';
+import { WEAPONS, STREAKS, GUNGAME, KNIFE, KNIVES, tuned } from '../shared/weapons.js';
+import { gunSvg, icon, killIconId, knifeId } from './icones.js';
+import { PROG, RUN, iWon, unlocked } from './progression.js';
 import { camera, stats } from './world.js';
 import { weaponHud, keys } from './player.js';
 import { liveNades } from './fx.js';
 import { send } from './net.js';
+import { menuOpen, usarClasse } from './menu.js';
 import { hitSfx, uiSfx } from './audio.js';
 
 // o DOM só é tocado quando o texto muda: este código roda 20 vezes por segundo
@@ -157,7 +158,9 @@ function nextSticker() {
 on('levelup', m => sticker(`Nível ${m.lvl}`, m.items.length ? 'Liberou ' + m.items.map(u => u.item.name).slice(0, 3).join(', ') : '', true));
 on('missao', m => sticker('Missão cumprida', `${m.name}, +${m.xp} XP`, true));
 on('maestria', m => sticker(`Maestria ${m.lvl}`, `${m.W.name}${m.camo ? `: pintura ${m.camo.name}` : ''}, +${m.xp} XP`, true));
-on('mapready', () => { queue.length = 0; });
+// Ao começar, diz em uma linha o que fazer para vencer
+const OBJETIVO = { ffa: n => `Primeiro a ${n} abates vence`, tdm: n => `Primeira equipe a ${n} abates vence`, dom: n => `Fique nas bandeiras A, B e C até somar ${n}`, kc: n => `Pegue a plaqueta de quem cair, até somar ${n}`, gg: () => 'Cada abate troca a sua arma' };
+on('mapready', () => { queue.length = 0; stickerEnd = 0; if (G.joined) sticker(G.modeName, OBJETIVO[G.mode]?.(G.lim) || '', true); });
 
 export function feed(html, cls = '') {
   const d = document.createElement('div');
@@ -174,10 +177,11 @@ function nameTag(id) {
 }
 let killerId = 0, killedAt = 0;
 on('kill', m => {
-  const self = m.k === m.v, gun = gunSvg(killIconId(m.w, WEAPONS));
+  const self = m.k === m.v, gun = gunSvg(killIconId(m.w, WEAPONS, rosterEntry(m.k)?.[24]));
   feed(`${self ? '' : nameTag(m.k)}${gun}${m.hd ? icon('mira', 'hs') : ''}${nameTag(m.v)}`, m.k === G.myId || m.v === G.myId ? 'me' : '');
   if (m.k === G.myId && !self) { $('killNote').textContent = `Eliminou ${playerName(m.v)}`; replay($('killNote')); }
   if (m.v === G.myId) {
+    voltaJa = false;
     killerId = self ? 0 : m.k; killedAt = G.nowS;
     $('deathby').innerHTML = self ? 'Você se eliminou' : `<span><small>Eliminado por</small> ${esc(playerName(m.k))}</span>${gun}`;
   }
@@ -219,7 +223,7 @@ const teamCol = t => (t ? (mineTeam(t) ? '#8cc3ff' : '#ff8e84') : '#fffaf0');
 export function renderBoard(title) {
   put('boardTitle', title);
   const gg = G.mode === 'gg';
-  const rows = [...G.roster].sort((a, b) => (gg ? b[22] - a[22] : 0) || b[17] - a[17] || b[10] - a[10]);
+  const rows = ranking(G.roster, G.mode, G.endInfo?.wid);
   const table = list => `<table><tr><th></th>${gg ? '<th>Arma</th>' : ''}<th>Pontos</th><th>Abates</th><th>Mortes</th><th>Ping</th></tr>${list.map(r =>
     `<tr class="${r[0] === G.myId ? 'me' : ''} ${r[8] || G.endInfo ? '' : 'dead'}"><td>${G.teams ? '' : `<span class="dot" style="--c:${hex(PLAYER_COLORS[r[2]])}"></span>`}${esc(r[1])}</td>` +
     `${gg ? `<td>${Math.min(r[22] + 1, GUNGAME.length)}/${GUNGAME.length}</td>` : ''}<td>${r[17]}</td><td>${r[10]}</td><td>${r[11]}</td><td>${r[12] ? 'bot' : r[21] | 0}</td></tr>`).join('')}</table>`;
@@ -277,15 +281,15 @@ export function updateHud(dt) {
       }
     }
   }
-  put('aimName', aimed ? esc(aimed.name) : ''); $('aimName').className = aimed?.ally ? 'al' : '';
+  put('aimName', aimed ? esc(aimed.name) + (rosterEntry(aimed.id)?.[18] & 8 ? ' (protegido)' : '') : ''); $('aimName').className = aimed?.ally ? 'al' : '';
   drawMinimap();
   // arma
   const s = wh.s;
   if (s) {
     const T = s.w === me.lo.p ? tuned(WEAPONS[s.w], me.lo.a) : WEAPONS[s.w];
-    if (s.w !== heldGun) { heldGun = s.w; heldAt = G.nowS; $('wName').textContent = T.name; }
+    if (s.w !== heldGun) { heldGun = s.w; heldAt = G.nowS; $('wName').textContent = T.melee ? KNIVES[me.lo.f | 0].name : T.name; }
     $('wName').classList.toggle('show', G.nowS - heldAt < 2);
-    put('wSil', gunSvg(T.id)); put('ammoMag', String(s.mag)); put('ammoRes', String(s.res));
+    put('wSil', gunSvg(T.melee ? knifeId(me.lo.f | 0) : T.id)); put('ammoMag', String(s.mag)); put('ammoRes', String(s.res));
     $('ammoBox').className = s.w === KNIFE ? 'knife' : s.mag <= Math.ceil(T.mag * 0.25) ? 'low' : '';
     const h = hintText(s, T, wh);
     $('hint').classList.toggle('hide', !h);
@@ -295,7 +299,7 @@ export function updateHud(dt) {
   // vida
   const hp = Math.ceil(clamp(me.hp, 0, 100));
   put('hpNum', String(hp)); put('hpSeg', Array.from({ length: 10 }, (_, i) => `<i class="${hp > i * 10 ? 'on' : ''}"></i>`).join(''));
-  $('hpBox').className = hp < 35 ? 'low' : '';
+  $('hpBox').className = rosterEntry(G.myId)?.[18] & 8 ? 'safe' : hp < 35 ? 'low' : '';
   for (const id of ['hpBox', 'bottomRight', 'minimap']) $(id).style.visibility = me.alive ? '' : 'hidden';
   // sequências prontas para usar
   put('streaks', STREAKS.filter(st => wh.avail.has(st.id)).map(st => `<div><kbd>${keyName(S.keys[st.id])}</kbd>${esc(st.name)}</div>`).join(''));
@@ -322,8 +326,9 @@ export function updateHud(dt) {
   // morte
   $('death').classList.toggle('hide', me.alive || !killedAt || !!G.endInfo || !live);
   const kr = killerId && rosterEntry(killerId);
-  put('deatht', `${kr && kr[8] ? `Ficou com ${kr[13]} de vida. ` : ''}Você volta em ${Math.max(1, Math.ceil((killerId ? 4.6 : 3.5) - (G.nowS - killedAt)))} s`);
-  put('deathTip', G.killcam ? 'Repetição do abate. <kbd>Espaço</kbd> pula' : '<kbd>Esc</kbd> troca de arma');
+  put('deatht', `${kr && kr[8] ? `Ficou com ${kr[13]} de vida. ` : ''}Você volta em ${Math.max(1, Math.ceil((voltaJa ? 1.6 : killerId ? 4.6 : 3.5) - (G.nowS - killedAt)))} s`);
+  put('deathTip', voltaJa ? 'Voltando' : '<kbd>Espaço</kbd> volta já');
+  if (!me.alive) put('deathKit', G.mode === 'gg' ? '' : S.classes.map((c, i) => `<div class="${i === S.classIdx ? 'on' : ''}"><kbd>${i + 1}</kbd>${gunSvg(WEAPONS[c.p].id, unlocked(WEAPONS[c.p]) ? '' : 'off')}<span>${esc(c.name)}</span></div>`).join(''));
   // placar com Tab / fim de partida
   const board = $('board'), tab = !!keys[S.keys.placar];
   board.classList.toggle('hide', !(G.endInfo || tab));
@@ -336,12 +341,21 @@ export function updateHud(dt) {
     put('fps', `${fpsShow.toFixed(0)} FPS, ${(1000 / Math.max(1, fpsShow)).toFixed(1)} ms, ${r.calls} chamadas, ${(r.triangles / 1000).toFixed(0)} mil triângulos, ping ${G.ping}`);
   }
 }
+// Enquanto espera renascer: Espaço pula a repetição e volta já; 1 a 5 trocam a classe
+let voltaJa = false;
+on('sp', () => { voltaJa = false; });
+addEventListener('keydown', e => {
+  if (!G.joined || G.me.alive || G.typing || G.endInfo || e.repeat || menuOpen() || !killedAt || G.nowS - killedAt < 0.35) return;
+  if (e.code === 'Space' && !voltaJa) { voltaJa = true; send({ t: 'rs' }); }
+  const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
+  if (i >= 0 && G.mode !== 'gg') usarClasse(i);
+});
 // ---------- Fim de partida
 on('end', m => {
   G.endInfo = m; $('medal').classList.remove('show'); $('xpPop').classList.remove('show');
   const won = iWon(m), tie = G.teams && !m.team, mvp = m.mvp;
-  $('board').className = 'end ' + (tie ? '' : won ? 'win' : 'loss');
-  renderBoard(`<h2>${tie ? 'Empate' : won ? 'Vitória!' : G.teams ? 'Derrota' : 'Fim de jogo'}</h2><p>${tie || (won && !G.teams) ? '' : `${esc(m.win)} ${G.teams ? 'venceram' : 'venceu'}. `}${mvp?.k ? `Destaque: ${esc(mvp.name)}, ${mvp.k} abates` : ''}` +
+  $('board').className = 'end cena ' + (tie ? '' : won ? 'win' : 'loss');
+  renderBoard(`<h2>${tie ? 'Empate' : won ? 'Vitória!' : G.teams ? 'Derrota' : 'Fim de jogo'}</h2><p>${tie || (won && !G.teams) ? '' : `${esc(m.win)} ${G.teams ? 'venceram' : 'venceu'}. `}${mvp?.k && mvp.id !== m.wid ? `Destaque: ${esc(mvp.name)}, ${mvp.k} abates` : ''}` +
               `${m.vote ? '' : `<br>A seguir: ${esc(m.next?.mode || '')} em ${esc(m.next?.map || '')}`}</p>`);
   queueMicrotask(() => put('runSum', `<b>+${RUN.xp} XP</b>${RUN.goals.slice(0, 5).map(g => `<span>${esc(g)}</span>`).join('')}`));   // depois de somar as missões deste fim
 });
