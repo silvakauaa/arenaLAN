@@ -18,10 +18,10 @@ let plate = null;
 function build() {   // só na primeira vez, com as fontes já carregadas (o desenho usa as letras do jogo)
   vitrine.background = canvas(4, 512, (g, w, h) => {
     const k = g.createLinearGradient(0, 0, 0, h);
-    k.addColorStop(0, '#4fa9e6'); k.addColorStop(0.2, '#a5dbf5'); k.addColorStop(0.35, '#ffe6bd'); k.addColorStop(1, '#ffd79a');
+    k.addColorStop(0, '#4fa9e6'); k.addColorStop(0.36, '#a9dcf4'); k.addColorStop(1, '#a9dcf4');   // céu limpo: a arma clara precisa destacar
     g.fillStyle = k; g.fillRect(0, 0, w, h);
   });
-  vitrine.fog = new THREE.Fog(0xffe6bd, 11, 34);
+  vitrine.fog = new THREE.Fog(0xa9dcf4, 11, 19);
   vitrine.environment = gameScene.environment; vitrine.environmentIntensity = 0.5;
   vitrine.add(new THREE.HemisphereLight(0xcfe6ff, 0xf0c48c, 1.9));
   const sun = new THREE.DirectionalLight(0xffe2b0, 3.2);
@@ -58,7 +58,7 @@ function build() {   // só na primeira vez, com as fontes já carregadas (o des
     const band = add(new THREE.CylinderGeometry(r * 1.004, r * 1.004, h * 0.3, 48, 1, true, -0.9, 1.8), std(0xf7f1df, 0.8), 0, h * 0.34, 0, g); band.castShadow = false;
     return g;
   };
-  pot(-3.1, -2.5, 0.78, 1.75, 0xff5a4d, 0xf7f1df); pot(-1.75, -3.6, 0.7, 1.55, 0xffc21f, 0x23262b); pot(3.35, -3.3, 0.8, 1.8, 0x2f8cff, 0xf7f1df);
+  pot(-4.1, -2.9, 0.78, 1.5, 0xff5a4d, 0xf7f1df); pot(1.95, -3.7, 0.6, 1.05, 0xffc21f, 0x23262b); pot(3.35, -3.1, 0.72, 1.25, 0x2f8cff, 0xf7f1df);   // baixos à direita: ali ficam os painéis
   // pincel largado na base de corte
   const brush = new THREE.Group(); brush.position.set(-2.95, 0.1, -0.3); brush.rotation.set(0, 0.35, Math.PI / 2); vitrine.add(brush);
   add(new THREE.CylinderGeometry(0.06, 0.09, 3, 14), std(0x2b4a8c, 0.35), 0, 0.6, 0, brush);
@@ -66,7 +66,7 @@ function build() {   // só na primeira vez, com as fontes já carregadas (o des
   add(new THREE.ConeGeometry(0.1, 0.5, 14).rotateX(Math.PI), std(0x7a3b1e, 0.9), 0, -1.6, 0, brush);
 
   // molde de peças em pé, com as armas ainda presas
-  const sprue = new THREE.Group(); sprue.position.set(1.9, 0.02, -2.1); sprue.rotation.set(-0.16, -0.34, 0); vitrine.add(sprue);
+  const sprue = new THREE.Group(); sprue.position.set(-2.05, 0.02, -3.2); sprue.rotation.set(-0.12, 0.3, 0); sprue.scale.setScalar(0.72); vitrine.add(sprue);
   const pl = std(0xc9d1d4, 0.42), R = 0.045;
   const rod = (x0, y0, x1, y1, r = R) => { const L = Math.hypot(x1 - x0, y1 - y0), m = add(new THREE.CapsuleGeometry(r, L, 4, 10), pl, (x0 + x1) / 2, (y0 + y1) / 2, 0, sprue); m.rotation.z = Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2; };
   const X = 1.55, Y = 2.5;
@@ -113,6 +113,7 @@ export function showLoadout(lo, w = lo.p) {
     look = k; cur = { w: -1, a: '' };
   }
   const a = JSON.stringify(lo.a);
+  sold.root.scale.setScalar(1);
   if (cur.w !== w) { CH.setGun(sold, w); pop = 1; }
   if (cur.w !== w || cur.a !== a) CH.setAttachments?.(sold, w === lo.p ? lo.a : [0, 0, 0]);
   if (cur.a !== a && cur.w === w) pop = 0.6;
@@ -120,15 +121,17 @@ export function showLoadout(lo, w = lo.p) {
 }
 
 // ---------- Câmera por tela: alvo, distância, quanto o soldado sai do centro (fração da tela) e o giro inicial
+// (x: desvio lateral do alvo, para centrar a arma quando ela é o assunto)
 const VIEWS = {
-  jogar: { y: 0.8, d: 6.5, side: 0.02, yaw: 0.42, h: 0.5 },
-  arsenal: { y: 1.3, d: 3.5, side: 0.2, yaw: 1.12, h: 0.14 },
-  skins: { y: 0.98, d: 5, side: 0.2, yaw: 0.3, h: 0.35 },
-  missoes: { y: 0.9, d: 6.2, side: 0.23, yaw: 0.5, h: 0.5 },
-  ajustes: { y: 0.9, d: 6.2, side: 0.23, yaw: 0.5, h: 0.5 },
+  jogar: { x: 0.08, y: 0.76, d: 6.1, side: 0.027, yaw: 1.0, h: 0.5 },
+  arsenal: { x: 0.08, y: 1.3, d: 3.5, side: 0.2, yaw: 1.12, h: 0.14 },
+  skins: { x: 0.05, y: 0.88, d: 5.7, side: 0.195, yaw: 0.7, h: 0.4 },
+  arma: { x: 0.31, y: 1.3, d: 2.75, side: 0.272, yaw: 1.4, h: 0.1 },
+  missoes: { x: 0, y: 0.9, d: 6.2, side: 0.195, yaw: 0.8, h: 0.5 },
+  ajustes: { x: 0, y: 0.9, d: 6.2, side: 0.195, yaw: 0.8, h: 0.5 },
 };
 let view = { ...VIEWS.jogar }, goal = VIEWS.jogar, yaw = VIEWS.jogar.yaw, spin = 0, held = false, idle = 0, pop = 0, time = 0;
-export function setView(id) { goal = VIEWS[id] || VIEWS.jogar; idle = 9; }
+export function setView(id) { const g = VIEWS[id] || VIEWS.jogar; if (g !== goal) { goal = g; idle = 9; } }
 const el = renderer.domElement;
 let dragging = () => false;
 export const setDragTest = fn => { dragging = fn; };
@@ -146,6 +149,7 @@ export function renderVitrine(dt) {
   if (sold) {
     const st = { x: 0, y: 0.165, z: 0, yaw: yaw + Math.PI, pitch: 0, ps: 0, lean: 0, alive: true };
     const keep = gameScene.userData.camPos; gameScene.userData.camPos = cam.position;
+    sold.root.scale.setScalar(1);   // a cinemática dos braços só vale sem escala: com ela, o erro cresce a cada quadro
     CH.animateSoldier(sold, st, 0, dt);
     gameScene.userData.camPos = keep;
     pop = Math.max(0, pop - dt * 3.2);   // a peça "encaixa" quando troca
@@ -153,7 +157,7 @@ export function renderVitrine(dt) {
   }
   const tight = clamp(1.6 / aspect, 1, 1.5);
   cam.aspect = aspect; cam.updateProjectionMatrix();
-  cam.position.set(0, view.y + view.h, view.d * tight); cam.lookAt(0, view.y, 0);
+  cam.position.set(view.x, view.y + view.h, view.d * tight); cam.lookAt(view.x, view.y, 0);
   cam.setViewOffset(innerWidth, innerHeight, -innerWidth * view.side, 0, innerWidth, innerHeight);
   const auto = renderer.shadowMap.autoUpdate;
   renderer.shadowMap.needsUpdate = true;
