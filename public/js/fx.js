@@ -159,11 +159,20 @@ export function abate(p, meu) {
 }
 
 // ---------- Tracers (cilindros aditivos que viajam rápido)
-const tracerGeo = new THREE.CylinderGeometry(0.0095, 0.003, 1, 6, 1, true).rotateX(Math.PI / 2);
+// A grossura acompanha a distância: no mínimo ~1 px de longe, no máximo ~2 px de perto, e some a menos de 1,5 m da câmera.
+// Sem isso, um tiro que passa rente ao rosto vira uma barra branca de ponta a ponta da tela.
+const tracoPerto = sh => {
+  sh.vertexShader = 'varying vec3 vOlho;\n' + sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position;
+    float dOlho = length((modelViewMatrix * vec4(0.0, 0.0, position.z, 1.0)).xyz);
+    transformed.xy *= clamp(0.0095, dOlho * 0.0008, dOlho * 0.0015) / 0.0095;
+    vOlho = (modelViewMatrix * vec4(transformed, 1.0)).xyz;`);
+  sh.fragmentShader = 'varying vec3 vOlho;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= smoothstep(1.5, 6.0, length(vOlho));');
+};
+const tracerGeo = new THREE.CylinderGeometry(0.0095, 0.003, 1, 6, 6, true).rotateX(Math.PI / 2);
 const tracers = [];
 for (let i = 0; i < 40; i++) {
   const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  m.visible = false; m.frustumCulled = false; scene.add(m);
+  m.material.onBeforeCompile = tracoPerto; m.visible = false; m.frustumCulled = false; scene.add(m);
   tracers.push({ m, a: new THREE.Vector3(), d: new THREE.Vector3(), len: 0, t: 0 });
 }
 let tracerNext = 0;

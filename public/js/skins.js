@@ -226,7 +226,8 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZona = zona;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying float vZona; uniform vec4 pal[8]; uniform vec2 ma[8]; uniform float tempo, brilho, anima, aroForca, clarao; uniform vec3 base, aro;
-      vec3 luzPropria = vec3(0.0);`)
+      vec3 luzPropria = vec3(0.0);
+      float longeT() { return smoothstep(6.0, 18.0, length(vViewPosition)); }   // cor do time: discreta de perto, para a skin aparecer, e cheia de longe`)
       .replace('#include <map_fragment>', `
       int zi = int(vZona + 0.5); vec4 pz = pal[zi];
       vec2 uvE = vMapUv;
@@ -246,12 +247,15 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
           else if (anima > 1.5 && anima < 2.5) pulso = 0.55 + 0.9 * step(0.82, fract(sin(floor(tempo * 9.0) + floor(vMapUv.x * 6.0) * 7.3) * 437.5));
           luzPropria = tE * k * brilho * pulso * 1.15;
         }
-      } else { diffuseColor.rgb = pz.rgb; luzPropria = pz.rgb * pz.a; }`)
+      } else {
+        if (aroForca > 0.0 && zi == 3) pz = mix(vec4(pal[6].rgb * 0.75 + pz.rgb * 0.25, 0.0), pz, longeT());
+        diffuseColor.rgb = pz.rgb; luzPropria = pz.rgb * pz.a;
+      }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = ma[zi].x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = ma[zi].y;')
       .replace('#include <opaque_fragment>', `
       outgoingLight += luzPropria;
-      if (aroForca > 0.0) { float fr = 1.0 - saturate(dot(normal, normalize(vViewPosition))); outgoingLight = mix(outgoingLight, aro * 1.15, saturate(pow(fr, 2.2) * aroForca)); }
+      if (aroForca > 0.0) { float fr = 1.0 - saturate(dot(normal, normalize(vViewPosition))); outgoingLight = mix(outgoingLight, aro * 1.15, saturate(pow(fr, 2.2) * aroForca * mix(0.22, 1.0, longeT()))); }
       outgoingLight = mix(outgoingLight, vec3(1.3, 1.25, 1.17), clarao);
       #include <opaque_fragment>`);
   };
@@ -273,7 +277,7 @@ export function matContorno(cor) {
         #include <skinnormal_vertex>
         #include <skinning_vertex>
         vec4 mv = modelViewMatrix * vec4(transformed, 1.0);
-        mv.xyz += normalize(normalMatrix * objectNormal) * clamp(-mv.z * 0.0019, 0.006, 0.07);
+        mv.xyz += normalize(normalMatrix * objectNormal) * clamp(-mv.z * mix(0.0010, 0.0019, smoothstep(6.0, 18.0, -mv.z)), 0.002, 0.07);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `uniform vec3 cor; void main(){ gl_FragColor = vec4(cor, 1.0);

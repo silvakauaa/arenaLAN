@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { vmScene, vmCamera, camera } from './world.js';
 import { WEAPONS, SKINS, CAMOS } from '../shared/weapons.js';
 import { clamp, damp, lerp, rand } from './state.js';
-import { Peca, caixa, osso, tubo } from './forma.js';
+import { Peca, caixa, osso, tubo, torno } from './forma.js';
 import { matPintado } from './skins.js';
 import { efeitoArma, arruma } from './efeitos.js';
 import { montaArma } from './armas3d.js';
@@ -123,7 +123,7 @@ export function showWeapon(i) {
   FP.holder.add(g); FP.arma = g;
   const u = g.userData;
   u.muzzle.add(VM.flash); VM.flash.position.set(0, 0, -0.03);
-  FP.baseE = u.pistola ? V(-0.018, -0.052, 0.028) : V(...u.pts.fore); if (!u.pistola) FP.baseE.y -= W.id === 'fuzil' ? 0.004 : 0.012;
+  FP.baseE = u.pistola ? V(-0.018, -0.052, 0.028) : V(...u.pts.fore); if (!u.pistola) FP.baseE.y -= u.vertical ? 0.012 : 0.004;
   FP.esq.visible = FP.bracoE.visible = W.id !== 'faca'; E.saque = 0;
   pente.o && (VM.root.remove(pente.o), pente.o = null);
 }
@@ -132,14 +132,14 @@ export function showWeapon(i) {
 class Mola { constructor(k, c) { this.k = k; this.c = c; this.x = this.v = 0; }
   passo(dt) { const n = Math.ceil(dt / 0.006), h = dt / n; for (let i = 0; i < n; i++) { this.v += (-this.k * this.x - this.c * this.v) * h; this.x += this.v * h; } return this.x; } }
 const M = { z: new Mola(420, 26), rx: new Mola(300, 20), ry: new Mola(260, 19), rz: new Mola(210, 15), y: new Mola(240, 20), chao: new Mola(170, 17) };
-const E = { sx: 0, sy: 0, bob: 0, corre: 0, inc: 0, baixa: 0, desliza: 0, bomba: 0, fer: 0, ultimaR: -1 };
+const E = { sx: 0, sy: 0, bob: 0, corre: 0, inc: 0, baixa: 0, desliza: 0, bomba: 0, bombaT: 0.5, k: 0, fer: 0, ultimaR: -1 };
 // personalidade do coice por arma: [para trás, sobe o cano, torce, solavanco]
 const COICE = { fuzil: [1, 1, 1], smg: [0.65, 0.6, 1.3], compacta: [0.5, 0.5, 1.5], metralhadora: [1.25, 0.8, 1.2], rajada: [0.9, 0.9, 0.6], escopeta: [2.6, 2.6, 1.6], dmr: [1.8, 1.7, 0.8], sniper: [2.9, 2.4, 1], pistola: [0.9, 2.2, 0.8], revolver: [1.5, 4, 1.2], faca: [0, 0, 0] };
 export function vmKick(W) {
   const [a, b, c] = COICE[W.id] || COICE.fuzil, r = () => rand(0.82, 1.18);
   M.z.v += 1.05 * a * r(); M.rx.v += 0.95 * b * r(); M.ry.v += rand(-0.5, 0.5) * c; M.rz.v += (rand(-1, 1) + 0.35) * 0.85 * c; M.y.v += 0.1 * b;
   E.fer = 0.07;
-  if (W.id === 'escopeta') E.bomba = 0.5; if (W.id === 'sniper') E.bomba = 0.75;
+  if (W.id === 'escopeta') E.bomba = E.bombaT = 0.5; if (W.id === 'sniper') E.bomba = E.bombaT = 0.8; if (W.id === 'revolver') E.tambA = (E.tambA || 0) + 1.0472;
 }
 export function muzzleFlash() {
   const abafa = FP.arma?.userData.abafado;
@@ -162,6 +162,15 @@ const POSE_VAZIA = [...POSE_TATICA.slice(0, 7), [0.72, -0.02, 0.02, 0.03, 0.12, 
 const MAO_TATICA = [[0, 0, 0, 0, 0], [0.085, 1, 0, 0, 0], [0.13, 1, 0.06, 0, 0], [0.28, 1, 1, 0, 0], [0.4, 1, 1, 0, 0], [0.56, 1, 0.12, 0, 0], [0.6, 1, 0, 0, 0], [0.66, 1, 0, 0, 0], [0.84, 0, 0, 0, 0], [1, 0, 0, 0, 0]];
 const MAO_VAZIA = [...MAO_TATICA.slice(0, 8), [0.79, 0, 0, 1, 0], [0.81, 0, 0, 1, 0], [0.85, 0, 0, 1, 1], [0.88, 0, 0, 0.9, 0.9], [0.98, 0, 0, 0, 0], [1, 0, 0, 0, 0]];
 const INSPECAO = [[0, 0, 0, 0, 0, 0, 0], [0.16, -0.03, 0.03, 0.02, 0.12, 0.62, -0.42], [0.42, -0.03, 0.035, 0.02, 0.16, 0.74, -0.5], [0.58, -0.07, 0.04, 0.01, 0.25, -0.62, 0.5], [0.84, -0.07, 0.045, 0.01, 0.3, -0.72, 0.56], [1, 0, 0, 0, 0, 0, 0]];
+// recargas próprias. Escopeta: três idas ao bolso, um cartucho por vez. Revólver: abre o tambor, despeja e fecha no tranco.
+const POSE_CART = [[0, 0, 0, 0, 0, 0, 0], [0.08, -0.05, 0.05, 0.03, 0.26, 0.3, -0.62], [0.14, -0.05, 0.062, 0.03, 0.3, 0.3, -0.66], [0.36, -0.05, 0.05, 0.03, 0.26, 0.3, -0.64], [0.41, -0.05, 0.064, 0.03, 0.3, 0.3, -0.68], [0.6, -0.05, 0.05, 0.03, 0.26, 0.3, -0.64], [0.65, -0.05, 0.064, 0.03, 0.3, 0.3, -0.68], [0.84, -0.01, 0.01, 0, 0.04, 0.04, -0.1], [1, 0, 0, 0, 0, 0, 0]];
+const MAO_CART = [[0, 0, 0, 0, 0], [0.08, 1, 1, 0, 0], [0.14, 1, 0.02, 0, 0], [0.18, 1, 0.1, 0, 0], [0.29, 1, 1, 0, 0], [0.41, 1, 0.02, 0, 0], [0.45, 1, 0.1, 0, 0], [0.54, 1, 1, 0, 0], [0.65, 1, 0.02, 0, 0], [0.7, 1, 0.08, 0, 0], [0.82, 0, 0, 0, 0], [1, 0, 0, 0, 0]];
+const POSE_REV = [[0, 0, 0, 0, 0, 0, 0], [0.08, -0.03, 0.03, 0.02, 0.1, 0.2, 0.5], [0.16, -0.05, 0.0, 0.05, 0.6, 0.3, 0.3], [0.27, -0.05, 0.02, 0.05, 0.68, 0.3, 0.27], [0.4, -0.05, 0.03, 0.02, -0.28, 0.25, 0.5], [0.62, -0.05, 0.024, 0.02, -0.34, 0.25, 0.52], [0.7, -0.03, 0.03, 0.02, -0.1, 0.2, 0.75], [0.76, -0.01, 0.02, 0.01, 0.16, 0.02, -0.3], [1, 0, 0, 0, 0, 0, 0]];
+const MAO_REV = [[0, 0, 0, 0, 0], [0.14, 0.4, 0, 0, 0], [0.22, 1, 1, 0, 0], [0.4, 1, 0.9, 0, 0], [0.56, 1, 0, 0, 0], [0.64, 1, 0.05, 0, 0], [0.76, 0.2, 0, 0, 0], [0.84, 0, 0, 0, 0], [1, 0, 0, 0, 0]];
+const POSE_PIST = [[0, 0, 0, 0, 0, 0, 0], [0.1, -0.03, 0.045, 0.03, 0.34, 0.22, -0.5], [0.14, -0.03, 0.035, 0.03, 0.28, 0.22, -0.56], [0.5, -0.032, 0.05, 0.03, 0.38, 0.24, -0.52], [0.6, -0.03, 0.072, 0.03, 0.46, 0.2, -0.44], [0.72, -0.015, 0.03, 0.02, 0.16, 0.1, -0.2], [0.86, 0, 0.008, 0.02, 0.1, 0, 0.05], [1, 0, 0, 0, 0, 0, 0]];
+const POSE_PESADA = [[0, 0, 0, 0, 0, 0, 0], [0.08, -0.04, 0.0, 0.03, 0.1, 0.18, -0.16], [0.15, -0.05, -0.02, 0.04, 0.02, 0.24, -0.3], [0.3, -0.05, -0.01, 0.04, 0.06, 0.24, -0.32], [0.56, -0.05, -0.02, 0.04, 0.02, 0.24, -0.3], [0.61, -0.05, 0.012, 0.04, 0.1, 0.24, -0.26], [0.78, -0.04, -0.01, 0.04, 0.0, 0.2, -0.14], [0.83, -0.03, -0.03, 0.04, -0.08, 0.14, -0.06], [1, 0, 0, 0, 0, 0, 0]];
+const RECARGA = { escopeta: [POSE_CART, MAO_CART], revolver: [POSE_REV, MAO_REV], pistola: [POSE_PIST, null], metralhadora: [POSE_PESADA, null] };
+const faixa = (t, a, b) => clamp((t - a) / (b - a), 0, 1), onda = (t, a, b) => Math.sin(faixa(t, a, b) * Math.PI);
 const pose = [0, 0, 0, 0, 0, 0], mao = [0, 0, 0, 0];
 
 // pente vazio que cai (no espaço da câmera)
@@ -171,6 +180,36 @@ function soltaPente(p) {
   const o = pente.o = p.clone(); VM.root.updateMatrixWorld(true); p.matrixWorld.decompose(o.position, o.quaternion, o.scale);
   VM.root.add(o); pente.v.set(rand(-0.25, 0.05), -0.5, rand(-0.1, 0.1)); pente.w.set(rand(-3, 3), rand(-1, 1), rand(-4, 4)); pente.t = 0.7;
 }
+
+// munição solta que a mão esquerda traz: cartucho ou carregador rápido do revólver
+function municao(tipo) {
+  const p = new Peca(0.2), um = (x, y, r, l) => { p.add(torno([[0, l], [r * 0.7, l], [r, l * 0.6], [r, -l]], 10).rotateX(-Math.PI / 2), 2, [x, y, 0]); p.add(torno([[0, -l * 0.5], [r * 1.08, -l * 0.5], [r * 1.08, -l], [0, -l]], 10).rotateX(-Math.PI / 2), 6, [x, y, 0]); };
+  if (tipo === 'cart') um(0, 0, 0.0095, 0.026); else { for (let i = 0; i < 6; i++) um(Math.cos(i * 1.0472) * 0.0158, Math.sin(i * 1.0472) * 0.0158, 0.0066, 0.018); p.add(torno([[0, 0.006], [0.021, 0.006], [0.021, -0.006], [0, -0.006]], 14).rotateX(Math.PI / 2), 1, [0, 0, 0.022]); }
+  return p.junta();
+}
+// peças móveis: telha, ferrolho manual, tambor, cão e tampa. r = recarga (0 a 1 ou -1), sw = saque, ins = inspeção
+function movePecas(u, s, dt) {
+  const r = s.reload, sw = s.switching > 0 ? s.switching : -1, ins = s.inspect, cic = E.bomba > 0 ? clamp(1 - E.bomba / E.bombaT, 0, 1) : -1;
+  let k = cic >= 0 ? onda(cic, 0.12, 0.95) : 0;
+  if (r >= 0 && s.reloadEmpty) k = Math.max(k, onda(r, 0.85, 0.97)); if (sw > 0) k = Math.max(k, onda(sw, 0.35, 0.95)); if (ins >= 0) k = Math.max(k, onda(ins, 0.36, 0.52));
+  E.k = u.telha || u.trinco ? k : 0;
+  if (u.telha) u.telha.position.z = u.telha.userData.p0[2] + k * 0.085;
+  if (u.trinco) { const g = clamp(k * 2.4, 0, 1), p = clamp((k - 0.4) / 0.6, 0, 1); u.trinco.rotation.z = g * 0.95; u.trinco.position.z = u.trinco.userData.p0[2] + p * 0.075; }
+  if (u.tambor) {
+    const p0 = u.tambor.userData.p0, ab = Math.max(r >= 0 ? suave(faixa(r, 0.06, 0.13)) * (1 - suave(faixa(r, 0.69, 0.75))) : 0, ins >= 0 ? suave(faixa(ins, 0.5, 0.57)) * (1 - suave(faixa(ins, 0.82, 0.88))) : 0);
+    E.tamb = damp(E.tamb || 0, E.tambA || 0, 22, dt); const gira = ins >= 0 ? suave(faixa(ins, 0.58, 0.8)) * 18.85 : 0;
+    u.tambor.position.set(p0[0] - ab * 0.036, p0[1] - ab * 0.014, p0[2]); u.tambor.rotation.z = E.tamb + gira;
+    u.cao.rotation.x = Math.max(onda(E.fer / 0.07, 0, 1) * 0.2, sw > 0 ? onda(sw, 0.6, 1) * 0.6 : 0);
+  }
+  if (u.tampa) u.tampa.rotation.x = -1.15 * Math.max(r >= 0 ? suave(faixa(r, 0.08, 0.15)) * (1 - suave(faixa(r, 0.79, 0.83))) : 0, ins >= 0 ? suave(faixa(ins, 0.3, 0.38)) * (1 - suave(faixa(ins, 0.52, 0.57))) : 0);
+  // giro da arma na mão: o revólver roda no dedo, as leves chegam de lado
+  const g = FP.arma; g.rotation.set(0, 0, 0); g.position.set(0, 0, 0);
+  if (u.tambor) g.rotation.x = (sw > 0 ? (1 - suave(faixa(sw, 0, 0.8))) * 6.2832 : 0) + (ins >= 0 ? suave(faixa(ins, 0.1, 0.36)) * 12.566 : 0);
+  else if (sw > 0 && SAQUE[VMid]) { const [a, b, c] = SAQUE[VMid], q = (1 - suave(sw)); FP.sx = a * q; FP.sy = b * q; FP.sz = c * q; return; }
+  FP.sx = FP.sy = FP.sz = 0;
+}
+const SAQUE = { smg: [0.3, 0.5, 1.1], compacta: [0.7, -0.3, -1.2], metralhadora: [-0.5, 0.35, 0.25], rajada: [0.1, 0.9, 0.3], dmr: [-0.3, 0.6, 0.5], sniper: [-0.4, 0.95, 0.35], escopeta: [0.5, -0.5, -0.4], pistola: [0.9, 0, 0] };
+let VMid = '';
 
 // ---------- Quadro a quadro
 const QUADRIL = { pistola: [0.125, -0.145, -0.5], revolver: [0.125, -0.15, -0.52], smg: [0.155, -0.178, -0.43], compacta: [0.15, -0.172, -0.43], fuzil: [0.172, -0.203, -0.44], escopeta: [0.162, -0.183, -0.44], faca: [0.155, -0.14, -0.48] };
@@ -198,7 +237,7 @@ export function updateViewmodel(dt, s, time) {
   E.corre = damp(E.corre, s.sprint, 13, dt); E.inc = damp(E.inc, s.lean, 10, dt); E.desliza = damp(E.desliza, s.slide ? 1 : 0, 11, dt); E.baixa = damp(E.baixa, s.baixa ? 1 : 0, 14, dt);
   if (s.land) M.chao.v -= s.land * 9;
   const kz = M.z.passo(dt), krx = M.rx.passo(dt), kry = M.ry.passo(dt), krz = M.rz.passo(dt), ky = M.y.passo(dt), ch = M.chao.passo(dt);
-  const rec = s.reload >= 0; chave(rec ? (s.reloadEmpty ? POSE_VAZIA : POSE_TATICA) : s.inspect >= 0 ? INSPECAO : POSE_TATICA, rec ? s.reload : s.inspect >= 0 ? s.inspect : 0, pose);
+  const rec = s.reload >= 0; const propria = RECARGA[W.id]; VMid = W.id; chave(rec ? (propria ? propria[0] : s.reloadEmpty ? POSE_VAZIA : POSE_TATICA) : s.inspect >= 0 ? INSPECAO : POSE_TATICA, rec ? s.reload : s.inspect >= 0 ? s.inspect : 0, pose);
   const rk = rec ? 1 - ads * 0.5 : hip;
   // saque: a arma nova sobe de baixo com um leve estalo
   const sq = s.switching > 0 ? 1 - Math.min(1, s.switching) : 0, baixo = Math.max(sq * sq * sq, E.baixa), estalo = s.switching > 0 ? Math.sin(Math.min(1, s.switching) * Math.PI) * 0.09 : 0;
@@ -219,7 +258,8 @@ export function updateViewmodel(dt, s, time) {
     if (ml && u.faca === 2) { ry -= ml * 1.1; rx -= ml * 0.35; rz += ml * (E.lado > 0 ? -0.7 : 0.5); gz = -ml * 0.1; }
     const gm = u.faca === 1 && u.solta > 0.5 ? geo('gira', maoGira) : geo('dir', maoDireita); if (FP.dir.geometry !== gm) FP.dir.geometry = gm;
   } else if (FP.dir.geometry !== geos.dir) FP.dir.geometry = geos.dir;
-  if (E.bomba > 0) { E.bomba -= dt; const k = Math.sin(clamp(1 - E.bomba / 0.5, 0, 1) * Math.PI); rx += k * 0.1 * hip; rz -= k * 0.14 * (0.3 + hip * 0.7); }
+  if (E.bomba > 0) E.bomba -= dt;
+  if (!faca) { movePecas(u, s, dt); rx += FP.sx + E.k * 0.1 * hip; ry += FP.sy; rz += FP.sz - E.k * 0.14 * (0.3 + hip * 0.7); }
   FP.holder.quaternion.copy(_q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')));
   // quadril -> mira: mirando, o ponto de mira fica sempre no eixo da câmera, qualquer que seja a rotação
   const h = QUADRIL[W.id] || QUADRIL.fuzil, si = u.pts.sight;
@@ -232,10 +272,12 @@ export function updateViewmodel(dt, s, time) {
   FP.holder.position.copy(_p);
 
   // peças móveis: ferrolho recua no tiro e na alavanca, fica aberto com o pente vazio na recarga
-  chave(s.reloadEmpty ? MAO_VAZIA : MAO_TATICA, rec ? s.reload : 0, mao);
+  chave(propria?.[1] || (s.reloadEmpty ? MAO_VAZIA : MAO_TATICA), rec ? s.reload : 0, mao);
   E.fer = Math.max(0, E.fer - dt);
   const aberto = rec && s.reloadEmpty ? (s.reload < 0.79 ? 1 : mao[3]) : Math.sin(clamp(E.fer / 0.07, 0, 1) * Math.PI);
-  if (u.ferrolho) u.ferrolho.position.z = aberto * 0.052;
+  if (u.ferrolho) u.ferrolho.position.z = Math.max(aberto, u.pistola && s.switching > 0 ? onda(s.switching, 0.4, 0.95) : 0, s.inspect >= 0 ? onda(s.inspect, 0.6, 0.72) : 0) * (u.curso || 0.052);
+  // sniper: a mão direita larga o punho e puxa o ferrolho
+  const km = u.trinco ? suave(clamp(E.k * 2.2, 0, 1)) : 0; FP.dir.position.set(0.034 * km, 0.066 * km, 0.0 + km * (0.0 + clamp((E.k - 0.4) / 0.6, 0, 1) * 0.07)); FP.dir.rotation.z = -0.5 * km;
   // mão esquerda: guarda-mão -> pente -> bolso -> pente -> (alavanca) -> guarda-mão
   const esq = FP.esq, bx = FP.baseE; esq.position.copy(bx); let giro = 0;
   if (rec) {
@@ -243,12 +285,15 @@ export function updateViewmodel(dt, s, time) {
     esq.position.x += (mg[0] - 0.004 - bx.x) * mao[0]; esq.position.y += (yP - bx.y) * mao[0]; esq.position.z += (mg[2] - 0.012 - bx.z) * mao[0];
     esq.position.y -= mao[1] * 0.3; esq.position.x -= mao[1] * 0.07; esq.position.z += mao[1] * 0.06;
     esq.position.lerp(_m.set(-0.012, 0.085, 0.085 + mao[3] * 0.055), mao[2]); giro = mao[2];
-  } else if (E.bomba > 0 && W.id === 'escopeta') esq.position.z += Math.sin(clamp(1 - E.bomba / 0.5, 0, 1) * Math.PI) * 0.085;
+  }
+  if (u.telha) esq.position.z += E.k * 0.085 * (1 - mao[0]);
+  const mt = rec && mao[0] > 0.5 ? (u.cartucho ? 'cart' : u.tambor && s.reload > 0.38 && s.reload < 0.64 ? 'rapido' : null) : null;
+  if (mt || FP.mun?.visible) { if (!FP.mun) { FP.mun = malha(geo('mun' + mt, () => municao(mt))); esq.add(FP.mun); } if (mt) { FP.mun.geometry = geo('mun' + mt, () => municao(mt)); FP.mun.material = u.mats[0]; FP.mun.position.set(0.0, 0.026, -0.03); FP.mun.rotation.set(u.cartucho ? 0 : 0.2, 0, 0); } FP.mun.visible = !!mt && (!u.cartucho || mao[1] > 0.04); }
   if (u.pistola && mao[0] < 0.5) esq.quaternion.copy(qPistola); else esq.quaternion.setFromEuler(_e.set(0.1 * mao[0] + giro * 0.5, -giro * 0.5, -giro * 1.15, 'YXZ'));
   // pente: preso -> cai -> novo vem na mão -> encaixa
   if (u.pente) {
     const r = s.reload, pt = u.pente;
-    pt.visible = !rec || r < 0.12 || r > 0.34; pt.position.set(0, -0.028, -0.104);
+    pt.visible = !rec || r < 0.12 || r > 0.34; pt.position.set(u.penteBase[0], u.penteBase[1], u.penteBase[2]); if (s.inspect >= 0 && !u.tampa) pt.position.y -= onda(s.inspect, 0.18, 0.46) * 0.045;   // inspeção: confere o pente
     if (rec && E.ultimaR < 0.12 && r >= 0.12 && r < 0.4) { pt.updateMatrixWorld(true); soltaPente(pt); }
     if (rec && r > 0.34 && r < 0.6) { pt.position.y -= mao[1] * 0.3; pt.position.x -= mao[1] * 0.07; pt.position.z += mao[1] * 0.06; }
   }

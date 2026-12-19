@@ -25,8 +25,8 @@ MODOS (rodam em sequência; dá para fixar um no arena-config.json)
   Confirmação           cada abate derruba uma plaqueta: pegue as dos
                         inimigos para pontuar e as dos aliados para negar.
 MAPAS
-  Vila Industrial (galpão com mezanino, escritório de 2 andares, pátio de
-  contêineres, docas) e Arena.
+  Cais da Garoupa (porto: farol, balsa com passadiço, armazéns e guindaste)
+  Feira do Caju (largo com coreto, torre e barracas)
 
 CONTROLES (todos podem ser trocados em Ajustes > Teclas)
   WASD mover · Shift correr (toque 2x correndo: corrida tática)
