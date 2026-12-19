@@ -100,7 +100,7 @@ on('fx', m => {
       FX.impact(e, h.n, mat);
     }
   });
-  FX.flashLight(_from, 3, 0.05, 8);
+  if (!m.q) FX.flashLight(_from, 3, 0.05, 8);
   AU.shot(Wd.sound, m.o, false, !!m.q);   // q: tiro com silenciador
   // estalo de bala passando perto
   const me = G.me.pos, e0 = m.e[0];
