@@ -1,384 +1,245 @@
-// Arma em 1ª pessoa: modelos low-poly com mãos e animação procedural (ADS, sway, bob, corrida, recarga, troca, inspeção).
+// Arma em 1ª pessoa: arma e luvas modeladas por código, animadas com molas (recuo, peso) e quadros-chave (recarga, inspeção).
+// Tudo vive no espaço da câmera da arma (vmScene). Ponto importante: o recuo nunca tira a mira do centro da tela.
 import * as THREE from 'three';
 import { vmScene, vmCamera, camera } from './world.js';
-import { WEAPONS } from '../shared/weapons.js';
-import { clamp, damp, lerp } from './state.js';
+import { WEAPONS, SKINS } from '../shared/weapons.js';
+import { clamp, damp, lerp, rand } from './state.js';
+import { Peca, caixa, osso, tubo } from './forma.js';
+import { matPintado } from './skins.js';
+import { montaArma } from './armas3d.js';
 
-const M = {
-  metal: new THREE.MeshStandardMaterial({ color: 0x2e3135, roughness: 0.5, metalness: 0.45 }),
-  metal2: new THREE.MeshStandardMaterial({ color: 0x45484d, roughness: 0.55, metalness: 0.4 }),
-  poly: new THREE.MeshStandardMaterial({ color: 0x34322d, roughness: 0.85, metalness: 0.05 }),
-  tan: new THREE.MeshStandardMaterial({ color: 0x8a7a5c, roughness: 0.8 }),
-  wood: new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.7 }),
-  glove: new THREE.MeshStandardMaterial({ color: 0x2f3129, roughness: 0.9 }),
-  sleeve: new THREE.MeshStandardMaterial({ color: 0x55604f, roughness: 0.95 }),
-  glass: new THREE.MeshStandardMaterial({ color: 0x6fa0b8, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.12, depthWrite: false }),
-  dot: new THREE.MeshBasicMaterial({ color: 0xff2a2a }),
-};
-function b(parent, w, h, d, x, y, z, m, rx = 0) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-  mesh.position.set(x, y, z); mesh.rotation.x = rx; parent.add(mesh); return mesh;
-}
-function cyl(parent, r, len, x, y, z, m, seg = 12) {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), m);
-  mesh.rotation.x = Math.PI / 2; mesh.position.set(x, y, z); parent.add(mesh); return mesh;
-}
-// cada construtor devolve pontos-chave em coordenadas da arma: mira, boca do cano, janela de ejeção
-const BUILD = {
-  fuzil(g) {
-    b(g, 0.058, 0.075, 0.34, 0, 0, -0.05, M.metal);
-    b(g, 0.04, 0.018, 0.34, 0, 0.046, -0.06, M.metal2);                 // trilho
-    b(g, 0.066, 0.07, 0.27, 0, 0.0, -0.34, M.poly);                     // guarda-mão
-    cyl(g, 0.012, 0.26, 0, 0.012, -0.6, M.metal);
-    cyl(g, 0.018, 0.06, 0, 0.012, -0.74, M.metal2);                     // quebra-chamas
-    b(g, 0.034, 0.1, 0.05, 0, -0.075, 0.07, M.poly, -0.35);             // empunhadura
-    b(g, 0.05, 0.07, 0.24, 0, -0.01, 0.25, M.poly);                     // coronha
-    b(g, 0.03, 0.018, 0.06, 0, 0.065, -0.02, M.metal);                  // base do red dot
-    b(g, 0.044, 0.006, 0.05, 0, 0.112, -0.02, M.metal);                 // moldura vazada (topo e laterais)
-    b(g, 0.006, 0.04, 0.05, -0.019, 0.093, -0.02, M.metal);
-    b(g, 0.006, 0.04, 0.05, 0.019, 0.093, -0.02, M.metal);
-    b(g, 0.032, 0.03, 0.002, 0, 0.093, -0.046, M.glass);
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 6, 4), M.dot); dot.position.set(0, 0.093, -0.06); g.add(dot);
-    const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.1); g.add(mag);
-    b(mag, 0.045, 0.16, 0.075, 0, -0.07, -0.015, M.metal2, 0.22);
-    return { sight: [0, 0.093, -0.02], muzzle: [0, 0.012, -0.78], port: [0.035, 0.02, -0.04], left: [0, -0.04, -0.34], mag };
-  },
-  smg(g) {
-    b(g, 0.056, 0.08, 0.26, 0, 0, -0.04, M.metal);
-    b(g, 0.06, 0.06, 0.14, 0, -0.005, -0.23, M.poly);
-    cyl(g, 0.014, 0.12, 0, 0.012, -0.36, M.metal);
-    b(g, 0.034, 0.1, 0.05, 0, -0.075, 0.06, M.poly, -0.3);
-    b(g, 0.025, 0.035, 0.2, 0, 0.0, 0.2, M.metal2);                     // coronha de arame
-    b(g, 0.012, 0.03, 0.012, 0, 0.055, -0.15, M.metal);                 // massa de mira
-    b(g, 0.03, 0.02, 0.012, 0, 0.052, 0.05, M.metal);                   // alça de mira
-    const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.12); g.add(mag);
-    b(mag, 0.035, 0.2, 0.05, 0, -0.09, 0, M.metal2, 0.05);
-    return { sight: [0, 0.066, 0.05], muzzle: [0, 0.012, -0.43], port: [0.033, 0.02, -0.02], left: [0, -0.1, -0.13], mag };
-  },
-  escopeta(g) {
-    b(g, 0.065, 0.085, 0.3, 0, 0, -0.03, M.metal);
-    cyl(g, 0.02, 0.46, 0, 0.022, -0.42, M.metal);
-    cyl(g, 0.016, 0.38, 0, -0.022, -0.38, M.metal2);                    // tubo do carregador
-    b(g, 0.075, 0.06, 0.18, 0, -0.025, -0.36, M.wood);                  // telha (pump)
-    b(g, 0.05, 0.1, 0.26, 0, -0.03, 0.22, M.wood, 0.12);
-    b(g, 0.014, 0.014, 0.012, 0, 0.05, -0.62, M.metal2);                // conta de mira
-    const mag = new THREE.Group(); mag.position.set(0, -0.04, -0.05); g.add(mag);
-    b(mag, 0.03, 0.03, 0.06, 0, -0.02, 0, M.tan);                       // cartucho na mão
-    return { sight: [0, 0.058, -0.62], muzzle: [0, 0.022, -0.66], port: [0.036, 0.015, -0.05], left: [0, -0.04, -0.36], mag, pump: true };
-  },
-  dmr(g) {
-    b(g, 0.06, 0.08, 0.38, 0, 0, -0.06, M.poly);
-    b(g, 0.064, 0.068, 0.3, 0, 0, -0.38, M.tan);
-    cyl(g, 0.013, 0.34, 0, 0.012, -0.69, M.metal);
-    b(g, 0.034, 0.1, 0.05, 0, -0.075, 0.08, M.poly, -0.35);
-    b(g, 0.055, 0.09, 0.26, 0, -0.015, 0.28, M.tan);
-    cyl(g, 0.024, 0.22, 0, 0.088, -0.07, M.metal);                      // luneta
-    cyl(g, 0.03, 0.05, 0, 0.088, -0.2, M.metal);
-    cyl(g, 0.028, 0.04, 0, 0.088, 0.05, M.metal);
-    b(g, 0.02, 0.03, 0.03, 0, 0.055, -0.07, M.metal2);
-    const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.12); g.add(mag);
-    b(mag, 0.045, 0.11, 0.08, 0, -0.05, 0, M.metal2, 0.1);
-    return { sight: [0, 0.088, 0.08], muzzle: [0, 0.012, -0.87], port: [0.035, 0.02, -0.04], left: [0, -0.04, -0.4], mag };
-  },
-  sniper(g) {
-    b(g, 0.06, 0.075, 0.42, 0, 0, -0.06, M.metal);
-    cyl(g, 0.014, 0.5, 0, 0.012, -0.5, M.metal);
-    cyl(g, 0.022, 0.08, 0, 0.012, -0.77, M.metal2);
-    b(g, 0.07, 0.08, 0.5, 0, -0.03, -0.2, M.poly);
-    b(g, 0.034, 0.1, 0.05, 0, -0.08, 0.1, M.poly, -0.3);
-    b(g, 0.06, 0.1, 0.3, 0, -0.02, 0.32, M.poly);
-    cyl(g, 0.028, 0.3, 0, 0.095, -0.08, M.metal);
-    cyl(g, 0.036, 0.07, 0, 0.095, -0.25, M.metal);
-    cyl(g, 0.032, 0.05, 0, 0.095, 0.09, M.metal);
-    const bolt = b(g, 0.07, 0.015, 0.015, 0.05, 0.025, 0.04, M.metal2);  // ferrolho
-    const mag = new THREE.Group(); mag.position.set(0, -0.07, -0.08); g.add(mag);
-    b(mag, 0.05, 0.06, 0.09, 0, -0.03, 0, M.metal2);
-    return { sight: [0, 0.095, 0.1], muzzle: [0, 0.012, -0.82], port: [0.04, 0.03, 0.0], left: [0, -0.05, -0.32], mag, bolt };
-  },
-  pistola(g) {
-    b(g, 0.036, 0.04, 0.2, 0, 0.02, -0.06, M.metal);                    // ferrolho
-    b(g, 0.032, 0.03, 0.17, 0, -0.012, -0.05, M.poly);
-    b(g, 0.032, 0.11, 0.05, 0, -0.07, 0.03, M.poly, -0.25);
-    b(g, 0.006, 0.012, 0.006, 0, 0.047, -0.15, M.metal2);
-    b(g, 0.026, 0.012, 0.008, 0, 0.046, 0.02, M.metal2);
-    const mag = new THREE.Group(); mag.position.set(0, -0.08, 0.035); g.add(mag);
-    b(mag, 0.026, 0.1, 0.04, 0, -0.03, 0, M.metal2, -0.25);
-    return { sight: [0, 0.05, 0.02], muzzle: [0, 0.02, -0.17], port: [0.02, 0.03, -0.04], left: [-0.01, -0.06, 0.04], mag, slide: true };
-  },
-};
+export const VM = { root: new THREE.Group(), guns: new Map(), cur: -1, flash: null, flashT: 0 };
+vmScene.add(VM.root);
+export const FP = { holder: null, dir: null, esq: null, bracoD: null, bracoE: null, skin: 0, camo: 0, at: [0, 0, 0], arma: null };
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-// PROVISÓRIO: armas novas usam a forma de uma antiga
-for (const [id, like] of [['metralhadora', 'fuzil'], ['rajada', 'dmr'], ['compacta', 'smg'], ['revolver', 'pistola'], ['faca', 'pistola']]) BUILD[id] = BUILD[like];
-
-// mãos e antebraços
-function arms(g, spec) {
-  const right = new THREE.Group(); g.add(right);
-  b(right, 0.07, 0.085, 0.1, 0.012, -0.075, 0.075, M.glove);
-  const ra = b(right, 0.085, 0.085, 0.34, 0.06, -0.13, 0.27, M.sleeve); ra.rotation.set(0.35, -0.25, 0);
-  const left = new THREE.Group(); left.position.set(...spec.left); g.add(left);
-  b(left, 0.075, 0.06, 0.11, -0.012, -0.025, 0, M.glove);
-  const la = b(left, 0.085, 0.085, 0.36, -0.08, -0.1, 0.16, M.sleeve); la.rotation.set(0.45, 0.45, 0);
-  return { right, left, leftBase: left.position.clone() };
+// ---------- Luvas e mangas. Zonas: 0 manga (estampa) | 1 luva | 2 detalhe vivo | 3 punho | 4 palma
+function dedo(p, zona, pts, r0, r1) { for (let i = 0; i < pts.length - 1; i++) { const n = pts.length - 1; p.add(osso(pts[i], pts[i + 1], lerp(r0, r1, i / n), lerp(r0, r1, (i + 1) / n), 9), zona); } }
+// mão direita fechada na empunhadura (origem = empunhadura da arma)
+function maoDireita() {
+  const p = new Peca(0.2);
+  p.add(tubo([
+    { c: [0.02, 0.012, 0.052], rx: 0.013, rz: 0.018, ex: 2.6 }, { c: [0.0265, 0.0, 0.056], rx: 0.0165, rz: 0.029, ex: 2.8 }, { c: [0.0285, -0.035, 0.062], rx: 0.0165, rz: 0.032, ex: 2.8 },
+    { c: [0.028, -0.066, 0.07], rx: 0.0155, rz: 0.029, ex: 2.8 }, { c: [0.026, -0.082, 0.077], rx: 0.012, rz: 0.02, ex: 2.4 }], 12), 1);
+  dedo(p, 1, [[0.034, 0.0, 0.036], [0.0325, 0.004, -0.002], [0.017, -0.002, -0.0265], [0.004, -0.004, -0.0335]], 0.0108, 0.0084);   // indicador no gatilho
+  for (const [y, z, r] of [[-0.0245, 0, 0.0108], [-0.046, 0.004, 0.0105], [-0.0665, 0.011, 0.0096]])
+    dedo(p, 1, [[0.034, y + 0.004, 0.038 + z], [0.0285, y, 0.0 + z], [0.005, y - 0.001, -0.0085 + z], [-0.0215, y, 0.002 + z], [-0.0255, y + 0.001, 0.021 + z]], r, r * 0.86);
+  dedo(p, 1, [[0.016, 0.004, 0.072], [-0.012, 0.0115, 0.069], [-0.0265, 0.0095, 0.042], [-0.0285, 0.005, 0.015]], 0.0135, 0.0095);   // polegar
+  // placa no dorso e proteção nos nós: o detalhe vivo da luva
+  p.add(caixa(0.007, 0.05, 0.034, 0.003), 3, [0.0455, -0.032, 0.066], [0.2, 0, 0]);
+  p.add(caixa(0.006, 0.012, 0.022, 0.0025), 2, [0.0492, -0.02, 0.0645], [0.2, 0, 0]);
+  for (const [y, z] of [[0.003, 0.032], [-0.021, 0.034], [-0.043, 0.038], [-0.063, 0.045]]) p.add(caixa(0.008, 0.0135, 0.016, 0.0035), 3, [0.0425, y, z], [0.2, 0, 0]);
+  return p.junta();
 }
-
-export const VM = {
-  root: new THREE.Group(),     // sway/posição global
-  guns: new Map(),             // índice da arma -> {g, spec, hands}
-  cur: -1,
-  flash: null, flashT: 0,
-};
-vmCamera.add(VM.root);
-// clarão da boca do cano (sprite aditivo)
-{
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const x = c.getContext('2d');
-  const grd = x.createRadialGradient(64, 64, 2, 64, 64, 60);
-  grd.addColorStop(0, 'rgba(255,250,220,1)'); grd.addColorStop(0.25, 'rgba(255,200,90,0.9)'); grd.addColorStop(1, 'rgba(255,120,20,0)');
-  x.fillStyle = grd;
-  x.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, r = i % 2 ? 26 : 62; x.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } x.fill();
-  const tex = new THREE.CanvasTexture(c);
-  VM.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  VM.flash.visible = false;
+// mão esquerda em concha sob o guarda-mão (origem = face de baixo do guarda-mão)
+function maoEsquerda() {
+  const p = new Peca(0.2);
+  p.add(tubo([
+    { c: [-0.012, -0.015, -0.046], rx: 0.02, rz: 0.011, u: [0.94, -0.34, 0], w: [0.34, 0.94, 0], ex: 2.6 }, { c: [-0.0145, -0.0165, -0.03], rx: 0.027, rz: 0.0145, u: [0.94, -0.34, 0], w: [0.34, 0.94, 0], ex: 2.8 },
+    { c: [-0.018, -0.0165, 0.005], rx: 0.028, rz: 0.0165, u: [0.92, -0.4, 0], w: [0.4, 0.92, 0], ex: 2.8 }, { c: [-0.024, -0.0185, 0.036], rx: 0.026, rz: 0.0165, u: [0.9, -0.44, 0], w: [0.44, 0.9, 0], ex: 2.6 },
+    { c: [-0.03, -0.023, 0.054], rx: 0.021, rz: 0.0155, u: [0.88, -0.47, 0], w: [0.47, 0.88, 0], ex: 2.3 }], 12), 1);
+  for (const [z, r, k] of [[-0.0365, 0.0102, 0], [-0.0145, 0.0108, 0.004], [0.0075, 0.0104, 0.002], [0.028, 0.0093, -0.005]])
+    dedo(p, 1, [[0.0, -0.0135, z], [0.026, -0.0095, z - 0.002], [0.038, 0.0115, z - 0.005], [0.0365, 0.035 + k, z - 0.008]], r, r * 0.86);
+  dedo(p, 1, [[-0.032, -0.012, 0.032], [-0.0405, 0.009, 0.008], [-0.0385, 0.027, -0.014], [-0.036, 0.035, -0.034]], 0.0135, 0.0092);
+  p.add(caixa(0.036, 0.007, 0.046, 0.003), 3, [-0.022, -0.0325, 0.006], [0, 0, -0.41]);
+  p.add(caixa(0.013, 0.006, 0.024, 0.0025), 2, [-0.0235, -0.0365, 0.004], [0, 0, -0.41]);
+  p.add(caixa(0.011, 0.01, 0.016, 0.0035), 3, [-0.046, 0.012, 0.004], [0.3, 0, 0.2]);
+  return p.junta();
 }
-function buildBoxViewmodels() {
-  for (let i = 0; i < WEAPONS.length; i++) {
-    const g = new THREE.Group();
-    const spec = BUILD[WEAPONS[i].id](g);
-    const hands = arms(g, spec);
-    spec.magBase = spec.mag.position.clone();
-    g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
-    g.visible = false;
-    VM.root.add(g);
-    VM.guns.set(i, { g, spec, hands });
+// antebraço ao longo de +Z, do punho (z=0) ao cotovelo, fora da tela
+function antebraco() {
+  const p = new Peca(0.26), an = (z, r, e = 1) => ({ c: [0, 0, z], rx: r, rz: r * e, u: [1, 0, 0], w: [0, 1, 0] });
+  p.add(tubo([an(-0.026, 0.0215, 0.85), an(-0.008, 0.0245, 0.88), an(0.012, 0.0265, 0.9), an(0.04, 0.0305, 0.93)], 16, false), 1);
+  p.add(tubo([an(0.006, 0.0305, 0.92), an(0.01, 0.0325, 0.92), an(0.03, 0.0345, 0.93), an(0.034, 0.0325, 0.93)], 16), 3);
+  p.add(tubo([an(0.0165, 0.0338, 0.925), an(0.018, 0.0348, 0.925), an(0.0225, 0.0353, 0.925), an(0.024, 0.0343, 0.925)], 16), 2);
+  p.add(tubo([an(0.04, 0.034, 0.95), an(0.046, 0.0395, 0.95), an(0.058, 0.0405, 0.95), an(0.064, 0.038, 0.95), an(0.1, 0.0405), an(0.19, 0.047), an(0.3, 0.053), an(0.46, 0.058)], 16), 0);
+  return p.junta();
+}
+const geos = {};
+const geo = (k, fn) => (geos[k] ||= fn());
+
+// clarão: estrela desenhada por código
+const texClarao = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64);
+  for (let i = 0; i < 6; i++) {
+    const L = i % 2 ? 34 : 60, w = i % 2 ? 9 : 12; g.save(); g.rotate(i / 6 * 6.283 + (i % 2 ? 0.2 : 0));
+    const gr = g.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, 'rgba(255,214,120,1)'); gr.addColorStop(0.6, 'rgba(255,150,50,.75)'); gr.addColorStop(1, 'rgba(255,110,30,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(0, -w); g.quadraticCurveTo(L * 0.5, -w * 0.5, L, 0); g.quadraticCurveTo(L * 0.5, w * 0.5, 0, w); g.fill(); g.restore();
   }
-}
-function showBoxWeapon(i) {
-  for (const [k, v] of VM.guns) v.g.visible = k === i;
-  VM.cur = i;
-  const v = VM.guns.get(i);
-  if (v && VM.flash.parent !== v.g) { v.g.add(VM.flash); VM.flash.position.set(...v.spec.muzzle); }
-}
-function boxMuzzleFlash() {
-  VM.flashT = 0.045;
-  VM.flash.visible = true;
-  VM.flash.material.rotation = Math.random() * Math.PI;
-  const s = 0.12 + Math.random() * 0.08;
-  VM.flash.scale.set(s, s, s);
-}
-// posição da boca do cano / janela de ejeção no mundo (o vmCamera "coincide" com a câmera principal)
-const _v = new THREE.Vector3();
-function boxVmToWorld(local, out = new THREE.Vector3()) {
-  const v = VM.guns.get(VM.cur);
-  if (!v) return out.copy(camera.position);
-  v.g.updateWorldMatrix(true, false);
-  _v.set(...local).applyMatrix4(v.g.matrixWorld);   // coordenadas da cena da arma (= espaço da câmera)
-  return out.copy(_v).applyMatrix4(camera.matrixWorld);
-}
-const boxMuzzleWorld = out => boxVmToWorld(VM.guns.get(VM.cur)?.spec.muzzle || [0, 0, -0.5], out);
-const boxPortWorld = out => boxVmToWorld(VM.guns.get(VM.cur)?.spec.port || [0, 0, 0], out);
+  const r = g.createRadialGradient(0, 0, 0, 0, 0, 30); r.addColorStop(0, '#fff'); r.addColorStop(0.4, 'rgba(255,240,190,.95)'); r.addColorStop(1, 'rgba(255,170,60,0)'); g.fillStyle = r; g.fillRect(-64, -64, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+VM.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: texClarao, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
+VM.flash.visible = false; VM.flash.scale.setScalar(0.2);
 
-// coronhada: avança rápido (até ~30%) e volta devagar
-const meleeCurve = k => (k < 0.3 ? Math.sin(k / 0.3 * Math.PI / 2) : Math.cos((k - 0.3) / 0.7 * Math.PI / 2));
-// estado de animação (molas)
-const A = { swayX: 0, swayY: 0, bob: 0, kickZ: 0, kickRX: 0, kickRZ: 0, sprint: 0, land: 0, inspect: 0, switchK: 0, leanK: 0, pump: 0 };
-const HIP = new THREE.Vector3(0.19, -0.19, -0.52);
-// s: { ads, sprint, speed, ground, lookDX, lookDY, reload (0..1 ou -1), reloadEmpty, switching (0..1), inspect (0..1 ou -1),
-//      land, lean, crouch, breath, scoped, visible }
-function updateBoxViewmodel(dt, s, time) {
-  const v = VM.guns.get(VM.cur);
-  if (!v) return;
-  VM.root.visible = s.visible && !s.scoped;
-  if (VM.flashT > 0) { VM.flashT -= dt; if (VM.flashT <= 0) VM.flash.visible = false; }
-  const ads = s.ads, hip = 1 - ads;
-  // sway: a arma "atrasa" em relação ao mouse
-  A.swayX = damp(A.swayX, clamp(-s.lookDX * 0.0016, -0.07, 0.07), 9, dt);
-  A.swayY = damp(A.swayY, clamp(-s.lookDY * 0.0016, -0.07, 0.07), 9, dt);
-  // balanço ao andar
-  if (s.ground) A.bob += dt * (s.speed * 1.35 + 0.5);
-  const bobAmp = Math.min(1, s.speed / 6) * (0.2 + 0.8 * hip);
-  const bx = Math.sin(A.bob) * 0.012 * bobAmp, by = -Math.abs(Math.cos(A.bob)) * 0.014 * bobAmp;
-  const idle = Math.sin(time * 1.4) * 0.002 * (1 - s.speed / 8);
-  A.sprint = damp(A.sprint, s.sprint, 10, dt);
-  A.land = damp(A.land, 0, 8, dt); if (s.land) A.land = Math.min(A.land + s.land, 0.12);
-  A.kickZ = damp(A.kickZ, 0, 16, dt); A.kickRX = damp(A.kickRX, 0, 14, dt); A.kickRZ = damp(A.kickRZ, 0, 12, dt);
-  A.leanK = damp(A.leanK, s.lean, 10, dt);
-  // posição: interpola quadril -> mira (alinha a mira da arma ao centro da tela)
-  const sp = v.spec.sight;
-  const adsPos = new THREE.Vector3(-sp[0], -sp[1], -0.2 - sp[2] * 0.2 + (WEAPONS[VM.cur].scope ? 0.05 : 0));
-  const pos = HIP.clone().lerp(adsPos, ads);
-  pos.x += bx + A.swayX * (0.3 + 0.7 * hip) * 0.6 + A.sprint * 0.04;
-  pos.y += by + idle + A.swayY * 0.5 - A.land - A.sprint * 0.05 - s.crouch * 0.008 * hip;
-  pos.z += A.kickZ;
-  // respiração (mira com luneta)
-  if (s.breath) { pos.x += Math.sin(time * 1.1) * 0.0025 * s.breath; pos.y += Math.sin(time * 2.2) * 0.0018 * s.breath; }
-  v.g.position.copy(pos);
-  let rx = A.kickRX + A.swayY * 1.5 * hip - A.sprint * 0.45, ry = A.swayX * 2 * hip + A.sprint * 0.75, rz = A.kickRZ + A.sprint * 0.35 + A.leanK * 0.25 * hip;
-  // troca de arma: abaixa e sobe
-  if (s.switching > 0) { const k = Math.sin(s.switching * Math.PI); rx -= k * 1.1; v.g.position.y -= k * 0.25; }
-  if (s.melee > 0) { const k = meleeCurve(s.melee); ry += k * 0.9; rx += k * 0.35; v.g.position.x -= k * 0.12; v.g.position.z -= k * 0.22; }
-  // inspeção: gira a arma para o lado
-  A.inspect = damp(A.inspect, s.inspect > 0 ? Math.sin(Math.min(1, s.inspect) * Math.PI) : 0, 6, dt);
-  ry += A.inspect * 0.9; rz += A.inspect * 0.5; v.g.position.x += A.inspect * 0.05;
-  // recarga: inclina, carregador sai, mão esquerda busca outro e encaixa; vazia = puxa o ferrolho
-  const mag = v.spec.mag, left = v.hands.left;
-  mag.position.copy(v.spec.magBase); mag.visible = true; left.position.copy(v.hands.leftBase);
-  if (s.reload >= 0) {
-    const r = s.reload;
-    const tilt = Math.sin(Math.min(1, r * 1.15) * Math.PI);
-    rz += tilt * 0.5; rx += tilt * 0.18; v.g.position.y -= tilt * 0.03;
-    if (r < 0.3) { const k = r / 0.3; mag.position.y -= k * k * 0.3; mag.visible = k < 0.95; }
-    else if (r < 0.62) { const k = (r - 0.3) / 0.32; mag.position.y -= (1 - k) * 0.25; mag.position.x -= (1 - k) * 0.05;
-                         left.position.y += (Math.sin(k * Math.PI) * -0.2); left.position.x -= Math.sin(k * Math.PI) * 0.05; }
-    else if (r < 0.75) { const k = (r - 0.62) / 0.13; mag.position.y -= (1 - k) * 0.03; left.position.y -= (1 - k) * 0.03; }
-    else if (s.reloadEmpty) { const k = (r - 0.75) / 0.25; const pull = Math.sin(k * Math.PI);
-                              rz -= pull * 0.15; v.g.position.z += pull * 0.02; left.position.set(0.05, 0.05 - pull * 0.02, 0.05 + pull * 0.08); }
-    if (v.spec.pump) { left.position.copy(v.hands.leftBase); left.position.z += Math.sin(r * Math.PI * 6) * 0.03; }
+// ---------- Montagem
+function vesteBracos(sk) {
+  const skin = SKINS[sk] || SKINS[0], vivo = skin.cols[1] ?? 0xffb52e, luva = new THREE.Color(skin.joints).lerp(new THREE.Color(0x7d8ca0), 0.62);
+  const m = matPintado(skin, [[luva, 0.72], [vivo === skin.cols[0] ? 0xffb52e : vivo, 0.5], [luva.clone().multiplyScalar(0.55), 0.6], [0x2c343e, 0.85]], { aspereza: 0.82 });
+  FP.matBraco?.dispose(); FP.matBraco = m; FP.skin = sk;
+  for (const k of ['dir', 'esq', 'bracoD', 'bracoE']) if (FP[k]) FP[k].material = m;
+}
+const malha = g => { const m = new THREE.Mesh(g); m.frustumCulled = false; return m; };
+export function buildViewmodels() {
+  FP.holder = new THREE.Group(); VM.root.add(FP.holder);
+  FP.dir = malha(geo('dir', maoDireita)); FP.esq = malha(geo('esq', maoEsquerda)); FP.holder.add(FP.dir, FP.esq);
+  FP.bracoD = malha(geo('braco', antebraco)); FP.bracoE = malha(geo('braco', antebraco)); VM.root.add(FP.bracoD, FP.bracoE);
+  vesteBracos(0);
+}
+export function setFirstPersonLook(skin, camo, at = [0, 0, 0]) {
+  if (skin !== FP.skin) vesteBracos(skin);
+  if (camo !== FP.camo || String(at) !== String(FP.at)) {
+    for (const g of VM.guns.values()) { g.parent?.remove(g); g.userData.mats.forEach(m => m.dispose()); }
+    VM.guns.clear(); FP.camo = camo; FP.at = [...at]; FP.arma = null;
   }
-  // escopeta: bombeia depois do tiro
-  if (v.spec.pump && A.pump > 0) { A.pump -= dt; const k = Math.sin(clamp(1 - A.pump / 0.45, 0, 1) * Math.PI); left.position.z += k * 0.08; }
-  if (v.spec.bolt && A.pump > 0) { A.pump -= dt; const k = Math.sin(clamp(1 - A.pump / 0.6, 0, 1) * Math.PI); v.spec.bolt.position.z = 0.04 + k * 0.08; rz -= k * 0.12; }
-  v.g.rotation.set(rx, ry, rz);
-  // FOV da arma acompanha levemente a mira
-  vmCamera.fov = lerp(54, WEAPONS[VM.cur].scope ? 38 : 44, ads);
-  vmCamera.updateProjectionMatrix();
+  if (VM.cur >= 0) showWeapon(VM.cur);
 }
-function boxVmKick(W) {
-  const r = W.recoil;
-  A.kickZ += 0.035 + r.scale * 2.2;
-  A.kickRX += r.scale * 6 * (0.8 + Math.random() * 0.4);
-  A.kickRZ += (Math.random() - 0.5) * r.h * 0.04;
-  if (W.id === 'escopeta') A.pump = 0.45;
-  if (W.id === 'sniper') A.pump = 0.6;
-}
-
-// ======================================================================
-// 1ª pessoa com os braços do rig (manequim CC0) e armas reais (CC0) — usado quando os assets carregaram.
-import { A as AS, gunWithCamo } from './assets.js';
-import * as R from './rig.js';
-import { GUN_SPECS } from './gunspecs.js';
-import { SKINS, CAMOS } from '../shared/weapons.js';
-
-export const FP = { rig: null, holder: null, id: null, sightOff: new THREE.Vector3(), cur: -1, skin: 0, camo: 0, eyeFix: new THREE.Vector3() };
-const HIPS = { pistola: [0.11, -0.13, -0.36], smg: [0.12, -0.15, -0.35], fuzil: [0.13, -0.155, -0.35], escopeta: [0.13, -0.155, -0.34], dmr: [0.14, -0.16, -0.33], sniper: [0.14, -0.16, -0.32] };
-const S2 = { swayX: 0, swayY: 0, bob: 0, kickZ: 0, kickRX: 0, kickRZ: 0, sprint: 0, land: 0, inspect: 0, lean: 0, pump: 0 };
-function fpBuild(skin = 0) {
-  if (FP.rig) VM.root.remove(FP.rig.root);
-  const sk = SKINS[skin] || SKINS[0];
-  FP.rig = R.createRig(AS.soldier, { main: sk.main, joints: sk.joints });
-  for (const m of FP.rig.meshes) m.castShadow = false;
-  FP.rig.root.rotation.y = Math.PI;
-  FP.rig.root.scale.setScalar(0.9);
-  VM.root.add(FP.rig.root);
-  FP.skin = skin; FP.id = null;
-}
-export function setFirstPersonLook(skin, camo) {
-  if (!AS.ok) return;
-  if (!FP.rig || skin !== FP.skin) fpBuild(skin);
-  if (camo !== FP.camo) { FP.camo = camo; FP.id = null; }
-  const i = VM.cur; VM.cur = -1; if (i >= 0) showWeapon(i);
-}
-function fpShow(i) {
-  const id = WEAPONS[i].id;
-  if (FP.id === id) return;
-  if (!FP.rig) fpBuild(FP.skin);
-  const g = gunWithCamo(id, CAMOS[FP.camo]);
-  R.attachGun(FP.rig, g, GUN_SPECS[id]);
-  FP.holder = FP.rig.gun;
-  FP.holder.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
-  // olho na origem: alinha a cabeça do rig (pose de repouso) com a câmera
-  FP.rig.root.position.set(0, 0, 0); VM.root.updateMatrixWorld(true);
-  const eye = FP.rig.bones.Head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.08, -0.12));
-  const local = VM.root.worldToLocal(eye.clone());
-  FP.rig.root.position.sub(local);
-  // a arma passa a viver no espaço da câmera
-  VM.root.add(FP.holder);
-  FP.holder.position.set(0, 0, 0); FP.holder.quaternion.set(0, 1, 0, 0); FP.holder.updateMatrixWorld(true);
-  FP.sightOff.copy(FP.holder.worldToLocal(FP.holder.userData.sight.getWorldPosition(new THREE.Vector3())));
-  if (VM.flash.parent) VM.flash.parent.remove(VM.flash);
-  FP.holder.userData.muzzle.add(VM.flash);
-  VM.flash.position.set(0, 0, 0);
-  VM.flash.scale.setScalar(0.15 / FP.holder.userData.muzzle.getWorldScale(new THREE.Vector3()).x);
-  FP.id = id;
-}
-function fpUpdate(dt, s, time) {
-  if (!FP.holder) return;
-  VM.root.visible = s.visible && !s.scoped;
-  if (VM.flashT > 0) { VM.flashT -= dt; if (VM.flashT <= 0) VM.flash.visible = false; }
-  const id = FP.id, W = WEAPONS[VM.cur];
-  const ads = s.ads, hip = 1 - ads;
-  S2.swayX = damp(S2.swayX, clamp(-s.lookDX * 0.0016, -0.07, 0.07), 9, dt);
-  S2.swayY = damp(S2.swayY, clamp(-s.lookDY * 0.0016, -0.07, 0.07), 9, dt);
-  if (s.ground) S2.bob += dt * (s.speed * 1.35 + 0.5);
-  const bobAmp = Math.min(1, s.speed / 6) * (0.15 + 0.85 * hip);
-  S2.sprint = damp(S2.sprint, s.sprint, 10, dt);
-  S2.land = damp(S2.land, 0, 8, dt); if (s.land) S2.land = Math.min(S2.land + s.land, 0.1);
-  S2.kickZ = damp(S2.kickZ, 0, 16, dt); S2.kickRX = damp(S2.kickRX, 0, 14, dt); S2.kickRZ = damp(S2.kickRZ, 0, 12, dt);
-  S2.lean = damp(S2.lean, s.lean, 10, dt);
-  S2.inspect = damp(S2.inspect, s.inspect > 0 ? Math.sin(Math.min(1, s.inspect) * Math.PI) : 0, 6, dt);
-  // rotação da arma: frente = -Z (quaternion de 180° em Y) + sway/recuo/corrida/recarga
-  let rx = S2.kickRX + S2.swayY * 1.2 * hip - S2.sprint * 0.5, ry = S2.swayX * 1.6 * hip + S2.sprint * 0.7 + S2.inspect * 0.9, rz = S2.kickRZ + S2.sprint * 0.3 + S2.lean * 0.2 * hip + S2.inspect * 0.5;
-  let reloadTilt = 0;
-  if (s.reload >= 0) { reloadTilt = Math.sin(Math.min(1, s.reload * 1.1) * Math.PI); rz += reloadTilt * 0.55; rx += reloadTilt * 0.25; }
-  if (s.switching > 0) rx -= Math.sin(s.switching * Math.PI) * 1.1;
-  const ml = s.melee > 0 ? meleeCurve(s.melee) : 0;
-  ry += ml * 0.9; rx += ml * 0.35;
-  if (S2.pump > 0) { S2.pump -= dt; const k = Math.sin(Math.max(0, Math.min(1, 1 - S2.pump / 0.5)) * Math.PI); rx += k * 0.12; }
-  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, Math.PI + ry, rz, 'YXZ'));
-  FP.holder.quaternion.copy(q);
-  // posição: quadril -> mira (ponto de mira da arma no eixo da câmera)
-  const hipP = new THREE.Vector3(...(HIPS[id] || HIPS.fuzil));
-  const adsP = new THREE.Vector3(0, 0, -(W.scope ? 0.24 : id === 'pistola' ? 0.3 : 0.22)).sub(FP.sightOff.clone().applyQuaternion(q));
-  const pos = hipP.lerp(adsP, ads);
-  pos.x += Math.sin(S2.bob) * 0.012 * bobAmp + S2.swayX * 0.4 * hip + S2.sprint * 0.03;
-  pos.y += -Math.abs(Math.cos(S2.bob)) * 0.014 * bobAmp + Math.sin(time * 1.4) * 0.002 * hip + S2.swayY * 0.3 * hip - S2.land - S2.sprint * 0.06 - reloadTilt * 0.04;
-  pos.z += S2.kickZ;
-  if (s.switching > 0) pos.y -= Math.sin(s.switching * Math.PI) * 0.25;
-  pos.x -= ml * 0.1; pos.z -= ml * 0.16;
-  if (s.breath) { pos.x += Math.sin(time * 1.1) * 0.0025 * s.breath; pos.y += Math.sin(time * 2.2) * 0.0018 * s.breath; }
-  FP.holder.position.copy(pos);
-  FP.holder.updateMatrixWorld(true);
-  // braços: pose base + IK até a arma; na recarga a mão esquerda vai ao carregador e volta
-  FP.rig.mixer.update(dt);
-  let extra = null, wLeft = S2.sprint > 0.6 ? 0.6 : 1;
-  if (s.reload >= 0 && FP.holder.userData.mag) {
-    const r = s.reload;
-    const magW = FP.holder.userData.mag.getWorldPosition(new THREE.Vector3());
-    const foreW = FP.holder.userData.fore.getWorldPosition(new THREE.Vector3());
-    const toMag = magW.sub(foreW);
-    let k = 0, drop = 0;
-    if (r < 0.25) k = r / 0.25; else if (r < 0.45) { k = 1; drop = (r - 0.25) / 0.2; } else if (r < 0.65) { k = 1; drop = 1 - (r - 0.45) / 0.2; } else if (r < 0.8) k = 1 - (r - 0.65) / 0.15;
-    extra = toMag.multiplyScalar(k).add(new THREE.Vector3(0, -0.22 * Math.sin(drop * Math.PI / 2), 0.05 * drop));
-  }
-  R.handsToGun(FP.rig, wLeft, extra);
-  vmCamera.fov = lerp(54, W.scope ? 38 : 44, ads);
-  vmCamera.updateProjectionMatrix();
-}
-const _w = new THREE.Vector3();
-function fpPoint(k, out) {
-  const o = FP.holder?.userData[k];
-  if (!o) return out.copy(camera.position);
-  VM.root.updateMatrixWorld(true);
-  return out.copy(o.getWorldPosition(_w)).applyMatrix4(camera.matrixWorld);
-}
-// ---------- Dispatchers
-export function buildViewmodels() { buildBoxViewmodels(); }
+// rotação da mão esquerda nas pistolas: palma no lado esquerdo, por cima da direita
+const qPistola = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, -1), V(1, 0, 0), V(0, -1, 0)));
 export function showWeapon(i) {
-  if (AS.ok) {
-    for (const [, v] of VM.guns) v.g.visible = false;
-    VM.cur = i; fpShow(i); return;
+  const W = WEAPONS[i]; VM.cur = i;
+  let g = VM.guns.get(i);
+  if (!g) {
+    g = montaArma(W.id, FP.camo, W.slot === 0 ? FP.at : null);
+    g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; o.frustumCulled = false; } });
+    VM.guns.set(i, g);
   }
-  showBoxWeapon(i);
+  for (const o of VM.guns.values()) if (o !== g) o.parent?.remove(o);
+  FP.holder.add(g); FP.arma = g;
+  const u = g.userData;
+  u.muzzle.add(VM.flash); VM.flash.position.set(0, 0, -0.03);
+  FP.baseE = u.pistola ? V(-0.018, -0.052, 0.028) : V(...u.pts.fore); if (!u.pistola) FP.baseE.y -= W.id === 'fuzil' ? 0.004 : 0.012;
+  FP.esq.visible = FP.bracoE.visible = W.id !== 'faca';
+  pente.o && (VM.root.remove(pente.o), pente.o = null);
+}
+
+// ---------- Molas: x = valor, v = velocidade; k = rigidez, c = amortecimento
+class Mola { constructor(k, c) { this.k = k; this.c = c; this.x = this.v = 0; }
+  passo(dt) { const n = Math.ceil(dt / 0.006), h = dt / n; for (let i = 0; i < n; i++) { this.v += (-this.k * this.x - this.c * this.v) * h; this.x += this.v * h; } return this.x; } }
+const M = { z: new Mola(420, 26), rx: new Mola(300, 20), ry: new Mola(260, 19), rz: new Mola(210, 15), y: new Mola(240, 20), chao: new Mola(170, 17) };
+const E = { sx: 0, sy: 0, bob: 0, corre: 0, inc: 0, baixa: 0, desliza: 0, bomba: 0, fer: 0, ultimaR: -1 };
+// personalidade do coice por arma: [para trás, sobe o cano, torce, solavanco]
+const COICE = { fuzil: [1, 1, 1], smg: [0.65, 0.6, 1.3], compacta: [0.5, 0.5, 1.5], metralhadora: [1.25, 0.8, 1.2], rajada: [0.9, 0.9, 0.6], escopeta: [2.6, 2.6, 1.6], dmr: [1.8, 1.7, 0.8], sniper: [2.9, 2.4, 1], pistola: [0.9, 2.2, 0.8], revolver: [1.5, 4, 1.2], faca: [0, 0, 0] };
+export function vmKick(W) {
+  const [a, b, c] = COICE[W.id] || COICE.fuzil, r = () => rand(0.82, 1.18);
+  M.z.v += 1.05 * a * r(); M.rx.v += 0.95 * b * r(); M.ry.v += rand(-0.5, 0.5) * c; M.rz.v += (rand(-1, 1) + 0.35) * 0.85 * c; M.y.v += 0.1 * b;
+  E.fer = 0.07;
+  if (W.id === 'escopeta') E.bomba = 0.5; if (W.id === 'sniper') E.bomba = 0.75;
 }
 export function muzzleFlash() {
-  VM.flashT = 0.045; VM.flash.visible = true; VM.flash.material.rotation = Math.random() * Math.PI;
-  if (!AS.ok) { const s = 0.12 + Math.random() * 0.08; VM.flash.scale.set(s, s, s); }
+  const abafa = FP.arma?.userData.abafado;
+  VM.flashT = abafa ? 0.022 : 0.042; VM.flash.visible = true; VM.flash.material.rotation = rand(0, 6.28); VM.flash.scale.setScalar(abafa ? 0.07 : rand(0.17, 0.27)); VM.flash.material.opacity = abafa ? 0.5 : 1;
 }
-export const muzzleWorld = out => (AS.ok ? fpPoint('muzzle', out) : boxMuzzleWorld(out));
-export const portWorld = out => (AS.ok ? fpPoint('sight', out) : boxPortWorld(out));
-export function updateViewmodel(dt, s, time) { return AS.ok ? fpUpdate(dt, s, time) : updateBoxViewmodel(dt, s, time); }
-export function vmKick(W) {
-  if (!AS.ok) return boxVmKick(W);
-  const r = W.recoil;
-  S2.kickZ += 0.03 + r.scale * 2; S2.kickRX += r.scale * 5 * (0.8 + Math.random() * 0.4); S2.kickRZ += (Math.random() - 0.5) * r.h * 0.04;
-  if (W.id === 'escopeta' || W.id === 'sniper') S2.pump = 0.5;
+
+// ---------- Quadros-chave: [[t, valores...], ...] com transição suave
+const suave = k => k * k * (3 - 2 * k);
+function chave(tr, t, out) {
+  let i = 0; while (i < tr.length - 2 && t >= tr[i + 1][0]) i++;
+  const a = tr[i], b = tr[i + 1], k = suave(clamp((t - a[0]) / (b[0] - a[0]), 0, 1));
+  for (let j = 1; j < a.length; j++) out[j - 1] = a[j] + (b[j] - a[j]) * k;
+  return out;
 }
+// pose da arma na recarga: [x, y, z, rx, ry, rz]. Sons em player.js: 0.12 pente sai, 0.6 encaixa, 0.85 ferrolho.
+const POSE_TATICA = [[0, 0, 0, 0, 0, 0, 0], [0.09, -0.02, 0.028, 0.02, 0.2, 0.1, -0.42], [0.13, -0.02, 0.012, 0.02, 0.15, 0.1, -0.46], [0.2, -0.02, 0.026, 0.02, 0.23, 0.12, -0.4], [0.5, -0.022, 0.03, 0.02, 0.25, 0.13, -0.42],
+  [0.575, -0.022, 0.022, 0.02, 0.2, 0.12, -0.4], [0.61, -0.02, 0.048, 0.02, 0.3, 0.1, -0.36], [0.7, -0.012, 0.022, 0.015, 0.15, 0.06, -0.22], [0.86, 0.002, -0.006, -0.004, -0.03, -0.01, 0.03], [1, 0, 0, 0, 0, 0, 0]];
+const POSE_VAZIA = [...POSE_TATICA.slice(0, 7), [0.72, -0.02, 0.02, 0.03, 0.12, 0.14, 0.16], [0.8, -0.02, 0.016, 0.035, 0.1, 0.16, 0.2], [0.85, -0.018, 0.012, 0.052, 0.06, 0.14, 0.22], [0.885, -0.012, 0.014, 0.012, 0.13, 0.08, 0.12], [1, 0, 0, 0, 0, 0, 0]];
+// mão esquerda: [quanto vai ao pente, desce, quanto vai à alavanca, puxada da alavanca]
+const MAO_TATICA = [[0, 0, 0, 0, 0], [0.085, 1, 0, 0, 0], [0.13, 1, 0.06, 0, 0], [0.28, 1, 1, 0, 0], [0.4, 1, 1, 0, 0], [0.56, 1, 0.12, 0, 0], [0.6, 1, 0, 0, 0], [0.66, 1, 0, 0, 0], [0.84, 0, 0, 0, 0], [1, 0, 0, 0, 0]];
+const MAO_VAZIA = [...MAO_TATICA.slice(0, 8), [0.79, 0, 0, 1, 0], [0.81, 0, 0, 1, 0], [0.85, 0, 0, 1, 1], [0.88, 0, 0, 0.9, 0.9], [0.98, 0, 0, 0, 0], [1, 0, 0, 0, 0]];
+const INSPECAO = [[0, 0, 0, 0, 0, 0, 0], [0.16, -0.03, 0.03, 0.02, 0.12, 0.62, -0.42], [0.42, -0.03, 0.035, 0.02, 0.16, 0.74, -0.5], [0.58, -0.07, 0.04, 0.01, 0.25, -0.62, 0.5], [0.84, -0.07, 0.045, 0.01, 0.3, -0.72, 0.56], [1, 0, 0, 0, 0, 0, 0]];
+const pose = [0, 0, 0, 0, 0, 0], mao = [0, 0, 0, 0];
+
+// pente vazio que cai (no espaço da câmera)
+const pente = { o: null, v: V(), w: V(), t: 0 };
+function soltaPente(p) {
+  if (pente.o) VM.root.remove(pente.o);
+  const o = pente.o = p.clone(); VM.root.updateMatrixWorld(true); p.matrixWorld.decompose(o.position, o.quaternion, o.scale);
+  VM.root.add(o); pente.v.set(rand(-0.25, 0.05), -0.5, rand(-0.1, 0.1)); pente.w.set(rand(-3, 3), rand(-1, 1), rand(-4, 4)); pente.t = 0.7;
+}
+
+// ---------- Quadro a quadro
+const QUADRIL = { pistola: [0.125, -0.145, -0.5], revolver: [0.125, -0.15, -0.52], smg: [0.155, -0.178, -0.43], compacta: [0.15, -0.172, -0.43], fuzil: [0.172, -0.203, -0.44], escopeta: [0.162, -0.183, -0.44], faca: [0.155, -0.14, -0.48] };
+const golpe = k => (k < 0.28 ? Math.sin(k / 0.28 * Math.PI / 2) : Math.cos((k - 0.28) / 0.72 * Math.PI / 2));
+const _p = V(), _m = V(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _pu = V(), _co = V(), _eu = new THREE.Matrix4(), UP = V(0, 1, 0);
+// punho preso à mão e cotovelo ancorado fora da tela
+function poeBraco(braco, maoM, punho, cx, cy, cz) {
+  _pu.copy(punho).applyMatrix4(maoM.matrixWorld); _co.set(cx, cy, cz);
+  braco.position.copy(_pu); braco.quaternion.setFromRotationMatrix(_eu.lookAt(_co, _pu, UP));
+}
+const PUNHO_D = V(0.03, -0.05, 0.1), PUNHO_E = V(-0.037, -0.031, 0.082);
+// s: { ads, sprint, speed, ground, lookDX, lookDY, reload (0..1 ou -1), reloadEmpty, switching (0..1 ou 0), baixa (0/1), inspect, land, lean, crouch, slide, melee, scoped, visible }
+export function updateViewmodel(dt, s, time) {
+  const g = FP.arma; if (!g) return;
+  const u = g.userData, W = WEAPONS[VM.cur], ads = suave(clamp(s.ads, 0, 1)), hip = 1 - ads;
+  VM.root.visible = s.visible && !s.scoped;
+  if (VM.flashT > 0) { VM.flashT -= dt; if (VM.flashT <= 0) VM.flash.visible = false; }
+  const luz = VM.flashT > 0 && !u.abafado ? 0.16 : 0; FP.matBraco.userData.u.clarao.value = luz * 0.8; for (const m of u.mats) if (m.userData.u) m.userData.u.clarao.value = luz * 0.6;
+  // atraso em relação ao mouse, passo, corrida
+  E.sx = damp(E.sx, clamp(-s.lookDX * 0.0018, -0.06, 0.06), 11, dt); E.sy = damp(E.sy, clamp(s.lookDY * 0.0018, -0.06, 0.06), 11, dt);
+  if (s.ground && !s.slide) E.bob += dt * (s.speed > 0.4 ? 3.4 + s.speed * 1.15 : 0);
+  const amp = (s.ground && !s.slide ? Math.min(1, s.speed / 5.4) : 0) * (0.08 + 0.92 * hip); E.amp = damp(E.amp || 0, amp, 9, dt);
+  E.corre = damp(E.corre, s.sprint, 13, dt); E.inc = damp(E.inc, s.lean, 10, dt); E.desliza = damp(E.desliza, s.slide ? 1 : 0, 11, dt); E.baixa = damp(E.baixa, s.baixa ? 1 : 0, 14, dt);
+  if (s.land) M.chao.v -= s.land * 9;
+  const kz = M.z.passo(dt), krx = M.rx.passo(dt), kry = M.ry.passo(dt), krz = M.rz.passo(dt), ky = M.y.passo(dt), ch = M.chao.passo(dt);
+  const rec = s.reload >= 0; chave(rec ? (s.reloadEmpty ? POSE_VAZIA : POSE_TATICA) : s.inspect >= 0 ? INSPECAO : POSE_TATICA, rec ? s.reload : s.inspect >= 0 ? s.inspect : 0, pose);
+  const rk = rec ? 1 - ads * 0.5 : hip;
+  // saque: a arma nova sobe de baixo com um leve estalo
+  const sq = s.switching > 0 ? 1 - Math.min(1, s.switching) : 0, baixo = Math.max(sq * sq * sq, E.baixa), estalo = s.switching > 0 ? Math.sin(Math.min(1, s.switching) * Math.PI) * 0.09 : 0;
+  const ml = s.melee > 0 ? golpe(s.melee) : 0, faca = W.id === 'faca', c = E.corre * hip, b1 = Math.sin(E.bob), b2 = Math.cos(E.bob * 2);
+  let rx = krx * (0.2 + 0.8 * hip) - E.sy * 1.1 * hip - c * 0.34 + pose[3] * rk - baixo * 0.95 + estalo + (b2 * 0.008 + 0.0) * E.amp;
+  let ry = kry * (0.15 + 0.85 * hip) + E.sx * 1.5 * hip + c * 0.5 + pose[4] * rk + 0.035 * hip + b1 * 0.012 * E.amp;
+  let rz = krz * (0.3 + 0.7 * hip) + c * 0.3 + pose[5] * rk - E.inc * 0.12 * hip + E.desliza * 0.3 * hip + E.sx * 0.9 * hip + baixo * 0.35 + b1 * 0.02 * E.amp;
+  if (ml) { if (faca) { ry += ml * 1.15 - 0.35 * (s.melee < 0.1 ? 1 : 0); rx += ml * 0.15; rz += ml * 0.9; } else { ry += ml * 1.0; rx += ml * 0.3; rz -= ml * 0.5; } }
+  if (E.bomba > 0) { E.bomba -= dt; const k = Math.sin(clamp(1 - E.bomba / 0.5, 0, 1) * Math.PI); rx += k * 0.1 * hip; rz -= k * 0.14 * (0.3 + hip * 0.7); }
+  FP.holder.quaternion.copy(_q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')));
+  // quadril -> mira: mirando, o ponto de mira fica sempre no eixo da câmera, qualquer que seja a rotação
+  const h = QUADRIL[W.id] || QUADRIL.fuzil, si = u.pts.sight;
+  _m.set(si[0], si[1], si[2]).applyQuaternion(_q); _m.set(-_m.x, -_m.y, -(u.luneta ? 0.1 : u.pistola ? 0.34 : W.scope ? 0.2 : 0.185) - _m.z);
+  _p.set(h[0], h[1], h[2]).lerp(_m, ads);
+  _p.x += (b1 * 0.0085 + E.sx * 0.35 * hip) * (E.amp + (E.sx ? hip * 0.6 : 0)) + c * 0.02 + pose[0] * rk - ml * 0.12 + E.desliza * -0.02 * hip;
+  _p.y += (b2 * 0.0065 * E.amp + Math.sin(time * 1.5) * 0.0016) * (0.1 + 0.9 * hip) + ky * hip * 0.5 + ch * 0.09 * (0.25 + hip * 0.75) - c * 0.06 + pose[1] * rk - baixo * 0.26 - (s.crouch ? 0.006 : 0) * hip;
+  _p.z += kz * (0.55 + 0.45 * hip) + pose[2] * rk - ml * (faca ? 0.26 : 0.2) + c * 0.02;
+  FP.holder.position.copy(_p);
+
+  // peças móveis: ferrolho recua no tiro e na alavanca, fica aberto com o pente vazio na recarga
+  chave(s.reloadEmpty ? MAO_VAZIA : MAO_TATICA, rec ? s.reload : 0, mao);
+  E.fer = Math.max(0, E.fer - dt);
+  const aberto = rec && s.reloadEmpty ? (s.reload < 0.79 ? 1 : mao[3]) : Math.sin(clamp(E.fer / 0.07, 0, 1) * Math.PI);
+  if (u.ferrolho) u.ferrolho.position.z = aberto * 0.052;
+  // mão esquerda: guarda-mão -> pente -> bolso -> pente -> (alavanca) -> guarda-mão
+  const esq = FP.esq, bx = FP.baseE; esq.position.copy(bx); let giro = 0;
+  if (rec) {
+    const mg = u.pts.mag, yP = u.pente ? mg[1] - 0.115 : mg[1] - 0.05;
+    esq.position.x += (mg[0] - 0.004 - bx.x) * mao[0]; esq.position.y += (yP - bx.y) * mao[0]; esq.position.z += (mg[2] - 0.012 - bx.z) * mao[0];
+    esq.position.y -= mao[1] * 0.3; esq.position.x -= mao[1] * 0.07; esq.position.z += mao[1] * 0.06;
+    esq.position.lerp(_m.set(-0.012, 0.085, 0.085 + mao[3] * 0.055), mao[2]); giro = mao[2];
+  } else if (E.bomba > 0 && W.id === 'escopeta') esq.position.z += Math.sin(clamp(1 - E.bomba / 0.5, 0, 1) * Math.PI) * 0.085;
+  if (u.pistola && mao[0] < 0.5) esq.quaternion.copy(qPistola); else esq.quaternion.setFromEuler(_e.set(0.1 * mao[0] + giro * 0.5, -giro * 0.5, -giro * 1.15, 'YXZ'));
+  // pente: preso -> cai -> novo vem na mão -> encaixa
+  if (u.pente) {
+    const r = s.reload, pt = u.pente;
+    pt.visible = !rec || r < 0.12 || r > 0.34; pt.position.set(0, -0.028, -0.104);
+    if (rec && E.ultimaR < 0.12 && r >= 0.12 && r < 0.4) { pt.updateMatrixWorld(true); soltaPente(pt); }
+    if (rec && r > 0.34 && r < 0.6) { pt.position.y -= mao[1] * 0.3; pt.position.x -= mao[1] * 0.07; pt.position.z += mao[1] * 0.06; }
+  }
+  E.ultimaR = rec ? s.reload : -1;
+  if (pente.o) {
+    pente.t -= dt; pente.v.y -= 9 * dt; pente.o.position.addScaledVector(pente.v, dt); pente.o.rotation.x += pente.w.x * dt; pente.o.rotation.z += pente.w.z * dt;
+    if (pente.t <= 0) { VM.root.remove(pente.o); pente.o = null; }
+  }
+  VM.root.updateMatrixWorld(true);
+  poeBraco(FP.bracoD, FP.dir, PUNHO_D, _p.x + 0.12 + c * 0.05, _p.y - 0.2, _p.z + 0.46);
+  if (FP.esq.visible) poeBraco(FP.bracoE, FP.esq, PUNHO_E, -0.24 + _p.x * 0.4, -0.42 + ads * 0.02, -0.06);
+  vmCamera.fov = lerp(61, W.scope ? 38 : u.luneta ? 46 : 45, ads);
+  vmCamera.updateProjectionMatrix();
+}
+// posição da boca do cano / janela de ejeção no mundo, corrigida para a diferença de campo de visão entre as duas câmeras
+function ponto(k, out) {
+  const o = FP.arma?.userData[k]; if (!o) return out.copy(camera.position);
+  o.updateWorldMatrix(true, false); out.setFromMatrixPosition(o.matrixWorld);
+  const f = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(vmCamera.fov) / 2);
+  out.x *= f; out.y *= f;
+  return out.applyMatrix4(camera.matrixWorld);
+}
+export const muzzleWorld = out => ponto('muzzle', out);
+export const portWorld = out => ponto('port', out);

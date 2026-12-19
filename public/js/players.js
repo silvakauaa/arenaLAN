@@ -1,9 +1,11 @@
 // Jogadores remotos: buffer de snapshots, interpolação no passado, animação, passos e marcações.
 import { G, on, angDiff } from './state.js';
 import { renderTime } from './net.js';
-import { makeSoldier, setGun, animateSoldier, removeSoldier } from './characters.js';
+import { makeSoldier, setGun, setAttachments, animateSoldier, removeSoldier, atinge, preparaTombo } from './characters.js';
+import { WEAPONS } from '../shared/weapons.js';
 import { groundMaterial } from '../shared/map.js';
 import { footstep } from './audio.js';
+import { abate } from './fx.js';
 
 function ensure(r) {
   const [id, name, color, , , , , , , , , , , , team] = r;
@@ -27,11 +29,33 @@ on('s', m => {
     o.buf.push({ t: m.ts, x: r[3], y: r[4], z: r[5], yaw: r[6], pitch: r[7], alive: !!r[8], ps: r[15], lean: r[16] });
     if (o.buf.length > 40) o.buf.shift();
     o.w = r[9]; o.silent = !!(r[18] & 1); o.firing = !!(r[18] & 2); o.bot = !!r[12];
-    setGun(o.model, o.w);
+    const at = r[23] | 0; setAttachments(o.model, [at % 10, (at / 10 | 0) % 10, (at / 100 | 0) % 10]); setGun(o.model, o.w);
   }
   for (const [id, o] of G.others) if (!seen.has(id)) { removeSoldier(o.model); G.others.delete(id); }
 });
 on('mapready', () => { for (const o of G.others.values()) removeSoldier(o.model); G.others.clear(); });
+
+// ---------- Reação aos tiros (só visual)
+on('fx', m => {
+  m.m?.forEach((mat, i) => {
+    if (mat !== 'carne') return;
+    const e = m.e[i], d = [e[0] - m.o[0], e[1] - m.o[1], e[2] - m.o[2]], L = Math.hypot(...d) || 1;
+    let perto = null, pd = 1.6;
+    for (const o of G.others.values()) if (o.alive && o.c && o.id !== m.i) { const k = Math.hypot(o.c.x - e[0], o.c.y + 1 - e[1], o.c.z - e[2]); if (k < pd) { pd = k; perto = o; } }
+    if (perto) atinge(perto.model, d.map(v => v / L), 0.8);
+  });
+});
+// força do tombo por arma, em m/s
+const FORCA = { escopeta: 8, sniper: 8.5, dmr: 5.5, revolver: 6, faca: 4, fuzil: 4, metralhadora: 4.6 };
+const posDe = id => (id === G.myId ? G.me.pos : G.others.get(id)?.c);
+on('kill', m => {
+  const v = G.others.get(m.v); if (!v?.c) return;
+  const k = posDe(m.k), W = WEAPONS[m.w];
+  let d = k && m.k !== m.v ? [v.c.x - k.x, 0, v.c.z - k.z] : [Math.random() - 0.5, 0, Math.random() - 0.5];
+  const L = Math.hypot(...d) || 1;
+  if (G.others.get(m.v).ally === false) abate([v.c.x, v.c.y + (m.hd ? 1.6 : 1.1), v.c.z], m.k === G.myId);
+  preparaTombo(v.model, [d[0] / L, W ? 0.12 : 0.9, d[2] / L], W ? FORCA[W.id] || 3.4 : 7, !!m.hd);
+});
 
 function sampleAt(buf, rt) {
   if (!buf.length) return null;
