@@ -158,7 +158,7 @@ function soltaPente(p) {
 }
 
 // ---------- Quadro a quadro
-const QUADRIL = { pistola: [0.1, -0.125, -0.4], revolver: [0.1, -0.13, -0.42], smg: [0.115, -0.145, -0.36], compacta: [0.11, -0.14, -0.36], fuzil: [0.125, -0.172, -0.35], escopeta: [0.12, -0.15, -0.34], faca: [0.14, -0.15, -0.36] };
+const QUADRIL = { pistola: [0.1, -0.125, -0.4], revolver: [0.1, -0.13, -0.42], smg: [0.115, -0.145, -0.36], compacta: [0.11, -0.14, -0.36], fuzil: [0.125, -0.172, -0.35], escopeta: [0.12, -0.15, -0.34], faca: [0.13, -0.122, -0.4] };
 const golpe = k => (k < 0.28 ? Math.sin(k / 0.28 * Math.PI / 2) : Math.cos((k - 0.28) / 0.72 * Math.PI / 2));
 const _p = V(), _m = V(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _pu = V(), _co = V(), _eu = new THREE.Matrix4(), UP = V(0, 1, 0);
 // punho preso à mão e cotovelo ancorado fora da tela

@@ -9,4 +9,4 @@ export const GUN_SPECS = {
   pistola:  { file: 'pistola',  len: 0.21, pistol: true, grip: [0, 0, 0], fore: [0.02, -0.12, -0.08], muzzle: [1.49, 0.63, 0], sight: [0.1, 0.81, 0], mag: [0, -0.3, 0] },
 };
 // PROVISÓRIO: armas novas usam o modelo de uma antiga até ganharem o seu.
-for (const [id, like] of [['metralhadora', 'dmr'], ['rajada', 'dmr'], ['compacta', 'smg'], ['revolver', 'pistola'], ['faca', 'pistola']]) GUN_SPECS[id] = { ...GUN_SPECS[like] };
+for (const [id, like] of [['metralhadora', 'dmr'], ['rajada', 'dmr'], ['compacta', 'smg'], ['revolver', 'pistola']]) GUN_SPECS[id] = { ...GUN_SPECS[like] };

@@ -89,12 +89,11 @@ function fuzilMira(tipo) {   // 0 ferro | 1 ponto vermelho | 2 luneta 3x
   }
   // alça e massa dobráveis
   p.add(caixa(0.022, 0.008, 0.03, 0.002), 4, [0, 0.12, 0.034]);
-  for (const s of [-1, 1]) p.add(perfil([[-0.048, 0.118], [-0.028, 0.118], [-0.032, 0.146], [-0.044, 0.146]], 0.0055, 0.0015), 1, [s * 0.0105, 0, 0]);
-  p.add(caixa(0.0155, 0.012, 0.004, 0.001), 1, [0, 0.127, 0.038]);
+  for (const s of [-1, 1]) p.add(perfil([[-0.048, 0.118], [-0.028, 0.118], [-0.033, 0.163], [-0.043, 0.163]], 0.004, 0.0012), 1, [s * 0.0125, 0, 0]);   // vão livre: não esconde o alvo
   p.add(caixa(0.022, 0.008, 0.026, 0.002), 4, [0, 0.115, -0.372]);
-  for (const s of [-1, 1]) p.add(perfil([[0.362, 0.114], [0.384, 0.114], [0.378, 0.148], [0.368, 0.148]], 0.0035, 0.001), 1, [s * 0.0125, 0, 0]);
-  p.add(caixa(0.0034, 0.026, 0.004, 0.0008), 1, [0, 0.127, -0.373]); p.add(caixa(0.0042, 0.0042, 0.0046, 0.0008), 5, [0, 0.1405, -0.3728]);
-  return { g: p.junta(), mira: [0, 0.1405, 0.038] };
+  for (const s of [-1, 1]) p.add(perfil([[0.362, 0.114], [0.384, 0.114], [0.377, 0.163], [0.369, 0.163]], 0.003, 0.001), 1, [s * 0.0135, 0, 0]);
+  p.add(caixa(0.0028, 0.04, 0.0035, 0.0006), 1, [0, 0.134, -0.373]); p.add(caixa(0.0042, 0.0042, 0.0046, 0.0008), 5, [0, 0.156, -0.3728]);
+  return { g: p.junta(), mira: [0, 0.156, 0.038] };
 }
 function fuzilPente(tipo) {   // 0 original | 1 estendido | 2 rápido. Origem no encaixe.
   const p = new Peca(0.2), k = tipo === 1 ? 0.052 : tipo === 2 ? -0.03 : 0;
@@ -134,6 +133,25 @@ function montaFuzil(camo, at) {
   return raiz;
 }
 
+// ---------- Faca "Piranha": lâmina serrilhada no dorso, cabo com a estampa
+function faca() {
+  const p = new Peca(0.12);
+  p.add(perfil([[0.03, -0.012], [0.16, -0.012], [0.205, 0.004], [0.225, 0.024], [0.17, 0.021], [0.03, 0.021]], 0.005, 0.0022), 6);
+  p.add(perfil([[0.04, -0.0135], [0.158, -0.0135], [0.2, 0.002], [0.155, -0.006], [0.04, -0.006]], 0.0028, 0.001), 5);
+  for (let i = 0; i < 4; i++) p.add(perfil([[0.05 + i * 0.016, 0.019], [0.062 + i * 0.016, 0.019], [0.05 + i * 0.016, 0.028]], 0.004, 0.001), 6);
+  p.add(caixa(0.018, 0.06, 0.014, 0.004), 2, [0, 0.003, -0.026]);
+  p.add(perfil([[0.02, -0.014], [0.02, 0.018], [-0.085, 0.016], [-0.1, 0.006], [-0.098, -0.02], [-0.08, -0.016], [-0.04, -0.019]], 0.024, 0.007), 0);
+  for (const x of [-0.02, -0.065]) for (const s of [1, -1]) p.add(s > 0 ? pino(0.005) : pino(0.005).rotateZ(Math.PI), 3, [s * 0.0105, 0, -x]);
+  return p.junta();
+}
+function montaFaca(camo) {
+  const m = matPintado(camo?.color != null ? camo : { pat: 'solido', cols: [CORPO.fuzil] }, PAL_PADRAO, { aspereza: 0.5 }), raiz = new THREE.Group(), o = new THREE.Mesh(geo('faca', faca), m);
+  o.position.set(0.004, -0.044, 0.02); o.rotation.x = 0.35; raiz.add(o);
+  raiz.userData.pts = { fore: [0, -0.05, 0.03], muzzle: [0, 0, -0.22], sight: [0, 0.03, 0], mag: [0, 0, 0], port: [0, 0, 0] };
+  Object.assign(raiz.userData, { mats: [m], len: 0.32, pistola: true });
+  return raiz;
+}
+
 // ---------- Modelos CC0 repintados: os tons escuros viram ardósia e o corpo fica claro
 const claro = new THREE.Color(0xe9dfc9), ardosia = new THREE.Color(0x4d6179), ambar = new THREE.Color(0xffb52e);
 function montaGlb(id, camo) {
@@ -162,7 +180,7 @@ function montaGlb(id, camo) {
 // id da arma, índice da skin, acessórios [mira, cano, pente]
 export function montaArma(id, cm = 0, at = [0, 0, 0]) {
   const camo = CAMOS[cm] || CAMOS[0], a = [0, 1, 2].map(i => at?.[i] | 0);
-  const g = id === 'fuzil' ? montaFuzil(camo, a) : montaGlb(id, camo);
+  const g = id === 'fuzil' ? montaFuzil(camo, a) : id === 'faca' ? montaFaca(camo) : montaGlb(id, camo);
   g.userData.id = id;
   for (const [k, p] of Object.entries(g.userData.pts)) { const o = new THREE.Object3D(); o.position.set(...p); g.add(o); g.userData[k] = o; }
   return g;

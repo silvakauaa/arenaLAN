@@ -159,7 +159,7 @@ export function abate(p, meu) {
 }
 
 // ---------- Tracers (cilindros aditivos que viajam rápido)
-const tracerGeo = new THREE.CylinderGeometry(0.016, 0.004, 1, 6, 1, true).rotateX(Math.PI / 2);
+const tracerGeo = new THREE.CylinderGeometry(0.0095, 0.003, 1, 6, 1, true).rotateX(Math.PI / 2);
 const tracers = [];
 for (let i = 0; i < 40; i++) {
   const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -205,7 +205,7 @@ let shellNext = 0;
 export function ejectShell(pos, right, up, floorY, shotgun) {
   const s = shells[shellNext]; shellNext = (shellNext + 1) % shells.length;
   s.m.position.copy(pos); s.m.visible = true; s.t = 1.6; s.floor = floorY;
-  s.m.scale.setScalar(shotgun ? 1.2 : 0.58);
+  s.m.scale.setScalar(shotgun ? 0.95 : 0.42);
   s.v.copy(right).multiplyScalar(rand(1.8, 2.8)).addScaledVector(up, rand(1.5, 2.5));
   s.w.set(rand(-20, 20), rand(-20, 20), rand(-20, 20));
 }
