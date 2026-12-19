@@ -21,7 +21,9 @@ try { sea = require('node:sea'); if (!sea.isSea()) sea = null; } catch { sea = n
 const BASE_DIR = sea ? path.dirname(process.execPath) : __dirname;
 let cfg = {};
 try { cfg = JSON.parse(fs.readFileSync(path.join(BASE_DIR, 'arena-config.json'), 'utf8')); } catch { /* opcional */ }
-const rawArgs = sea && process.argv[1] !== process.execPath ? process.argv.slice(1) : process.argv.slice(2);
+// no .exe, argv[1] pode ser o próprio programa, escrito como a pessoa digitou (ArenaLAN, .\\ArenaLAN.exe, caminho com /)
+const progName = p => path.basename(p || '').toLowerCase().replace(/\.exe$/, '');
+const rawArgs = process.argv.slice(sea && progName(process.argv[1]) !== progName(process.execPath) ? 1 : 2);
 const args = rawArgs.filter(a => !a.startsWith('--'));
 const argVal = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').split('=')[1];
 const PORT = Number(args[0] || cfg.porta || process.env.PORT || 3000) || 3000;

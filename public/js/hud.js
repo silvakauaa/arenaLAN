@@ -179,7 +179,7 @@ on('kill', m => {
   if (m.k === G.myId && !self) { $('killNote').textContent = `Eliminou ${playerName(m.v)}`; replay($('killNote')); }
   if (m.v === G.myId) {
     killerId = self ? 0 : m.k; killedAt = G.nowS;
-    $('deathby').innerHTML = self ? 'Você se eliminou' : `${esc(playerName(m.k))} ${gun}`;
+    $('deathby').innerHTML = self ? 'Você se eliminou' : `<span><small>Eliminado por</small> ${esc(playerName(m.k))}</span>${gun}`;
   }
 });
 on('msg', m => feed(esc(m.m), 'info'));
@@ -338,10 +338,10 @@ export function updateHud(dt) {
 }
 // ---------- Fim de partida
 on('end', m => {
-  G.endInfo = m;
+  G.endInfo = m; $('medal').classList.remove('show'); $('xpPop').classList.remove('show');
   const won = iWon(m), tie = G.teams && !m.team, mvp = m.mvp;
   $('board').className = 'end ' + (tie ? '' : won ? 'win' : 'loss');
-  renderBoard(`<h2>${tie ? 'Empate' : won ? 'Vitória!' : G.teams ? 'Derrota' : 'Fim de jogo'}</h2><p>${tie || (won && !G.teams) ? '' : `${esc(m.win)} ${G.teams ? 'venceram' : 'venceu'}. `}${mvp ? `Destaque: ${esc(mvp.name)}, ${mvp.k} abates` : ''}` +
+  renderBoard(`<h2>${tie ? 'Empate' : won ? 'Vitória!' : G.teams ? 'Derrota' : 'Fim de jogo'}</h2><p>${tie || (won && !G.teams) ? '' : `${esc(m.win)} ${G.teams ? 'venceram' : 'venceu'}. `}${mvp?.k ? `Destaque: ${esc(mvp.name)}, ${mvp.k} abates` : ''}` +
               `${m.vote ? '' : `<br>A seguir: ${esc(m.next?.mode || '')} em ${esc(m.next?.map || '')}`}</p>`);
   queueMicrotask(() => put('runSum', `<b>+${RUN.xp} XP</b>${RUN.goals.slice(0, 5).map(g => `<span>${esc(g)}</span>`).join('')}`));   // depois de somar as missões deste fim
 });
