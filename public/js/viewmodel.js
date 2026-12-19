@@ -194,7 +194,7 @@ export function updateViewmodel(dt, s, time) {
   FP.holder.quaternion.copy(_q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')));
   // quadril -> mira: mirando, o ponto de mira fica sempre no eixo da câmera, qualquer que seja a rotação
   const h = QUADRIL[W.id] || QUADRIL.fuzil, si = u.pts.sight;
-  _m.set(si[0], si[1], si[2]).applyQuaternion(_q); _m.set(-_m.x, -_m.y, -(u.luneta ? 0.125 : u.pistola ? 0.34 : W.scope ? 0.2 : 0.185) - _m.z);
+  _m.set(si[0], si[1], si[2]).applyQuaternion(_q); _m.set(-_m.x, -_m.y, -(u.luneta ? 0.1 : u.pistola ? 0.34 : W.scope ? 0.2 : 0.185) - _m.z);
   _p.set(h[0], h[1], h[2]).lerp(_m, ads);
   _p.x += (b1 * 0.0085 + E.sx * 0.35 * hip) * (E.amp + (E.sx ? hip * 0.6 : 0)) + c * 0.02 + pose[0] * rk - ml * 0.12 + E.desliza * -0.02 * hip;
   _p.y += (b2 * 0.0065 * E.amp + Math.sin(time * 1.5) * 0.0016) * (0.1 + 0.9 * hip) + ky * hip * 0.5 + ch * 0.09 * (0.25 + hip * 0.75) - c * 0.045 + pose[1] * rk - baixo * 0.26 - (s.crouch ? 0.006 : 0) * hip;

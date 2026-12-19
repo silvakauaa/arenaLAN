@@ -82,9 +82,9 @@ function fuzilMira(tipo) {   // 0 ferro | 1 ponto vermelho | 2 luneta 3x
     const y = 0.153;
     p.add(caixa(0.026, 0.02, 0.07, 0.004), 4, [0, 0.122, -0.04]);
     const tubo = (r, r2, L, z, zona) => p.add(torno([[r * 0.84, L / 2], [r, L / 2], [r2, -L / 2], [r2 * 0.84, -L / 2], [r * 0.84, L / 2]], 22).rotateX(Math.PI / 2), zona, [0, y, z]);
-    tubo(0.0245, 0.0245, 0.05, 0.01, 1); tubo(0.022, 0.022, 0.07, -0.045, 1); tubo(0.0245, 0.0285, 0.06, -0.107, 1); tubo(0.0295, 0.0295, 0.008, -0.135, 2); tubo(0.0262, 0.0262, 0.014, 0.03, 4);
-    p.add(torno([[0, 0.012], [0.011, 0.012], [0.0125, 0.0]], 12), 2, [0, y + 0.021, -0.045]);
-    p.add(pino(0.011, 0.012), 4, [0.021, y, -0.045]);
+    tubo(0.0245, 0.0245, 0.032, 0.012, 1); tubo(0.0245, 0.033, 0.034, -0.021, 1); tubo(0.033, 0.034, 0.03, -0.053, 1); tubo(0.0352, 0.0352, 0.007, -0.07, 2); tubo(0.0262, 0.0262, 0.012, 0.03, 4);   // curta e larga: sobra campo de visão
+    p.add(torno([[0, 0.012], [0.011, 0.012], [0.0125, 0.0]], 12), 2, [0, y + 0.023, -0.012]);
+    p.add(pino(0.011, 0.012), 4, [0.023, y, -0.012]);
     return { g: p.junta(), mira: [0, y, 0.03], luneta: true };
   }
   // alça e massa dobráveis
@@ -113,7 +113,7 @@ function ferrolho() { const p = new Peca(0.2); p.add(perfil([[0.032, 0.0645], [0
 
 const geos = new Map();
 const geo = (k, fn) => { if (!geos.has(k)) geos.set(k, fn()); return geos.get(k); };
-const pontoTex = (() => { let t; return () => { if (t) return t; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 30); r.addColorStop(0, '#fff'); r.addColorStop(0.22, '#ff5548'); r.addColorStop(0.4, 'rgba(255,50,40,.45)'); r.addColorStop(1, 'rgba(255,40,30,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return (t = new THREE.CanvasTexture(c)); }; })();
+const pontoTex = (() => { let t; return () => { if (t) return t; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 30); r.addColorStop(0, '#ff4a3c'); r.addColorStop(0.3, '#ff2a20'); r.addColorStop(0.42, 'rgba(255,40,30,.5)'); r.addColorStop(1, 'rgba(255,40,30,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return (t = new THREE.CanvasTexture(c)); }; })();
 
 function montaFuzil(camo, at) {
   const cor = { pat: 'solido', cols: [CORPO.fuzil] };
@@ -126,8 +126,8 @@ function montaFuzil(camo, at) {
   const f = por(geo('ferrolho', ferrolho)), pente = por(geo('pente' + pe, () => fuzilPente(pe)), -0.028, -0.104);
   pente.rotation.x = -0.06;
   if (s.ponto || s.luneta) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: pontoTex(), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-    sp.scale.setScalar(s.luneta ? 0.005 : 0.0042); sp.position.set(s.mira[0], s.mira[1], s.mira[2] - 0.012); sp.renderOrder = 9; raiz.add(sp); raiz.userData.ponto = sp;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: pontoTex(), transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
+    sp.scale.setScalar(s.luneta ? 0.0046 : 0.0058); sp.position.set(s.mira[0], s.mira[1], s.mira[2] - 0.012); sp.renderOrder = 9; raiz.add(sp); raiz.userData.ponto = sp;
   }
   raiz.userData.pts = { fore: [0, 0.026, -0.285], muzzle: c.boca, sight: s.mira, mag: [0, -0.03, -0.104], port: [0.034, 0.076, -0.07] };
   Object.assign(raiz.userData, { ferrolho: f, pente, abafado: ca === 2, luneta: !!s.luneta, mats: [m], len: 0.86 });

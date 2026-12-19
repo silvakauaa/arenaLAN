@@ -311,7 +311,7 @@ export function updatePlayer(dt) {
     } else if (me.ps > 0) { puloEm = -9; if (canHeight(POSTURES[me.ps - 1].h)) me.ps = me.ps === 2 ? 1 : 0; }
     else if (now - noChaoEm < 0.1) { puloEm = noChaoEm = -9; me.vel.y = 7.6; me.ground = false; }
   }
-  if (me.ground && now - querDeslizar < 0.5) { const sp = Math.hypot(me.vel.x, me.vel.z); querDeslizar = -9; if (sp > 5.5) { desliza(sp); me.ps = 1; } }
+  if (me.ground && now - querDeslizar < 0.9) { const sp = Math.hypot(me.vel.x, me.vel.z); querDeslizar = -9; if (sp > 5.5) { desliza(sp); me.ps = 1; } }
   if (me.mantle) {
     const mt = me.mantle; mt.t += dt / 0.38;
     const k = Math.min(1, mt.t);

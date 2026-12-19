@@ -16,7 +16,7 @@ const HASTES = [
 ];
 // distâncias mínimas: joelhos, pés e mãos não atravessam o corpo
 const MIN = [[I.calf_l, I.calf_r, 0.16], [I.foot_l, I.foot_r, 0.16], [I.hand_l, I.pelvis, 0.22], [I.hand_r, I.pelvis, 0.22], [I.foot_l, I.thigh_l, 0.36], [I.foot_r, I.thigh_r, 0.36],
-  [I.hand_l, I.spine_03, 0.2], [I.hand_r, I.spine_03, 0.2], [I.Head, I.calf_l, 0.5], [I.Head, I.calf_r, 0.5]];
+  [I.hand_l, I.spine_03, 0.2], [I.hand_r, I.spine_03, 0.2], [I.Head, I.calf_l, 0.8], [I.Head, I.calf_r, 0.8], [I.spine_03, I.foot_l, 0.85], [I.spine_03, I.foot_r, 0.85], [I.pelvis, I.foot_l, 0.62], [I.pelvis, I.foot_r, 0.62], [I.spine_03, I.lowerarm_l, 0.2], [I.spine_03, I.lowerarm_r, 0.2]];
 
 const boxesPerto = c => WORLD.boxes.filter(b => b[0] < c.x + 5 && b[3] > c.x - 5 && b[2] < c.z + 5 && b[5] > c.z - 5);
 // vel: velocidade do corpo; dir: direção do tiro [x,y,z]; forca: m/s no ponto atingido; cabeca: atinge a cabeça

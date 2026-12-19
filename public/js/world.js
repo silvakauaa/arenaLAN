@@ -18,7 +18,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;   // mantém as cores vivas, sem escurecer
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = P.shadows > 0;
-renderer.shadowMap.type = POS ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 document.body.prepend(renderer.domElement);
 
@@ -76,7 +76,8 @@ scene.add(sky);
 scene.add(new THREE.HemisphereLight(0xc6ddff, 0xe6c8a6, 2.75));
 const sun = new THREE.DirectionalLight(0xffe0b4, 2.75);
 sun.castShadow = P.shadows > 0;
-sun.shadow.mapSize.set(P.shadowSize || 1024, P.shadowSize || 1024);
+const SOMBRA = Math.max(3072, P.shadowSize || 0);   // um mapa só para a arena inteira: abaixo disso a borda fica serrilhada
+sun.shadow.mapSize.set(SOMBRA, SOMBRA);
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.intensity = 0.9;
 scene.add(sun, sun.target);
 // luzes da cena da arma: principal quente por cima do ombro, contraluz azulada para recortar o volume
