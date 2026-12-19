@@ -67,6 +67,12 @@ export const WEAPONS = [
 export const PRIMARIES = [0, 1, 2, 3, 4, 6, 7, 8];
 export const SECONDARIES = [5, 9];
 export const KNIFE = 10;
+// Modelos de faca (lo.f). Só aparência: dano, alcance e ritmo são sempre os da WEAPONS[KNIFE].
+export const KNIVES = [
+  { id: 'piranha', name: 'Piranha', rar: 'comum', unlock: 1 },
+  { id: 'karambit', name: 'Karambit', rar: 'rara', unlock: 2 },
+  { id: 'butterfly', name: 'Butterfly', rar: 'epica', unlock: 4 },
+];
 
 // Corrida Armada: a cada abate o jogador passa para a próxima; eliminar com a última vence.
 export const GUNGAME = [1, 8, 0, 6, 2, 7, 3, 4, 5, 9, 10];

@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, Client, sleep, WP, M, duel } = require('./apoio.js');
+const { startServer, startWithBots, Client, sleep, WP, M, duel } = require('./apoio.js');
 
 const up = w => ({ t: 'sh', w, d: [[0, 1, 0]] });   // para cima: não acerta ninguém
 const ffa = ['--modo=ffa', '--mapa=arena'];
@@ -23,6 +23,22 @@ test('acessórios: pente, recarga e validação são do servidor', async t => {
   while (fxOf(b, a).length < 2 && performance.now() - t0 < 2500) { a.send(up(0)); await sleep(20); }
   const dt = (performance.now() - t0) / 1000;
   assert.ok(dt > 1.2 && dt < 1.6, `voltou a atirar em ${dt.toFixed(2)} s`);
+});
+
+test('facas: modelo e pintura são validados, vão no snapshot e não mudam as armas', async t => {
+  const { port } = await startWithBots(t, 6, ...ffa);
+  const a = new Client(port, 'A', { lo: { p: 0, s: 5, a: [1, 0, 2], f: 2, fm: 4 } }), b = new Client(port, 'B', { lo: { p: 0, f: 99, fm: -3 } }), velho = new Client(port, 'C');
+  await Promise.all([a.ready(), b.ready(), velho.ready()]);
+  const faca = c => b.row(c.welcome.id).slice(24);
+  assert.deepEqual(faca(a), [2, 4]);
+  assert.equal(b.row(a.welcome.id)[23], 201, 'acessórios continuam no 23');
+  assert.deepEqual(faca(b), [0, 0], 'faca inexistente vira a primeira');
+  assert.deepEqual(faca(velho), [0, 0], 'cliente sem os campos novos');
+  assert.deepEqual([a.msgs.find(m => m.t === 'sp').lo.f, a.msgs.find(m => m.t === 'sp').lo.fm], [2, 4]);
+  assert.deepEqual(a.guns.at(-1), b.guns.at(-1), 'a faca é a mesma arma para todos');
+  const bots = b.snap.p.filter(r => r[12]);
+  assert.equal(new Set(bots.map(r => r[24])).size, WP.KNIVES.length, 'os bots usam todas as facas');
+  assert.ok(new Set(bots.map(r => r[25])).size >= 5, 'bots com a mesma pintura');
 });
 
 test('cano longo mantém o dano mais longe que o silenciador', () => {

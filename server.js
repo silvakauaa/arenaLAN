@@ -13,7 +13,7 @@ const { execFile, exec } = require('node:child_process');
 /*INLINE*/ const WP = require('./public/shared/weapons.js');
 const { WORLD, setMap, MAP_LIST, POSTURES, PROTO, MAX_REWIND, MAX_SPEED, GRAVITY, PLAYER_COLORS, TEAM_NAMES,
         move, free, rayWorld, rayWorldHit, rayBox, playerBoxes, los, stepGrenade } = M;
-const { WEAPONS, PRIMARIES, SECONDARIES, KNIFE, GUNGAME, ATTACHMENTS, tuned, isQuiet, GRENADES, GRENADE_SPEED, MELEE, PERKS, STREAKS, SKINS, CAMOS, damageAt, partMult, reloadTime, reserveFor } = WP;
+const { WEAPONS, PRIMARIES, SECONDARIES, KNIFE, KNIVES, GUNGAME, ATTACHMENTS, tuned, isQuiet, GRENADES, GRENADE_SPEED, MELEE, PERKS, STREAKS, SKINS, CAMOS, damageAt, partMult, reloadTime, reserveFor } = WP;
 
 // ---------- Configuração (argumentos: porta bots dificuldade) ou arena-config.json ao lado do exe
 let sea = null;
@@ -199,6 +199,8 @@ function sanitizeLoadout(lo) {
     k: PERKS[lo.k | 0] ? lo.k | 0 : 0,
     sk: SKINS[lo.sk | 0] ? lo.sk | 0 : 0,
     cm: CAMOS[lo.cm | 0] ? lo.cm | 0 : 0,
+    f: KNIVES[lo.f | 0] ? lo.f | 0 : 0,      // modelo da faca
+    fm: CAMOS[lo.fm | 0] ? lo.fm | 0 : 0,    // pintura da faca
     a: ATTACHMENTS.map((list, i) => (Array.isArray(lo.a) && list[lo.a[i] | 0] ? lo.a[i] | 0 : 0)),
   };
 }
@@ -1051,7 +1053,8 @@ function snapshot(t) {
     const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0);
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
             q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm, q.conn ? q.conn.rtt : 0,
-            mode === 'gg' ? q.step : 0, attOf(q).reduce((n, i, k) => n + i * 10 ** k, 0)]);   // 22: passo na Corrida Armada; 23: acessórios (mira + 10·cano + 100·pente)
+            mode === 'gg' ? q.step : 0, attOf(q).reduce((n, i, k) => n + i * 10 ** k, 0),   // 22: passo na Corrida Armada; 23: acessórios (mira + 10·cano + 100·pente)
+            q.lo.f, q.lo.fm]);   // 24: modelo da faca; 25: pintura da faca
   }
   const snap = { t: 's', ts: +t.toFixed(4), st: state, tl, p, sc: teamScore };
   if (mode === 'dom') snap.fl = flags.map(f => [f.owner, f.cap, Math.round(f.prog * 100), f.contested ? 1 : 0]);
@@ -1226,6 +1229,7 @@ server.on('upgrade', (req, socket) => {
 
 function botLoadout(i) {
   return { p: pick(PRIMARIES), s: pick(SECONDARIES), g: Math.random() < 0.8 ? 0 : 1, k: i % PERKS.length, sk: (i * 3) % SKINS.length, cm: (i * 7) % CAMOS.length,
+           f: i % KNIVES.length, fm: (i * 5 + 3) % CAMOS.length,
            a: ATTACHMENTS.map(l => (Math.random() < 0.5 ? 0 : Math.floor(Math.random() * l.length))) };
 }
 startMatch(true);
