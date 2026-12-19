@@ -1,12 +1,12 @@
 // Menu: a vitrine 3D ocupa a tela e cada assunto tem a sua folha (arsenal, skins, missões, ajustes). JOGAR está sempre à mão.
 import { G, $, esc, hex, emit, on, clamp } from './state.js';
 import { S, saveSettings, PRESETS, KEY_LABELS, keyName, DEFAULT_KEYS } from './settings.js';
-import { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, PERKS, SKINS, CAMOS, ATTACHMENTS, tuned } from '../shared/weapons.js';
+import { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, PERKS, SKINS, CAMOS, KNIVES, KNIFE, ATTACHMENTS, tuned } from '../shared/weapons.js';
 import { PLAYER_COLORS } from '../shared/map.js';
 import { PROG, levelInfo, unlocked, MAX_LEVEL, UNLOCKS, RARITY, MASTERY, masteryOf, camoUnlocked } from './progression.js';
 import { today, ALL_BONUS } from './missoes.js';
 import { showLoadout, setView, setPlate, setDragTest } from './vitrine.js';
-import { gunSvg, icon } from './icones.js';
+import { gunSvg, icon, knifeId } from './icones.js';
 import { setVolumes, uiSfx } from './audio.js';
 import { send } from './net.js';
 
@@ -23,6 +23,8 @@ if (!S.name) S.name = 'Soldado' + Math.floor(Math.random() * 900 + 100);
 
 const cls = () => S.classes[S.classIdx] || S.classes[0];
 const camoOf = id => { const i = S.camos[id] ?? (S.camo | 0); return camoUnlocked(i, id) ? i : 0; };
+const facaAtual = () => (unlocked(KNIVES[S.knife | 0]) ? S.knife | 0 : 0);
+const pinturaDaFaca = f => { const i = S.camos['faca:' + KNIVES[f].id] | 0; return camoUnlocked(i, 'faca') ? i : 0; };
 // Classe como vale agora: troca itens ainda bloqueados pelo padrão
 function resolve(c) {
   const p = PRIMARIES.includes(c.p) && unlocked(WEAPONS[c.p]) ? c.p : 0;
@@ -31,13 +33,14 @@ function resolve(c) {
     g: unlocked(GRENADES[c.g]) ? c.g : 0, k: unlocked(PERKS[c.k]) ? c.k : 0,
     a: ATTACHMENTS.map((l, i) => (l[c.a[i]] && unlocked(l[c.a[i]]) ? c.a[i] : 0)),
     sk: unlocked(SKINS[S.skin | 0]) ? S.skin | 0 : 0, cm: camoOf(WEAPONS[p].id),
+    f: facaAtual(), fm: pinturaDaFaca(facaAtual()),
   };
 }
 export const currentLoadout = () => resolve(cls());
 export function sendLoadout() { if (G.joined) send({ t: 'lo', lo: currentLoadout() }); }
 
 let tab = 'jogar', paused = false, slot = 'p', skinTab = 'skin';
-let trial = {};   // item bloqueado que está só sendo provado na vitrine: { p, s, a, sk, cm }
+let trial = {};   // item bloqueado que está só sendo provado na vitrine: { p, s, a, sk, cm, f, fm }
 export function showMenu(pause) {
   paused = !!pause; trial = {};
   $('menu').classList.remove('hide');
@@ -57,9 +60,10 @@ function changed() { saveSettings(); sendLoadout(); uiSfx('tick'); render(); }
 // O que a vitrine mostra: a classe atual, com o que estiver sendo provado por cima
 function stage() {
   const lo = { ...currentLoadout() };
-  for (const k of ['p', 'a', 'sk', 'cm']) if (trial[k] !== undefined) lo[k] = trial[k];
+  for (const k of ['p', 'a', 'sk', 'cm', 'f', 'fm']) if (trial[k] !== undefined) lo[k] = trial[k];
   if (trial.p !== undefined && trial.cm === undefined) lo.cm = camoOf(WEAPONS[trial.p].id);
-  const w = tab === 'arsenal' && slot === 's' ? trial.s ?? lo.s : lo.p;
+  if (trial.f !== undefined && trial.fm === undefined) lo.fm = pinturaDaFaca(trial.f);
+  const w = tab === 'skins' && skinTab === 'knife' ? KNIFE : tab === 'arsenal' && slot === 's' ? trial.s ?? lo.s : lo.p;
   showLoadout(lo, w);
   setPlate(S.name || 'Soldado', levelInfo().lvl);
   return { lo, w };
@@ -71,7 +75,7 @@ const bar = k => `<div class="bar"><i style="transform:scaleX(${clamp(k, 0, 1).t
 const SCREENS = { arsenal, skins, missoes, ajustes };
 function render() {
   $('menu').dataset.tab = tab;
-  setView((tab === 'skins' && skinTab === 'camo') || (tab === 'arsenal' && slot === 'a') ? 'arma' : tab);
+  setView(tab === 'skins' && skinTab === 'knife' ? 'faca' : (tab === 'skins' && skinTab === 'camo') || (tab === 'arsenal' && slot === 'a') ? 'arma' : tab);
   const focus = focusKey();
   const missions = today(), left = missions.filter(m => !m.done).length;
   for (const b of document.querySelectorAll('#tabs button')) {
@@ -166,28 +170,61 @@ function paintSwatch(cv, def) {
   if (img) { const s = Math.min(w * 0.9, 260); for (let y = h - s; y < h; y += s) for (let x = 0; x < w; x += s) g.drawImage(img, x, y, s, s); }
   else cols.slice(1).forEach((c, i) => { g.fillStyle = hex(c); g.beginPath(); g.moveTo(w * (0.45 + i * 0.28), 0); g.lineTo(w, 0); g.lineTo(w, h); g.lineTo(w * (0.2 + i * 0.28), h); g.fill(); });
 }
+const EFEITO = { brasas: 'Solta brasas.', faiscas: 'Solta faíscas.', petalas: 'Deixa cair pétalas.', vagalumes: 'Vaga-lumes acompanham.', pixels: 'Solta pixels.', estrelas: 'Estrelas em volta.' };
+// Folha de decalques: agrupa por raridade, com no máximo quatro por fileira e fileiras sempre cheias
+function decals(list, sel, can) {
+  return `<div class="decals">${Object.keys(RARITY).map(r => {
+    const g = list.map((x, i) => [x, i]).filter(([x]) => x.rar === r).sort((a, b) => a[0].unlock - b[0].unlock), rows = Math.ceil(g.length / 4);
+    return g.map(([x, i], j) => {
+      const row = Math.floor(j * rows / g.length), n = g.filter((_, q) => Math.floor(q * rows / g.length) === row).length;
+      return `<button data-i="${i}" style="--n:${12 / n}" class="r-${r} ${i === sel ? 'on' : ''} ${can(i) ? '' : 'lock'}" aria-pressed="${i === sel}"><canvas width="${Math.round(640 / n)}" height="${r === 'comum' ? 60 : 84}"></canvas><b>${esc(x.name)}${x.fx ? icon('brilho', 'fx') : ''}</b>${can(i) ? '' : need(x)}</button>`;
+    }).join('');
+  }).join('')}</div>`;
+}
 function skins(root, { lo }) {
-  const gun = WEAPONS[lo.p], isGun = skinTab === 'camo', list = isGun ? CAMOS : SKINS, sel = isGun ? lo.cm : lo.sk;
-  const can = i => (isGun ? camoUnlocked(i, gun.id) : unlocked(list[i]));
-  const it = list[sel], byM = isGun ? MASTERY.findIndex(m => m.camo === it.id) + 1 : 0;
+  const K = skinTab === 'knife', G1 = skinTab === 'camo', gun = WEAPONS[lo.p], faca = KNIVES[lo.f];
+  const list = skinTab === 'skin' ? SKINS : CAMOS, sel = K ? lo.fm : G1 ? lo.cm : lo.sk, it = list[sel], owner = K ? 'faca' : gun.id;
+  const can = i => (skinTab === 'skin' ? unlocked(list[i]) : camoUnlocked(i, owner)), temFaca = !K || unlocked(faca);
+  const byM = skinTab === 'skin' ? 0 : MASTERY.findIndex(m => m.camo === it.id) + 1, onde = K ? 'faca' : `${esc(short(gun))}`;
+  const preso = (item, extra = '') => `<span class="lockTag">${icon('cadeado')}${K ? `${esc(item.name)} libera` : 'Libera'} no nível ${item.unlock}</span> ${extra}Você está só provando.`;
+  const uso = K ? 'Na sua mão. Muda a aparência, não o dano.' : G1 ? `Em uso na ${onde}. Cada arma guarda a sua pintura.` : 'Em uso.';
   root.innerHTML = `
-    <div class="slots"><button data-k="skin" class="${isGun ? '' : 'on'}">Uniforme</button><button data-k="camo" class="${isGun ? 'on' : ''}">Pintura da arma</button></div>
-    <div class="decals">${list.map((x, i) => `<button data-i="${i}" style="--n:${6 / list.filter(y => y.rar === x.rar).length}" class="r-${x.rar} ${i === sel ? 'on' : ''} ${can(i) ? '' : 'lock'}" aria-pressed="${i === sel}"><canvas width="${Math.round(636 / list.filter(y => y.rar === x.rar).length)}" height="${x.rar === 'comum' ? 84 : 104}"></canvas><b>${esc(x.name)}</b>${can(i) ? '' : need(x)}</button>`).join('')}</div>
-    <div class="gunInfo"><h2>${esc(it.name)}</h2><p><span class="rar r-${it.rar}">${RARITY[it.rar]}</span> ${can(sel) ? (isGun ? `Em uso na ${esc(short(gun))}. Cada arma guarda a sua pintura.` : 'Em uso.') : `<span class="lockTag">${icon('cadeado')}Libera no nível ${it.unlock}</span> ${byM ? `Ou com maestria ${byM} da ${esc(short(gun))}. ` : ''}Você está só provando.`}</p></div>
-    ${isGun ? '' : `<h3>Sua cor quando não há times</h3><div class="colors">${PLAYER_COLORS.map((c, i) => `<button data-c="${i}" class="${i === S.color ? 'on' : ''}" style="--c:${hex(c)}" aria-label="Cor ${i + 1}" aria-pressed="${i === S.color}"></button>`).join('')}</div>`}`;
+    <div class="slots">${[['skin', 'Uniforme'], ['camo', 'Pintura da arma'], ['knife', 'Faca']].map(([k, n]) => `<button data-k="${k}" class="${k === skinTab ? 'on' : ''}" aria-pressed="${k === skinTab}">${n}</button>`).join('')}</div>
+    ${K ? `<div class="rack facas">${KNIVES.map((x, i) => `<button data-f="${i}" class="${i === lo.f ? 'on' : ''} ${unlocked(x) ? '' : 'lock'}" aria-pressed="${i === lo.f}">${gunSvg(knifeId(i))}<span>${esc(x.name)}</span>${unlocked(x) ? '' : need(x)}</button>`).join('')}</div>` : ''}
+    <div class="gunInfo"><h2>${K ? `${esc(faca.name)} <small>${esc(it.name)}</small>` : esc(it.name)}</h2><p><span class="rar r-${it.rar}">${RARITY[it.rar]}</span> ${it.fx ? `${EFEITO[it.fx]} ` : ''}${!temFaca ? preso(faca) : can(sel) ? uso : preso(it, byM ? `Ou com maestria ${byM} da ${onde}. ` : '')}</p></div>
+    ${decals(list, sel, can)}
+    ${skinTab === 'skin' ? `<h3>Sua cor quando não há times</h3><div class="colors">${PLAYER_COLORS.map((c, i) => `<button data-c="${i}" class="${i === S.color ? 'on' : ''}" style="--c:${hex(c)}" aria-label="Cor ${i + 1}" aria-pressed="${i === S.color}"></button>`).join('')}</div>` : ''}`;
+  each(root, '[data-f]', b => { b.onclick = () => {
+    const i = +b.dataset.f;
+    trial = {};
+    if (unlocked(KNIVES[i])) { S.knife = i; changed(); } else { trial.f = i; uiSfx('tick'); render(); }
+  }; });
   each(root, '.decals button', b => {
     const i = +b.dataset.i;
     paintSwatch(b.querySelector('canvas'), list[i]);
     b.onclick = () => {
+      const f = trial.f;
       trial = {};
-      if (!can(i)) { trial[isGun ? 'cm' : 'sk'] = i; uiSfx('tick'); render(); return; }
-      if (isGun) S.camos[gun.id] = i; else S.skin = i;
+      if (!can(i) || !temFaca) { trial[K ? 'fm' : G1 ? 'cm' : 'sk'] = i; if (f !== undefined) trial.f = f; uiSfx('tick'); render(); return; }
+      if (K) S.camos['faca:' + faca.id] = i; else if (G1) S.camos[gun.id] = i; else S.skin = i;
       changed();
     };
   });
   each(root, '.slots button', b => { b.onclick = () => { skinTab = b.dataset.k; trial = {}; uiSfx('tick'); render(); }; });
   each(root, '.colors button', b => { b.onclick = () => { S.color = +b.dataset.c; changed(); }; });
 }
+// Equipa na hora o que acabou de ser liberado (tela de fim). Devolve falso se o item não é de vestir.
+export function equipar({ kind, item, gun }) {
+  if (kind === 'Uniforme') S.skin = SKINS.indexOf(item);
+  else if (kind === 'Faca') S.knife = KNIVES.indexOf(item);
+  else if (kind === 'Pintura') { if (gun === 'faca') S.camos['faca:' + KNIVES[facaAtual()].id] = CAMOS.indexOf(item); else S.camos[gun || WEAPONS[currentLoadout().p].id] = CAMOS.indexOf(item); }
+  else if (kind === 'Arma') { const i = WEAPONS.indexOf(item); cls()[PRIMARIES.includes(i) ? 'p' : 's'] = i; }
+  else return false;
+  saveSettings(); sendLoadout();
+  return true;
+}
+// Troca de classe sem abrir o menu (teclas 1 a 5 enquanto espera renascer)
+export function usarClasse(i) { if (S.classes[i]) { S.classIdx = i; saveSettings(); sendLoadout(); uiSfx('tick'); } }
 
 // ---------- Missões e progresso
 function missoes(root) {

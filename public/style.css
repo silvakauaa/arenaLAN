@@ -74,7 +74,7 @@ kbd { font: inherit; font-weight: 800; background: var(--papel); color: var(--gr
 #kit button:hover { background: #fffaf0; }
 #kit button.on { font-weight: 900; }
 #kit .on .gun { color: var(--coral); }
-#kit .off { opacity: .35; }
+#kit .off, #deathKit .off { opacity: .35; }
 #kit .need { margin-left: .4rem; }
 
 #menu #go { position: absolute; right: 3rem; bottom: 3rem; width: 29rem; display: flex; flex-direction: column; align-items: flex-end; gap: .9rem; pointer-events: none; }
@@ -168,11 +168,18 @@ kbd { font: inherit; font-weight: 800; background: var(--papel); color: var(--gr
 .rename input { flex: 1; min-width: 0; padding: .55rem .8rem; border: 2px solid var(--papel2); border-radius: .5rem; background: #fffaf0; font-weight: 700; }
 .rename input:focus { border-color: var(--azul); outline: none; }
 /* folha de decalques: quanto mais rara, maior */
-.decals { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1rem .9rem; margin-top: 1.3rem; }
-.decals button { grid-column: span var(--n, 2); text-align: left; display: grid; grid-template-columns: 1fr auto; gap: .35rem .4rem; align-items: center; font-size: 1.12rem; }
-.decals canvas { grid-column: 1 / -1; width: 100%; height: 5.6rem; border-radius: .5rem; border: .28rem solid #fffdf6; box-shadow: 0 0 0 1px #d6c9a6, 0 .25rem .6rem rgba(60, 60, 40, .18); transition: transform .25s var(--sai); }
-.decals .r-lendaria canvas { height: 7rem; }
-.decals .r-comum canvas { height: 4.6rem; }
+.decals { display: grid; grid-template-columns: repeat(12, 1fr); gap: .9rem; margin-top: 1.2rem; }
+.decals button { grid-column: span var(--n, 4); text-align: left; display: grid; grid-template-columns: 1fr auto; gap: .35rem .4rem; align-items: start; align-content: start; font-size: 1.12rem; }
+.decals canvas { grid-column: 1 / -1; width: 100%; height: 4.8rem; border-radius: .5rem; border: .28rem solid #fffdf6; box-shadow: 0 0 0 1px #d6c9a6, 0 .25rem .6rem rgba(60, 60, 40, .18); transition: transform .25s var(--sai); }
+.decals .r-lendaria canvas { height: 5.6rem; }
+.decals .r-comum canvas { height: 3.4rem; }
+.decals b { line-height: 1.1; }
+.decals .fx { width: .9em; height: .9em; margin-left: .3rem; fill: var(--amarelo); stroke: #a87600; stroke-width: 2; vertical-align: -.08em; }
+.rack.facas { grid-template-columns: repeat(3, 1fr); }
+.rack.facas button:nth-child(n)::before { border-radius: 0; }
+.rack.facas button:first-child::before { border-radius: 1rem 0 0 1rem; }
+.rack.facas button:last-child::before { border-radius: 0 1rem 1rem 0; }
+#sheet .gunInfo h2 small { font: 700 1.4rem/1 'Sofia Sans'; color: var(--tinta); margin-left: .5rem; }
 .decals button:hover canvas { transform: rotate(-.5deg) translateY(-.2rem); }
 .decals .on canvas { box-shadow: 0 0 0 .28rem var(--coral); }
 .decals .on b { font-weight: 900; }
@@ -348,6 +355,8 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.1rem; heigh
 #hpSeg { display: flex; gap: .22rem; }
 #hpSeg i { width: .85rem; height: 2rem; border-radius: .15rem; background: rgba(255, 250, 240, .2); }
 #hpSeg .on { background: #fffaf0; }
+#hpBox.safe { background: #8cc3ff; color: var(--grafite); }
+#hpBox.safe #hpSeg .on { background: var(--grafite); }
 #hpBox.low { background: var(--coral); color: var(--grafite); }
 #hpBox.low #hpSeg .on { background: var(--grafite); }
 #bottomRight { position: absolute; right: 1.6rem; bottom: 1.6rem; display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; }
@@ -386,6 +395,14 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.1rem; heigh
 #deatht { margin-top: .5rem; font-size: 1.3rem; font-weight: 700; }
 .tip { margin-top: .6rem; font-size: 1.1rem; color: var(--tinta); }
 
+#deathKit { display: flex; justify-content: center; gap: .4rem; margin-top: .9rem; }
+#deathKit:empty { display: none; }
+#deathKit div { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .1rem .4rem; padding: .35rem .6rem .4rem; border-radius: .5rem; font-size: 1rem; font-weight: 700; }
+#deathKit .gun { width: 4rem; height: 1.4rem; }
+#deathKit span { grid-column: 1 / -1; }
+#deathKit kbd { background: var(--papel2); }
+#deathKit .on { background: var(--amarelo); }
+
 /* ---------- Placar, fim de partida e votação */
 #board { position: fixed; z-index: 15; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(70rem, 94vw); max-height: 96vh; overflow: hidden; background: var(--papel); border-radius: 1rem; padding: 1.4rem 1.9rem 1.5rem; box-shadow: 0 1.2rem 3.4rem rgba(20, 20, 20, .45); font-size: 1.15rem; }
 #boardTitle { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; font-size: 1.25rem; font-weight: 700; }
@@ -410,6 +427,25 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.1rem; heigh
 #board.end #runSum { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .9rem; margin-top: .9rem; font-weight: 700; }
 #runSum b { font: 400 1.7rem/1 var(--titulo); }
 #runSum span { background: var(--papel2); border-radius: .4rem; padding: .2rem .7rem; }
+/* pódio e item liberado: a cena 3D ocupa a tela, só o título e a votação ficam por cima */
+#novo, #pular { display: none; }
+#hud.final > :not(#chatLog):not(#chatBox):not(#fps) { visibility: hidden !important; }
+body:has(#menu:not(.hide)) #board { display: none; }
+#board.cena { left: 0; top: 0; transform: none; width: 100%; height: 100%; max-height: none; border-radius: 0; background: none; box-shadow: none; padding: 2.2rem 3rem 2.4rem; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+#board.cena:is(.hide) { display: none; }
+#board.cena #boardBody, #board.cena #runSum { display: none; }
+#board.cena #boardTitle { flex-direction: column; align-items: center; gap: .3rem; font-size: 1.5rem; }
+#board.cena #boardTitle h2 { font-size: 5.6rem; line-height: 1; color: var(--grafite); }
+#board.cena #boardTitle p { text-align: center; }
+#board.cena #vote { width: min(62rem, 70vw); margin: auto 0 0; padding: .9rem 1.1rem 1.1rem; border-radius: 1rem; background: var(--papel); box-shadow: 0 .8rem 2rem rgba(60, 60, 40, .28); }
+#board.cena #pular { display: block; position: absolute; right: 3rem; bottom: 3.4rem; padding: .5rem .9rem; border-radius: .6rem; background: var(--papel); font-size: 1.2rem; font-weight: 800; }
+#pular kbd { background: var(--grafite); color: var(--papel); }
+#board.novo #boardTitle { display: none; }
+#board.novo #novo { display: block; align-self: flex-start; margin: 22vh 0 0 7vw; max-width: 46vw; padding: 1.8rem 2.4rem 2rem; border-radius: 1rem; background: var(--papel); box-shadow: 0 1rem 2.6rem rgba(60, 60, 40, .3); transform: rotate(-1.2deg); font-size: 1.6rem; font-weight: 700; }
+#novo kbd { background: var(--grafite); color: var(--papel); }
+#novo h2 { font: 400 6.4rem/1 var(--titulo); margin: .6rem 0 1.4rem; overflow-wrap: anywhere; }
+#novo .rar { margin-left: .5rem; }
+#novo .mais { margin-top: 1rem; font-size: 1.25rem; }
 #vote { margin-top: 1rem; }
 #vote h3 { font-size: 1.2rem; font-weight: 800; margin: 0 0 .5rem; }
 #vote .ballot { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .7rem; }

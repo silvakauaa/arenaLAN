@@ -1,5 +1,6 @@
 // Ícones próprios em vetor: silhuetas das armas (como as peças de um molde) e os poucos símbolos da interface.
 // Cada silhueta é uma lista de polígonos "x,y x,y ..." num quadro de 128 x 44, com o cano para a direita.
+const anel = (x, y, R, r) => [R, -r].flatMap(k => Array.from({ length: 17 }, (_, i) => { const a = i / 8 * Math.PI * (k < 0 ? -1 : 1); return `${(x + Math.abs(k) * Math.cos(a)).toFixed(1)},${(y + Math.abs(k) * Math.sin(a)).toFixed(1)}`; })).join(' ');   // volta de dentro ao contrário: deixa o furo
 const GUNS = {
   fuzil: ['2,15 20,13 24,16 24,23 18,24 8,31 2,30', '24,12 70,12 74,15 74,23 24,23', '74,13 98,13 98,21 74,21', '98,15 110,15 110,14 120,14 120,20 110,20 110,19 98,19', '50,23 61,23 66,38 55,41', '28,23 38,23 34,37 25,36', '34,6 54,6 56,9 52,12 34,12', '90,8 93,8 94,13 89,13'],
   smg: ['10,15 12,15 12,12 30,12 30,15 15,16 15,27 10,27', '30,10 78,10 82,13 82,22 30,22', '82,13 96,13 96,19 82,19', '62,22 72,22 74,42 64,42', '36,22 46,22 43,36 34,35', '74,22 80,22 79,31 75,31', '40,6 46,6 46,10 40,10'],
@@ -12,6 +13,8 @@ const GUNS = {
   compacta: ['26,11 80,11 86,14 86,23 70,25 66,23 26,23', '86,15 98,15 98,20 86,20', '46,23 58,23 56,43 44,43', '70,23 78,23 80,33 73,33', '14,12 26,12 26,16 18,16 18,24 14,24', '42,7 60,7 60,11 42,11'],
   revolver: ['44,10 102,10 102,16 72,17 72,20 44,20', '44,8 68,8 70,11 70,22 66,24 46,24 43,20', '36,11 44,9 46,24 40,28 36,43 22,42 27,24 30,15', '48,24 62,24 60,30 50,31', '96,6 101,6 101,10 94,10', '34,6 40,5 42,11 36,12'],
   faca: ['8,17 40,15 44,17 44,27 40,29 8,27 4,22', '44,11 49,11 49,33 44,33', '49,15 104,14 122,23 104,28 49,28'],
+  karambit: [anel(15, 15, 11, 5.5), '24,9 40,6 62,7 64,24 50,22 40,25 30,21 24,21', '66,5 84,4 102,9 115,20 121,38 108,29 94,24 80,23 66,25'],
+  butterfly: ['3,30 58,23 59,30 5,38', '14,1 62,14 59,21 11,9', '62,16 104,14 125,22 106,29 62,30'],
   coronhada: ['24,12 52,10 78,15 78,27 52,34 24,34', '78,17 112,19 112,24 78,26'],
   frag: ['54,12 74,12 82,20 82,32 74,40 54,40 46,32 46,20', '58,5 70,5 70,12 58,12', '70,4 84,6 88,18 84,18 81,9 70,8'],
   morteiro: ['44,40 78,8 88,16 58,42', '36,38 70,38 70,42 36,42', '84,2 94,10 90,15 80,7'],
@@ -19,7 +22,9 @@ const GUNS = {
 };
 const gunParts = id => (GUNS[id] || GUNS.fuzil).map(p => `<polygon points="${p}"/>`).join('');
 export const gunSvg = (id, cls = '') => `<svg class="gun ${cls}" viewBox="0 0 128 44" aria-hidden="true">${gunParts(id)}</svg>`;
-export const killIconId = (w, W) => (w === 100 ? 'frag' : w === 101 ? 'morteiro' : w === 102 ? 'coronhada' : W[w]?.id || 'fuzil');
+// f: modelo da faca de quem usa (lo.f), para a silhueta certa
+export const knifeId = f => ['faca', 'karambit', 'butterfly'][f] || 'faca';
+export const killIconId = (w, W, f = 0) => (W[w]?.melee ? knifeId(f) : w === 100 ? 'frag' : w === 101 ? 'morteiro' : w === 102 ? 'coronhada' : W[w]?.id || 'fuzil');
 
 // Símbolos de traço único (24 x 24)
 const LINE = {
@@ -30,6 +35,7 @@ const LINE = {
   estrela: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z"/>',
   mira: '<circle cx="12" cy="12" r="6"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
   caveira: '<path d="M5 11a7 7 0 1 1 14 0c0 2.500-1 3.500-2 4.500V19H7v-3.500C6 14.500 5 13.500 5 11z"/><path d="M9.500 11v.5M14.500 11v.5"/>',
+  brilho: '<path d="M12 3l2.200 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z"/>',
   girar: '<path d="M4 12c0-2.500 3.500-4 8-4s8 1.500 8 4-3.500 4-8 4"/><path d="M14.500 13L12 16l2.500 3"/>',
 };
 export const icon = (id, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${LINE[id]}</svg>`;

@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as CH from './characters.js';
-import { renderer, scene as gameScene } from './world.js';
+import { renderer, scene as gameScene, camera as gameCam } from './world.js';
+import { KNIFE } from '../shared/weapons.js';
 import { damp, clamp } from './state.js';
 import { preset } from './settings.js';
 
@@ -15,6 +16,7 @@ const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.w
 
 // ---------- Bancada
 let plate = null;
+const pedestal = new THREE.Group();
 function build() {   // só na primeira vez, com as fontes já carregadas (o desenho usa as letras do jogo)
   vitrine.background = canvas(4, 512, (g, w, h) => {
     const k = g.createLinearGradient(0, 0, 0, h);
@@ -45,10 +47,11 @@ function build() {   // só na primeira vez, com as fontes já carregadas (o des
   mat.rotation.y = -0.22;
 
   // pedestal com plaqueta
+  vitrine.add(pedestal);
   const disc = pts => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 72);
-  add(disc([[0, 0], [1.02, 0], [1.06, 0.03], [1.06, 0.1], [1.02, 0.14], [0, 0.14]]), std(0x23262b, 0.45), 0, 0, 0);
-  add(disc([[0, 0.14], [0.94, 0.14], [0.93, 0.165], [0, 0.165]]), std(0xe8d9b4, 0.85), 0, 0, 0);
-  plate = add(new RoundedBoxGeometry(0.92, 0.16, 0.03, 3, 0.012), std(0xf5ecd2, 0.5), 0, 0.1, 1.08); plate.rotation.x = -0.28;
+  add(disc([[0, 0], [1.02, 0], [1.06, 0.03], [1.06, 0.1], [1.02, 0.14], [0, 0.14]]), std(0x23262b, 0.45), 0, 0, 0, pedestal);
+  add(disc([[0, 0.14], [0.94, 0.14], [0.93, 0.165], [0, 0.165]]), std(0xe8d9b4, 0.85), 0, 0, 0, pedestal);
+  plate = add(new RoundedBoxGeometry(0.92, 0.16, 0.03, 3, 0.012), std(0xf5ecd2, 0.5), 0, 0.1, 1.08, pedestal); plate.rotation.x = -0.28;
 
   // potes de tinta gigantes: a escala da miniatura
   const pot = (x, z, r, h, color, lid) => {
@@ -102,7 +105,7 @@ export function setPlate(name, lvl) {
 }
 
 // ---------- Soldado
-let sold = null, look = '', cur = { w: 0, a: '' };
+let sold = null, look = '', cur = { w: 0, a: '', f: '' };
 export function showLoadout(lo, w = lo.p) {
   const k = `${lo.sk}|${lo.cm}`;
   if (k !== look || !sold) {
@@ -110,14 +113,46 @@ export function showLoadout(lo, w = lo.p) {
     sold = CH.makeSoldier('', 0, 0, null, lo.sk, lo.cm);   // null: sem contorno de time
     sold.label.visible = false;
     vitrine.add(sold.root);
-    look = k; cur = { w: -1, a: '' };
+    look = k; cur = { w: -1, a: '', f: '' };
   }
-  const a = JSON.stringify(lo.a);
+  const a = JSON.stringify(lo.a), f = `${lo.f | 0}|${lo.fm | 0}`;
   sold.root.scale.setScalar(1);
-  if (cur.w !== w) { CH.setGun(sold, w); pop = 1; }
+  if (cur.f !== f) { CH.setKnife?.(sold, lo.f | 0, lo.fm | 0); if (w === KNIFE) { pop = 1; giro = 0; } }
+  if (cur.w !== w) { CH.setGun(sold, w); pop = 1; giro = 0; }
   if (cur.w !== w || cur.a !== a) CH.setAttachments?.(sold, w === lo.p ? lo.a : [0, 0, 0]);
   if (cur.a !== a && cur.w === w) pop = 0.6;
-  cur = { w, a };
+  cur = { w, a, f };
+}
+
+// ---------- Pódio: os três melhores da partida sobre blocos do kit
+const podio = { g: new THREE.Group(), gente: [], t: 0 };
+const LUGAR = [{ x: 0, h: 0.7, cor: 0xffc21f }, { x: -1.5, h: 0.5, cor: 0xdfe6e8 }, { x: 1.5, h: 0.36, cor: 0xff8a5c }];
+vitrine.add(podio.g); podio.g.visible = false;
+export function montaPodio(top) {   // top: [{ name, feito, eu, sk, cm, a, f, fm, w }], do primeiro ao terceiro
+  if (!plate) build();
+  desmontaPodio();
+  podio.t = 0;
+  top.forEach((p, i) => {
+    const L = LUGAR[i], frente = canvas(660, Math.round(660 * L.h / 1.4), (g, w, h) => {
+      g.fillStyle = '#' + L.cor.toString(16).padStart(6, '0'); g.fillRect(0, 0, w, h);
+      g.fillStyle = '#23262b'; g.textBaseline = 'middle';
+      g.font = `${Math.min(150, h * 0.8)}px "Dela Gothic One"`; g.textAlign = 'left'; g.fillText(i + 1, 26, h / 2 + 4);
+      const x = 46 + g.measureText(i + 1).width;
+      let s = 64; do { g.font = `${s}px "Dela Gothic One"`; s -= 3; } while (g.measureText(p.name).width > w - x - 24 && s > 22);
+      g.fillText(p.name, x, h / 2 - h * 0.14 + 4); g.font = `800 ${Math.min(50, h * 0.36)}px "Sofia Sans"`; g.fillText(p.feito, x, h / 2 + Math.min(52, h * 0.3));
+    });
+    const lado = std(L.cor, 0.55), b = add(new THREE.BoxGeometry(1.4, L.h, 1.2), [lado, lado, std(0xe8d9b4, 0.85), lado, std(0xffffff, 0.5, { map: frente }), lado], L.x, L.h / 2, 0, podio.g);
+    const m = CH.makeSoldier('', 0, 0, null, p.sk, p.cm);
+    m.label.visible = false; podio.g.add(m.root);
+    CH.setKnife?.(m, p.f, p.fm);
+    const faca = p.w === KNIFE || (i === 0 && !!CH.exibeFaca);   // o campeão mostra a faca
+    CH.setGun(m, faca ? KNIFE : p.w); if (!faca) CH.setAttachments?.(m, [p.a % 10, Math.floor(p.a / 10) % 10, Math.floor(p.a / 100)]);
+    podio.gente.push({ m, b, frente, faca, st: { x: L.x, y: L.h, z: 0, yaw: Math.PI + [0.35, 0.55, -0.1][i], pitch: 0, ps: 0, lean: 0, alive: true } });
+  });
+}
+export function desmontaPodio() {
+  for (const { m, b, frente } of podio.gente) { CH.removeSoldier(m); podio.g.remove(m.root, b); frente.dispose(); b.geometry.dispose(); b.material.forEach(x => x.dispose()); }
+  podio.gente = [];
 }
 
 // ---------- Câmera por tela: alvo, distância, quanto o soldado sai do centro (fração da tela) e o giro inicial
@@ -127,11 +162,14 @@ const VIEWS = {
   arsenal: { x: 0.08, y: 1.3, d: 3.5, side: 0.2, yaw: 1.12, h: 0.14 },
   skins: { x: 0.05, y: 0.88, d: 5.7, side: 0.195, yaw: 0.7, h: 0.4 },
   arma: { x: 0.31, y: 1.3, d: 2.75, side: 0.272, yaw: 1.4, h: 0.1 },
+  faca: { x: 0, y: 1.36, d: 2.6, side: 0.272, yaw: 0.75, h: 0.1 },
+  podio: { x: 0, y: 1.22, d: 8.3, side: 0, yaw: 0, h: 0.3 },
   missoes: { x: 0, y: 0.9, d: 6.2, side: 0.195, yaw: 0.8, h: 0.5 },
   ajustes: { x: 0, y: 0.9, d: 6.2, side: 0.195, yaw: 0.8, h: 0.5 },
 };
-let view = { ...VIEWS.jogar }, goal = VIEWS.jogar, yaw = VIEWS.jogar.yaw, spin = 0, held = false, idle = 0, pop = 0, time = 0;
-export function setView(id) { const g = VIEWS[id] || VIEWS.jogar; if (g !== goal) { goal = g; idle = 9; } }
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let view = { ...VIEWS.jogar }, goal = VIEWS.jogar, yaw = VIEWS.jogar.yaw, spin = 0, held = false, idle = 0, pop = 0, time = 0, giro = 0;
+export function setView(id) { const g = VIEWS[id] || VIEWS.jogar; if (g !== goal) { goal = g; idle = 9; giro = 0; if (calm.matches) { view = { ...g }; yaw = g.yaw; } } }
 const el = renderer.domElement;
 let dragging = () => false;
 export const setDragTest = fn => { dragging = fn; };
@@ -139,19 +177,34 @@ el.addEventListener('pointerdown', e => { if (dragging()) { held = true; spin = 
 el.addEventListener('pointermove', e => { if (held) { spin = e.movementX * 0.008; yaw += spin; idle = 0; } });
 for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, () => { held = false; });
 
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
-export function renderVitrine(dt) {
+// O soldado decide sozinho quando atualizar a pose, olhando a câmera do jogo: aqui ela empresta o lugar para a da vitrine.
+function anima(m, st, dt) {
+  const keep = gameScene.userData.camPos, p = gameCam.projectionMatrix, v = gameCam.matrixWorldInverse, pos = gameCam.position.clone();
+  gameScene.userData.camPos = cam.position;
+  gameCam.projectionMatrix = cam.projectionMatrix; gameCam.matrixWorldInverse = cam.matrixWorldInverse; gameCam.position.copy(cam.position);
+  m.root.scale.setScalar(1);   // a cinemática dos braços só vale sem escala: com ela, o erro cresce a cada quadro
+  CH.animateSoldier(m, st, 0, dt);
+  gameCam.projectionMatrix = p; gameCam.matrixWorldInverse = v; gameCam.position.copy(pos); gameScene.userData.camPos = keep;
+}
+// Manobra da faca: uma volta de 1,6 s, com pausa para ver o modelo parado
+function mostraFaca(m, t) { CH.exibeFaca?.(m, calm.matches ? 0 : clamp(((t % 4.2) - 0.5) / 1.6, 0, 1)); }
+export function renderVitrine(dt, noPodio = false) {
   if (!plate) build();
   time += dt; idle += dt;
   const aspect = innerWidth / innerHeight;
-  for (const k in view) view[k] = damp(view[k], goal[k], 7, dt);
+  const alvo = noPodio ? VIEWS.podio : goal;
+  podio.g.visible = noPodio; pedestal.visible = !noPodio;
+  if (noPodio && podio.t === 0) view = { ...alvo, d: calm.matches ? alvo.d : 10.5, h: calm.matches ? alvo.h : 1.5 };   // a câmera desce até o pódio
+  if (noPodio) podio.t += dt;
+  for (const k in view) view[k] = damp(view[k], alvo[k], noPodio ? 2.6 : 7, dt);
   if (!held) { yaw += spin; spin *= Math.exp(-5 * dt); if (idle > 2.5) yaw = damp(yaw, goal.yaw + Math.round((yaw - goal.yaw) / 6.2832) * 6.2832 + (calm.matches ? 0 : Math.sin(time * 0.35) * 0.14), 2.5, dt); }
-  if (sold) {
+  if (noPodio) {
+    if (sold) sold.root.visible = false;
+    for (const p of podio.gente) { anima(p.m, p.st, dt); if (p.faca) mostraFaca(p.m, podio.t); }
+  } else if (sold) {
     const st = { x: 0, y: 0.165, z: 0, yaw: yaw + Math.PI, pitch: 0, ps: 0, lean: 0, alive: true };
-    const keep = gameScene.userData.camPos; gameScene.userData.camPos = cam.position;
-    sold.root.scale.setScalar(1);   // a cinemática dos braços só vale sem escala: com ela, o erro cresce a cada quadro
-    CH.animateSoldier(sold, st, 0, dt);
-    gameScene.userData.camPos = keep;
+    anima(sold, st, dt);
+    if (cur.w === KNIFE) mostraFaca(sold, giro += dt);
     pop = Math.max(0, pop - dt * 3.2);   // a peça "encaixa" quando troca
     sold.root.scale.setScalar(1 + (calm.matches ? 0 : Math.sin(pop * Math.PI) * 0.025));
   }

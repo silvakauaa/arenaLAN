@@ -31,6 +31,10 @@ export const G = {
   test: new URLSearchParams(location.search).has('teste'),
 };
 export function rosterEntry(id) { return G.roster.find(r => r[0] === id); }
+// Ordem do placar: quem venceu vem primeiro. Corrida Armada por passo; todos contra todos por abates; times por pontos.
+export function ranking(roster, mode, wid = 0) {
+  return [...roster].sort((a, b) => (b[0] === wid) - (a[0] === wid) || (mode === 'gg' ? b[22] - a[22] || b[10] - a[10] : 0) || (mode === 'ffa' ? b[10] - a[10] : 0) || b[17] - a[17] || b[10] - a[10] || a[11] - b[11]);
+}
 export function playerName(id) { const r = rosterEntry(id); return r ? r[1] : '?'; }
 export function isEnemyId(id) {
   if (id === G.myId) return false;
