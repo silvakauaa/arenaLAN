@@ -1,4 +1,4 @@
-// Áudio 100% procedural (Web Audio): tiros em camadas, reverb gerado, áudio posicional HRTF, oclusão, passos por superfície.
+// Áudio: gravações de domínio público (assets/sons, ver CREDITOS.txt) com reserva sintetizada; tiros em camadas, reverb gerado, áudio posicional HRTF, oclusão, passos por superfície.
 import { S } from './settings.js';
 import { rayWorld } from '../shared/map.js';
 import { rand } from './state.js';
@@ -20,6 +20,7 @@ export function initAudio() {
   reverb.buffer = ir;
   reverbSend = ctx.createGain(); reverbSend.gain.value = 0.5; reverbSend.connect(reverb); reverb.connect(bus.fx);
   buildBuffers();
+  carregaGravados();
   setVolumes();
   startAmbience();
 }
@@ -135,6 +136,27 @@ function buildBuffers() {
     for (let i = 0; i < n; i++) d[i] *= (0.6 + 0.4 * Math.sin(2 * Math.PI * i / n)) * 2.2; }, 2);
 }
 
+// ---------- gravações: chegam depois e tomam o lugar do som sintetizado; se uma falhar, o sintetizado continua
+// [arquivos, tom] por som de arma (WEAPONS[].sound). O tom diferencia armas que dividem a mesma gravação.
+const GRAVADO = [
+  [['fuzil1', 'fuzil2'], 1], [['pistola1', 'pistola2', 'fuzil2'], 1.22], [['escopeta1'], 1], [['dmr1', 'dmr2', 'dmr3'], 1], [['sniper1'], 0.92],
+  [['pistola1', 'pistola2', 'pistola3'], 1], [['fuzil1', 'fuzil2'], 0.84], [['dmr1', 'dmr2'], 1.2], [['pistola2', 'pistola3'], 1.38], [['revolver1'], 0.86],
+];
+const TOM = GRAVADO.map(() => 1);
+async function carregaGravados() {
+  const um = async n => ctx.decodeAudioData(await (await fetch(`/assets/sons/${n}.ogg`)).arrayBuffer());
+  const varios = async (ns, usa) => { try { usa(await Promise.all(ns.map(um))); } catch (e) { console.warn('som sintetizado no lugar de', ns[0], e); } };
+  const passos = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `passo${i}`);
+  await Promise.all([
+    ...GRAVADO.map(([ns, tom], i) => varios(ns, b => { BUF.gun[i] = b; TOM[i] = tom; })),
+    varios(['corte1', 'corte2'], b => { BUF.corte = b; }), varios(['saca1', 'saca2', 'saca3'], b => { BUF.saca = b; }),
+    varios(['gira1', 'gira2'], b => { BUF.gira = b; }), varios(['facada'], b => { BUF.facada = b[0]; }),
+    varios(passos, b => { for (const k of ['concreto', 'tijolo', 'asfalto', 'madeira']) BUF.step[k] = b; }),
+    ...Object.entries({ tick: 'ui_clique', chime: 'ui_confirma', nega: 'ui_nega', abre: 'ui_abre', escolhe: 'ui_escolhe', roleta: 'roleta', moedas: 'moedas' }).map(([k, n]) => varios([n], b => { BUF[k] = b[0]; })),
+  ]);
+}
+const sorteia = l => l?.[Math.floor(Math.random() * l.length)];
+
 // ---------- reprodução
 let listener = { x: 0, y: 0, z: 0 };
 export function setListener(cam) {
@@ -172,11 +194,11 @@ function play(buf, { pos = null, gain = 1, rate = 1, busName = 'fx', rev = 0, oc
 export function shot(w, pos, local, abafado = false, pente = 1) {
   if (!ctx) return;
   const variants = BUF.gun[w] || BUF.gun[0], perfil = GUN[w] || GUN[0];
-  const rate = rand(0.965, 1.035) * (local && pente < 0.2 ? 1 + (0.2 - pente) * 0.7 : 1);
-  if (abafado) { play(BUF.mudo[Math.floor(Math.random() * 3)], local ? { gain: 0.75, rate, rev: 0.08 } : { pos, gain: 0.7, rate, rev: 0.1, ref: 2.2 }); return; }
+  const rate = TOM[w] * rand(0.965, 1.035) * (local && pente < 0.2 ? 1 + (0.2 - pente) * 0.7 : 1);
+  if (abafado) { play(BUF.mudo[Math.floor(Math.random() * 3)], local ? { gain: 0.75, rate: rate / TOM[w], rev: 0.08 } : { pos, gain: 0.7, rate: rate / TOM[w], rev: 0.1, ref: 2.2 }); return; }
   if (local) { play(variants[Math.floor(Math.random() * variants.length)], { gain: 0.85, rate, rev: 0.3 * perfil.tail }); return; }
   const d = Math.hypot(pos[0] - listener.x, pos[2] - listener.z);
-  if (d < 45) play(variants[Math.floor(Math.random() * 3)], { pos, gain: 1.1, rate, rev: 0.4 * perfil.tail, ref: 4 });
+  if (d < 45) play(sorteia(variants), { pos, gain: 1.1, rate, rev: 0.4 * perfil.tail, ref: 4 });
   play(BUF.far, { pos, gain: Math.min(1, d / 40) * 1.4, rate: rate * (w === 2 || w === 4 ? 0.8 : 1), rev: 0.6, ref: 12 });
 }
 export function footstep(mat, pos, vol, local) {
@@ -192,8 +214,10 @@ export function slideSfx() { play(BUF.desliza, { gain: 0.55, rate: rand(0.95, 1.
 export function impactSfx(mat, pos) { play(mat === 'metal' ? BUF.bounce : BUF.lasca?.[Math.floor(Math.random() * 3)], { pos, gain: mat === 'metal' ? 0.4 : 0.55, rate: rand(0.8, 1.2) * (mat === 'madeira' ? 0.7 : 1), ref: 3, occl: false }); }
 export function reloadSfx(kind) { play(BUF[kind] || BUF.tick, { gain: 0.6, rate: rand(0.95, 1.05) }); }
 export function hitSfx(kind) { play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.7 : 0.85, rate: kind === 'body' ? rand(0.97, 1.04) : 1 }); }
-export function uiSfx(kind) { play(kind === 'chime' ? BUF.chime : BUF.tick, { busName: 'ui', gain: 0.5 }); }
+export function uiSfx(kind, rate = 1) { play(BUF[kind] || BUF.tick, { busName: 'ui', gain: kind === 'roleta' ? 0.35 : 0.5, rate }); }
 export function hurtSfx() { play(BUF.hurt, { gain: 0.8 }); }
+// faca: corte no ar, saque e o estalo de cada volta da manobra; coronhada continua no pano
+export function facaSfx(tipo, pos) { const b = tipo === 'acerto' ? BUF.facada : sorteia(BUF[tipo]); if (!b) return meleeSfx(pos); play(b, pos ? { pos, gain: 1, rate: rand(0.95, 1.08), ref: 2.5 } : { gain: tipo === 'gira' ? 0.3 : 0.65, rate: rand(0.95, 1.08) }); }
 export function meleeSfx(pos) { play(BUF.cloth, pos ? { pos, gain: 1, rate: 1.7, ref: 2.5 } : { gain: 0.7, rate: 1.7 }); }
 export function emptySfx() { play(BUF.empty, { gain: 0.6 }); }
 export function clothSfx() { play(BUF.cloth, { gain: 0.35, rate: rand(0.9, 1.1) }); }

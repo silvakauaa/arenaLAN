@@ -165,6 +165,7 @@ const VIEWS = {
   arma: { x: 0.31, y: 1.3, d: 2.75, side: 0.272, yaw: 1.4, h: 0.1 },
   faca: { x: 0, y: 1.36, d: 2.6, side: 0.272, yaw: 0.75, h: 0.1 },
   podio: { x: 0, y: 1.3, d: 10, side: 0, yaw: 0, h: 0.3 },
+  roleta: { x: 0.05, y: 0.88, d: 6.4, side: 0.3, yaw: 0.7, h: 0.4 },
   missoes: { x: 0, y: 0.9, d: 6.2, side: 0.195, yaw: 0.8, h: 0.5 },
   ajustes: { x: 0, y: 0.9, d: 6.2, side: 0.195, yaw: 0.8, h: 0.5 },
 };

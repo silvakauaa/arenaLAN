@@ -11,13 +11,13 @@ export const renderTime = () => serverNow() - INTERP_DELAY;
 export function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 export function connected() { return ws && ws.readyState === 1; }
 
-export function connect(name, color, lo) {
+export function connect(name, color, lo, sala) {
   if (ws && ws.readyState <= 1) return;
-  joinArgs = [name, color, lo];
+  joinArgs = [name, color, lo, sala];
   clearTimeout(retryTimer);
   const sock = ws = new WebSocket(`ws://${location.host}`);
   lastRx = performance.now();
-  ws.onopen = () => send({ t: 'join', v: PROTO, name, color, lo, tk: token || undefined });
+  ws.onopen = () => send({ t: 'join', v: PROTO, name, color, lo, sala: sala || undefined, tk: token || undefined });
   ws.onmessage = e => {
     if (ws !== sock) return;
     lastRx = performance.now();

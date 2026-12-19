@@ -7,8 +7,12 @@ import { hex } from './state.js';
 import { A } from './assets.js';
 import * as R from './rig.js';
 import { novoAnim, anima } from './passada.js';
-import { Peca, caixa, torno, tubo, osso, esfera, normaisSuaves } from './forma.js';
-import { matPintado, matContorno, TEMPO } from './skins.js';
+import { Peca, normaisSuaves } from './forma.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { poeCabeca } from './cabecas.js';
+import { poeTronco } from './trajes.js';
+import { matPintado, matContorno, matAura, TEMPO } from './skins.js';
+import { preset } from './settings.js';
 import { montaArma, uneArma } from './armas3d.js';
 import { efeitoSoldado } from './efeitos.js';
 import { iniciaTombo, passoTombo, poseTombo } from './boneco.js';
@@ -17,66 +21,20 @@ export const COR_INIMIGO = 0xff5a4d, COR_ALIADO = 0x2f8cff;
 const UP = new THREE.Vector3(0, 1, 0);
 
 // ---------- Corpo. Zonas: 0 uniforme (estampa) | 1 colete | 2 luvas e botas | 3 cor do lado | 4 lona clara | 5 viseira | 6 capacete | 7 balaclava
-let CORPO = null;
-function corpo() {
-  if (CORPO) return CORPO;
-  const o = A.soldier.indice, p = new Peca(0.62), B = n => o[n], mix = (a, b, k) => [[B(a), k], [B(b), 1 - k]];
-  // tronco contínuo: cintura, peito, ombros
-  p.add(tubo([
-    { c: [0, 0.845, -0.005], rx: 0.115, rz: 0.1, b: [[B('pelvis'), 1]] }, { c: [0, 0.9, -0.01], rx: 0.17, rz: 0.125, ex: 2.6, b: [[B('pelvis'), 1]] },
-    { c: [0, 1.0, -0.012], rx: 0.168, rz: 0.12, ex: 2.6, b: [[B('pelvis'), 1]] }, { c: [0, 1.1, -0.008], rx: 0.158, rz: 0.115, ex: 2.4, b: mix('spine_01', 'spine_02', 0.6) },
-    { c: [0, 1.24, -0.004], rx: 0.178, rz: 0.125, ex: 2.6, b: mix('spine_02', 'spine_03', 0.4) }, { c: [0, 1.38, -0.012], rx: 0.195, rz: 0.128, ex: 2.8, b: [[B('spine_03'), 1]] },
-    { c: [0, 1.455, -0.02], rx: 0.16, rz: 0.1, ex: 2.4, b: [[B('spine_03'), 1]] }, { c: [0, 1.495, -0.014], rx: 0.075, rz: 0.075, b: [[B('neck_01'), 1]] }], 14), 0);
-  p.add(osso([0, 1.47, -0.01], [0, 1.56, 0.005], 0.062, 0.06, 10), 7, [0, 0, 0], null, B('neck_01'));
-  // colete com placas, bolsos e alças
-  const S3 = B('spine_03');
-  // lenço no pescoço, na cor do lado: de perto quebra o preto, de longe ajuda a achar a cabeça
-  p.add(tubo([{ c: [0, 1.462, -0.012], rx: 0.1, rz: 0.098 }, { c: [0, 1.492, -0.008], rx: 0.108, rz: 0.104 }, { c: [0, 1.53, 0.0], rx: 0.09, rz: 0.09 }, { c: [0, 1.552, 0.004], rx: 0.07, rz: 0.072 }].map(a => ({ ...a, b: [[B('neck_01'), 1]] })), 12), 3);
-  p.add(caixa(0.36, 0.31, 0.275, 0.04, [1.06, 0.97]), 1, [0, 1.265, -0.008], null, S3);
-  p.add(caixa(0.25, 0.17, 0.03, 0.012), 1, [0, 1.325, 0.137], [-0.06, 0, 0], S3);
-  p.add(caixa(0.06, 0.04, 0.012, 0.005), 3, [0.062, 1.365, 0.156], [-0.06, 0, 0], S3);
-  for (let i = -1; i <= 1; i++) { p.add(caixa(0.078, 0.095, 0.05, 0.013), 4, [i * 0.092, 1.185, 0.146], [0.03, 0, 0], S3); p.add(caixa(0.08, 0.03, 0.054, 0.009), 2, [i * 0.092, 1.228, 0.147], [0.03, 0, 0], S3); }
-  p.par(() => caixa(0.062, 0.05, 0.29, 0.02), 1, [0.112, 1.44, -0.008], [0, 0, 0.12], S3);
-  p.add(caixa(0.345, 0.055, 0.26, 0.02), 2, [0, 0.985, -0.01], null, B('pelvis')); p.add(caixa(0.055, 0.045, 0.02, 0.008), 4, [0, 0.985, 0.122], null, B('pelvis'));
-  p.add(caixa(0.08, 0.085, 0.06, 0.016), 4, [-0.168, 0.965, 0.01], null, B('pelvis')); p.add(caixa(0.07, 0.085, 0.07, 0.016), 4, [0.165, 0.965, -0.03], null, B('pelvis'));
-  // mochila com a estampa (é o que se vê de costas) e rolo em cima
-  p.add(caixa(0.285, 0.31, 0.125, 0.036, [0.92, 0.9]), 0, [0, 1.275, -0.21], null, S3);
-  p.add(caixa(0.2, 0.12, 0.045, 0.016), 1, [0, 1.2, -0.282], null, S3); p.add(caixa(0.2, 0.035, 0.012, 0.005), 3, [0, 1.36, -0.272], [0.08, 0, 0], S3);
-  p.add(osso([-0.125, 1.465, -0.195], [0.125, 1.465, -0.195], 0.05, 0.05, 10), 4, [0, 0, 0], null, S3);
-  p.par(() => caixa(0.022, 0.1, 0.1, 0.006), 2, [0.09, 1.465, -0.195], null, S3);
-  for (const s of [1, -1]) {
-    // braço: manga contínua do ombro ao punho
-    const l = s > 0 ? '_l' : '_r', U = B('upperarm' + l), L = B('lowerarm' + l), h = B('hand' + l);
-    const an = (x, r, b) => ({ c: [s * x, 1.441, -0.066], rx: r, rz: r, u: [0, 1, 0], w: [0, 0, 1], b });
-    p.add(tubo([an(0.135, 0.07, [[U, 0.3], [S3, 0.7]]), an(0.2, 0.082, [[U, 1]]), an(0.3, 0.073, [[U, 1]]), an(0.41, 0.06, [[U, 1]]), an(0.466, 0.058, [[U, 0.5], [L, 0.5]]),
-      an(0.53, 0.06, [[L, 1]]), an(0.63, 0.055, [[L, 1]]), an(0.69, 0.05, [[L, 1]]), an(0.7, 0.04, [[L, 1]])], 10), 0);
-    p.add(caixa(0.12, 0.062, 0.17, 0.024, [0.8, 0.85]), 3, [s * 0.232, 1.505, -0.066], [0, 0, -s * 0.16], U);   // ombreira na cor do lado
-    p.add(caixa(0.085, 0.05, 0.1, 0.02), 2, [s * 0.475, 1.44, -0.112], null, L);
-    p.add(tubo([an(0.675, 0.055, [[L, 1]]), an(0.69, 0.058, [[L, 1]]), an(0.735, 0.05, [[L, 0.5], [h, 0.5]]), an(0.75, 0.042, [[h, 1]])], 10), 2);
-    p.add(caixa(0.1, 0.048, 0.092, 0.018), 2, [s * 0.795, 1.438, -0.062], null, h); p.add(caixa(0.05, 0.02, 0.08, 0.008), 1, [s * 0.8, 1.462, -0.062], null, h);
-    p.add(caixa(0.052, 0.036, 0.088, 0.014), 2, [s * 0.858, 1.424, -0.06], [0, 0, -s * 0.6], h); p.add(caixa(0.036, 0.05, 0.084, 0.013), 2, [s * 0.872, 1.388, -0.06], [0, 0, s * 0.15], h);
-    p.add(osso([s * 0.77, 1.432, -0.02], [s * 0.826, 1.412, 0.008], 0.019, 0.016, 7), 2, [0, 0, 0], null, h);
-    // perna, joelheira, bolso e bota
-    const T = B('thigh' + l), C = B('calf' + l), F = B('foot' + l), P = B('pelvis'), x = s * 0.092;
-    const pe = (y, r, r2, z, b) => ({ c: [x, y, z], rx: r, rz: r2, b });
-    p.add(tubo([pe(0.94, 0.078, 0.098, 0, [[P, 0.5], [T, 0.5]]), pe(0.86, 0.09, 0.104, 0.002, [[T, 0.85], [P, 0.15]]), pe(0.74, 0.086, 0.096, 0.002, [[T, 1]]), pe(0.6, 0.072, 0.08, 0.002, [[T, 1]]),
-      pe(0.532, 0.068, 0.074, 0, [[T, 0.5], [C, 0.5]]), pe(0.46, 0.067, 0.074, -0.006, [[C, 1]]), pe(0.36, 0.07, 0.078, -0.014, [[C, 1]]), pe(0.25, 0.062, 0.066, -0.022, [[C, 1]]), pe(0.22, 0.05, 0.05, -0.026, [[C, 1]])], 10), 0);
-    p.add(caixa(0.105, 0.115, 0.05, 0.02, [0.9, 0.8]), 1, [x, 0.53, 0.062], [0.06, 0, 0], C);
-    p.add(caixa(0.06, 0.13, 0.1, 0.018), s > 0 ? 4 : 1, [s * 0.186, 0.76, 0], [0, 0, s * 0.06], T);
-    p.add(tubo([pe(0.285, 0.066, 0.07, -0.02, [[C, 1]]), pe(0.265, 0.071, 0.076, -0.02, [[C, 1]]), pe(0.16, 0.06, 0.068, -0.028, [[C, 1]]), pe(0.09, 0.058, 0.07, -0.03, [[F, 1]]), pe(0.05, 0.056, 0.07, -0.03, [[F, 1]])], 10), 2);
-    p.add(caixa(0.108, 0.085, 0.25, 0.03, [0.82, 0.8]), 2, [x, 0.052, 0.038], null, F); p.add(caixa(0.114, 0.026, 0.262, 0.01), 1, [x, 0.014, 0.038], null, F);
-  }
-  // cabeça: balaclava, capacete largo, viseira, abafadores
-  const H = B('Head');
-  p.add(esfera(0.112, 0.94, 1.12, 1.04, 14, 10), 7, [0, 1.67, 0.018], null, H);
-  p.add(torno([[0, 0.142], [0.06, 0.135], [0.108, 0.104], [0.136, 0.052], [0.143, 0.0], [0.146, -0.02], [0.134, -0.028], [0.12, -0.02]], 18).scale(1, 1, 1.13), 6, [0, 1.718, 0.006], null, H);
-  p.add(caixa(0.2, 0.022, 0.085, 0.01), 6, [0, 1.706, 0.162], [0.16, 0, 0], H);
-  p.add(caixa(0.05, 0.028, 0.25, 0.01), 3, [0, 1.853, -0.002], null, H);
-  p.add(caixa(0.056, 0.05, 0.02, 0.007), 1, [0, 1.775, 0.153], [-0.5, 0, 0], H);
-  p.add(caixa(0.198, 0.068, 0.05, 0.02), 2, [0, 1.668, 0.112], null, H); p.add(caixa(0.176, 0.047, 0.05, 0.016), 5, [0, 1.669, 0.119], null, H);
-  p.add(caixa(0.1, 0.052, 0.04, 0.016, [1.1, 1]), 1, [0, 1.602, 0.108], [0.15, 0, 0], H);
-  p.par(() => caixa(0.042, 0.085, 0.08, 0.016), 2, [0.122, 1.652, 0.008], null, H); p.par(() => caixa(0.014, 0.05, 0.048, 0.006), 4, [0.146, 1.652, 0.008], null, H);
-  return (CORPO = normaisSuaves(p.junta(true)));
+const CORPO = new Map(), INTEIRO = new Map();
+// alta: malha lisa, com dedos e cantos redondos, para quem está perto; a outra tem a mesma silhueta com menos triângulos
+function tronco(alta, traje) {
+  const k = traje + alta; if (CORPO.has(k)) return CORPO.get(k);
+  const p = new Peca(0.62); poeTronco(p, traje, A.soldier.indice, alta);
+  const g = mergeVertices(normaisSuaves(p.junta(true)));   // vértices iguais viram um só: a placa move bem menos pontos por soldado
+  CORPO.set(k, g); return g;
+}
+// corpo inteiro = traje + cabeça da skin
+function corpo(alta, { cab = 'capacete', traje = 'tatico' } = {}) {
+  const k = cab + traje + alta; if (INTEIRO.has(k)) return INTEIRO.get(k);
+  const c = new Peca(0.62); poeCabeca(c, cab, A.soldier.indice.Head, alta);
+  const g = mergeGeometries([tronco(alta, traje), mergeVertices(normaisSuaves(c.junta(true)))]); g.computeBoundingSphere(); g.computeBoundingBox();
+  INTEIRO.set(k, g); return g;
 }
 
 // ---------- Rótulo e marcador
@@ -104,21 +62,33 @@ function markerSprite() {
   s.scale.set(0.45, 0.45, 1); s.position.y = 2.35; s.renderOrder = 999; s.visible = false;
   return s;
 }
+function roupa(skin, lado, vitrine) {
+  const escuro = new THREE.Color(skin.joints).lerp(new THREE.Color(0x7d8896), 0.22), casco = new THREE.Color(skin.joints).lerp(new THREE.Color(skin.main), 0.35);
+  const paleta = [[escuro, 0.75], [0x3d4653, 0.8], [lado, 0.55, 0, vitrine ? 0 : 0.35], [0xd8c49c, 0.85], [0x6fc3df, 0.12, 0.2, 0.15], [casco, 0.5], [0x55606c, 0.85]];
+  for (const z in skin.tom) paleta[z - 1][0] = skin.tom[z];   // cores próprias da skin por zona
+  return matPintado(skin, paleta, { aspereza: 0.78, ruido: 9, aro: lado, aroForca: vitrine ? 0 : 0.85 });
+}
+// boneco sem esqueleto, para o retrato
+export function bonecoParado(sk) {
+  const skin = SKINS[sk] || SKINS[0];
+  return new THREE.Mesh(corpo(true, skin), roupa(skin, skin.cols[2] ?? skin.cols[1] ?? 0xffb52e, true));
+}
 // ally: true = aliado (azul), false = inimigo (coral), null = vitrine do menu (sem contorno nem nome)
 export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   const skin = SKINS[sk] || SKINS[0], vitrine = ally === null;
   const lado = vitrine ? skin.cols[2] ?? skin.cols[1] ?? 0xffb52e : ally ? COR_ALIADO : COR_INIMIGO;
-  const escuro = new THREE.Color(skin.joints).lerp(new THREE.Color(0x7d8896), 0.22), casco = new THREE.Color(skin.joints).lerp(new THREE.Color(skin.main), 0.35);
-  const mat = matPintado(skin, [[escuro, 0.75], [0x3d4653, 0.8], [lado, 0.55, 0, vitrine ? 0 : 0.35], [0xd8c49c, 0.85], [0x6fc3df, 0.12, 0.2, 0.15], [casco, 0.5], [0x55606c, 0.85]],
-    { aspereza: 0.78, aro: lado, aroForca: vitrine ? 0 : 0.85 });
-  const rig = R.createRig(A.soldier, corpo(), vitrine ? [mat] : [mat, matContorno(lado)]);
+  const mat = roupa(skin, lado, vitrine);
+  const comAura = skin.aura && preset().particles > 0.5;   // no Baixo não há aura
+  const rig = R.createRig(A.soldier, corpo(vitrine, skin), [mat, ...(vitrine ? [] : [matContorno(lado)]), ...(comAura ? [matAura(skin.aura)] : [])]);
+  corpo(!vitrine, skin);   // a outra versão já fica pronta: aproximar-se de alguém não engasga
+  const aura = comAura ? rig.meshes.at(-1) : null, contorno = vitrine ? null : rig.meshes[1]; if (aura) aura.renderOrder = 4;
   rig.meshes[0].castShadow = rig.meshes[0].receiveShadow = true;
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body); body.add(rig.root);
   const label = nameSprite(name || '', team ? (ally ? 0x9cc9ff : TEAM_COLORS[team]) : PLAYER_COLORS[colorIdx] ?? 0xffffff); label.visible = !!ally; root.add(label);
   const marker = markerSprite(); root.add(marker);
   scene.add(root);
-  return { kind: 'rig', root, body, rig, mat, label, marker, gunId: -1, gun: null, at: [0, 0, 0], faca: 0, facaCm: 0, saque: 1, camo: cm, skin: sk, ally, deadT: 0, far: Math.random() * 0.05, an: novoAnim(), flash: 0, vel: { x: 0, y: 0, z: 0 } };
+  return { kind: 'rig', aura, contorno, alta: vitrine, root, body, rig, mat, label, marker, gunId: -1, gun: null, at: [0, 0, 0], faca: 0, facaCm: 0, saque: 1, camo: cm, skin: sk, ally, deadT: 0, far: Math.random() * 0.05, an: novoAnim(), flash: 0, vel: { x: 0, y: 0, z: 0 } };
 }
 export function setGun(m, w) {
   if (m.gunId === w) return;
@@ -126,7 +96,7 @@ export function setGun(m, w) {
   soltaArma(m);
   const g = montaArma(WEAPONS[w]?.id || 'fuzil', WEAPONS[w]?.id === 'faca' ? m.facaCm : m.camo, WEAPONS[w]?.slot === 0 ? m.at : null, m.faca);
   if (!g.userData.posa) uneArma(g, w + '_' + (WEAPONS[w]?.slot === 0 ? m.at : ''));
-  if (g.userData.posa) { g.userData.inclina = [0.2, -0.35, -0.5][g.userData.faca]; g.scale.setScalar(1.3); g.userData.posa(1); m.saque = m.gunId >= 0 ? 0 : 1; }
+  if (g.userData.posa) { g.userData.inclina = [-0.55, -0.35, -0.5][g.userData.faca]; g.scale.setScalar(1.3); g.userData.posa(1); m.saque = m.gunId >= 0 ? 0 : 1; }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   R.attachGun(m.rig, g);
   m.gun = { g: m.rig.gun, tip: m.rig.gun.userData.muzzle, modelo: g };
@@ -198,7 +168,7 @@ export function animateSoldier(m, st, speed, dt) {
   if (m.deadT > 0) {   // renasceu: devolve a arma e a pose
     m.deadT = 0; m.tombo = m.golpe = m.prevPos = null; m.an = novoAnim(); m.an.pose = m.pose; for (const n in rig.lower) rig.lower[n].reset().play(); rig.base = null; soltaArma(m);
     const w = m.gunId; m.gunId = -1; if (w >= 0) setGun(m, w);
-    m.label.visible = !!m.ally; if (rig.meshes[1]) rig.meshes[1].visible = true; u.aroForca.value = m.ally === null ? 0 : 0.85;
+    m.label.visible = !!m.ally; if (m.contorno) m.contorno.visible = true; u.aroForca.value = m.ally === null ? 0 : 0.85;
   }
   m.root.visible = true;
   // fora da tela ou distante: a pose é refeita com menos frequência; a posição anda em todo quadro
@@ -208,6 +178,8 @@ export function animateSoldier(m, st, speed, dt) {
   const d = _esf.center.distanceTo(camera.position);
   if (m.prevPos && m.far < (!_fr.intersectsSphere(_esf) ? 0.1 : d > 45 ? 0.03 : 0)) { m.root.position.set(st.x, st.y, st.z); return; }
   const perto = d < 14 || m.ally === null; if (m.gun && m.gun.sombra !== perto) { m.gun.sombra = perto; m.gun.modelo.traverse(o => { if (o.isMesh) o.castShadow = perto; }); }   // de longe, a sombra do corpo basta
+  const alta = d < (m.alta ? 13 : 11) || m.ally === null; if (alta !== m.alta) { m.alta = alta; const g = corpo(alta, SKINS[m.skin]); for (const x of rig.meshes) if (x !== m.aura || m.ally === null) x.geometry = g; }   // de longe, corpo com menos triângulos
+  if (m.aura) m.aura.visible = d < 18 || m.ally === null;
   const step = m.far, prev = m.prevPos || st; m.far = 0;
   if (step > 0) { m.vel.x = (st.x - prev.x) / step; m.vel.y = (st.y - prev.y) / step; m.vel.z = (st.z - prev.z) / step; if (Math.hypot(m.vel.x, m.vel.z) > 14) m.vel.x = m.vel.y = m.vel.z = 0; }
   m.prevPos = { x: st.x, y: st.y, z: st.z };
@@ -220,7 +192,7 @@ function cai(m, st, dt) {
   if (m.deadT === 0) {
     const g = m.golpe && performance.now() - m.golpe.t < 1500 ? m.golpe : { dir: [Math.sin(st.yaw), 0, Math.cos(st.yaw)], forca: 2.6 };
     if (!m.prevPos) { m.root.position.set(st.x, st.y, st.z); m.root.rotation.y = st.yaw + Math.PI; }
-    m.label.visible = false; if (m.rig.meshes[1]) m.rig.meshes[1].visible = false; u.aroForca.value = 0.001;
+    m.label.visible = false; if (m.contorno) m.contorno.visible = false; if (m.aura) m.aura.visible = false; u.aroForca.value = 0.001;
     m.tombo = iniciaTombo(m.rig, m.vel, g.dir, g.forca, g.cabeca); largaArma(m, g.dir);
   }
   m.deadT += dt;

@@ -5,11 +5,12 @@ import { S } from './settings.js';
 import { camera, post } from './world.js';
 import { send, renderTime } from './net.js';
 import { POSTURES, GRAVITY, move, free, findMantle, groundMaterial, rayWorldHit, rayWorld, rayBox, playerBoxes } from '../shared/map.js';
-import { WEAPONS, GRENADES, GRENADE_SPEED, MELEE, PERKS, KNIFE, reloadTime, tuned, isQuiet } from '../shared/weapons.js';
+import { WEAPONS, CAMOS, GRENADES, GRENADE_SPEED, MELEE, PERKS, KNIFE, reloadTime, tuned, isQuiet } from '../shared/weapons.js';
 import { buildViewmodels, showWeapon, muzzleFlash, updateViewmodel, vmKick, muzzleWorld, portWorld, setFirstPersonLook } from './viewmodel.js';
 import * as FX from './fx.js';
 import * as AU from './audio.js';
 import { atinge } from './characters.js';
+import { criaFiltro } from './mouse.js';
 
 const me = G.me;
 export const keys = {};
@@ -50,7 +51,7 @@ addEventListener('keydown', e => {
     case 'recarregar': reload(); break;
     case 'granada': throwNade(); break;
     case 'coronhada': melee(); break;
-    case 'inspecionar': if (!busy()) W.inspectStart = t(); break;
+    case 'inspecionar': if (!busy()) { W.inspectStart = t(); if (naFaca()) for (const a of [380, 640, 900, 1300]) setTimeout(() => { if (naFaca() && t() - W.inspectStart < 2.4) AU.facaSfx('gira'); }, a); } break;
     case 'agachar': onCrouch(); break;
     case 'deitar': onProne(); break;
     case 'pular': puloEm = t(); break;
@@ -75,16 +76,19 @@ addEventListener('mousedown', e => {
 addEventListener('mouseup', e => { if (e.button === 0) { W.trigger = false; W.semiReady = true; if (!W.rajada) W.burst = 0; } if (e.button === 2) W.aimHeld = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('wheel', e => { if (active() && W.slots.length) switchTo((W.cur + (e.deltaY > 0 ? 1 : W.slots.length - 1)) % W.slots.length); });
+export const filtro = criaFiltro();
 addEventListener('mousemove', e => {
-  if (!G.locked || !me.alive || G.killcam) return;
+  if (!G.locked) return;
+  const [mx, my] = filtro.passa(e.movementX, e.movementY, performance.now(), G.dt * 1000);
+  if (!me.alive || G.killcam || (!mx && !my)) return;
   const zoom = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(baseVFov()) / 2);
   const k = 0.0022 * S.sens * lerp(1, S.adsSens * zoom, W.adsK);
-  me.yaw -= e.movementX * k;
-  me.pitch = clamp(me.pitch - e.movementY * k * (S.invertY ? -1 : 1), -1.5, 1.5);
-  W.lookDX += e.movementX; W.lookDY += e.movementY;
+  me.yaw -= mx * k;
+  me.pitch = clamp(me.pitch - my * k * (S.invertY ? -1 : 1), -1.5, 1.5);
+  W.lookDX += mx; W.lookDY += my;
 });
 // liberação do pointer lock zera as teclas
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) { for (const k in keys) keys[k] = false; W.trigger = false; W.aimHeld = false; } });
+document.addEventListener('pointerlockchange', () => { filtro.prende(performance.now()); if (!document.pointerLockElement) { for (const k in keys) keys[k] = false; W.trigger = false; W.aimHeld = false; } });
 
 // ---------- Posturas
 function canHeight(h) { return free(me.pos.x, me.pos.y, me.pos.z, h); }
@@ -98,10 +102,10 @@ function onCrouch() {
   else if (canHeight(POSTURES[1].h)) me.ps = 1;
   AU.clothSfx();
 }
-const VEL_MAX = 11.2;   // o servidor recusa acima de MAX_SPEED com folga
+const VEL_MAX = 12.7;   // o servidor recusa acima de MAX_SPEED com folga
 function desliza(sp) {
   // o impulso só vem cheio se o último deslize já passou: emendar pulos mantém a velocidade, sem acelerar sem fim
-  const v0 = Math.min(VEL_MAX, t() - deslizouEm > 1.1 ? Math.max(sp + 2.4, 10) : sp);
+  const v0 = Math.min(VEL_MAX, t() - deslizouEm > 1.1 ? Math.max(sp + 2.6, 11.2) : sp);
   me.slide = 0.8; me.slideV = v0; me.slideDir = { x: me.vel.x / sp, z: me.vel.z / sp }; me.sprint = false; me.tac = 0; deslizouEm = t();
   AU.slideSfx();
 }
@@ -131,14 +135,14 @@ function melee() {
   if (!me.alive || W.nadeAt || me.mantle || t() < W.meleeStart + ritmoGolpe()) return;
   cancelReload();
   W.meleeStart = t(); W.meleeHit = false; W.inspectStart = -9; W.burst = W.rajada = 0;
-  AU.meleeSfx(null);
+  if (naFaca()) AU.facaSfx('corte'); else AU.meleeSfx(null);
 }
 function switchTo(i) {
   if (i === W.cur || !W.slots[i] || !me.alive || W.nadeAt) return;
-  cancelReload(); W.cur = i; W.switchStart = t(); W.switchDur = WEAPONS[W.slots[i].w].slot ? 0.28 : 0.4;
+  cancelReload(); W.cur = i; W.switchStart = t(); W.switchDur = WEAPONS[W.slots[i].w].slot ? 0.24 : 0.34;
   W.inspectStart = -9; W.burst = W.rajada = 0; W.clique = -9;
   showWeapon(W.slots[i].w);
-  AU.clothSfx();
+  if (naFaca()) AU.facaSfx('saca'); else AU.clothSfx();
 }
 function throwNade() {
   if (!me.alive || W.nades <= 0 || W.nadeAt || me.mantle || t() < W.meleeStart + ritmoGolpe()) return;
@@ -215,7 +219,7 @@ function tryFire() {
     }
     const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
     if (flesh) { FX.blood(end, d); atinge(alvo.model, d, Math.min(1.2, Wd.dmg[0] / 32)); } else if (hit.mat) { FX.impact(end, hit.n, hit.mat); if (!p && hit.mat !== 'ar') AU.impactSfx(hit.mat, end); }
-    if (p < 3) FX.tracer(muzzle, _a.set(...end), Wd.tracer);
+    if (p < 3) FX.tracer(muzzle, _a.set(...end), CAMOS[me.lo.cm]?.tiro ?? Wd.tracer);
   }
   send({ t: 'sh', w: s.w, o: o.map(v => Math.round(v * 1000) / 1000), d: dirs, rt: +renderTime().toFixed(4) });
   // recuo: padrão vertical fixo + horizontal aleatório; câmera tem um "soco" visual separado
@@ -294,9 +298,9 @@ export function updatePlayer(dt) {
   if (!me.sprint) me.tac = 0;
   me.tac = Math.max(0, me.tac - dt); me.tacCool = Math.max(0, me.tacCool - dt);
   me.sprintK = damp(me.sprintK || 0, me.sprint ? 1 : 0, me.sprint ? 10 : 24, dt);   // entra macio, sai rápido: pronto para atirar em ~40 ms
-  let speed = 5.4 * Wd.mobility;
-  if (me.sprint) speed = me.tac > 0 ? 9.2 : 7.6;
-  if (me.ps === 1) speed = 2.9; if (me.ps === 2) speed = now < (me.proneLock || 0) ? 0 : 1.1;
+  let speed = 6.2 * Wd.mobility;
+  if (me.sprint) speed = me.tac > 0 ? 10.4 : 8.8;
+  if (me.ps === 1) speed = 3.4; if (me.ps === 2) speed = now < (me.proneLock || 0) ? 0 : 1.1;
   speed *= lerp(1, Wd.adsMove, W.adsK);
 
   // --- escalada (mantle) e pulo
@@ -331,7 +335,7 @@ export function updatePlayer(dt) {
       if (me.slide <= 0) me.slide = 0;
     } else {
       const hv = Math.hypot(me.vel.x, me.vel.z), embalo = !me.ground && hv > speed;   // embalado no ar: as teclas só curvam, sem frear
-      const alvoV = embalo ? Math.min(VEL_MAX, hv * Math.exp(-dt * 0.25)) : speed, k = 1 - Math.exp(-dt * (me.ground ? 14 : L > 0 ? 3 : 0.6));
+      const alvoV = embalo ? Math.min(VEL_MAX, hv * Math.exp(-dt * 0.25)) : speed, k = 1 - Math.exp(-dt * (me.ground ? 17 : L > 0 ? 3 : 0.6));
       me.vel.x += (wx * alvoV - me.vel.x) * k; me.vel.z += (wz * alvoV - me.vel.z) * k;
       if (embalo && L > 0) { const n = Math.hypot(me.vel.x, me.vel.z); if (n > 1 && (me.vel.x * wx + me.vel.z * wz) / n > 0.3) { me.vel.x *= alvoV / n; me.vel.z *= alvoV / n; } }
     }
@@ -435,5 +439,5 @@ export function updatePlayer(dt) {
 function busyHard() { return W.reloadEnd > 0 && WEAPONS[slot()?.w]?.scope; }
 export function weaponHud() {
   const s = slot();
-  return { s, Wd: weapon(), faca: naFaca(), reloading: W.reloadEnd > 0, nades: W.nades, nadeType: GRENADES[me.lo.g], avail: W.avail, adsK: W.adsK, spread: currentSpread() };
+  return { s, slots: W.slots, cur: W.cur, reloadEnd: W.reloadEnd, agora: t(), Wd: weapon(), faca: naFaca(), reloading: W.reloadEnd > 0, nades: W.nades, nadeType: GRENADES[me.lo.g], avail: W.avail, adsK: W.adsK, spread: currentSpread() };
 }

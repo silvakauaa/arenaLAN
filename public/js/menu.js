@@ -2,13 +2,15 @@
 import { G, $, esc, hex, emit, on, clamp } from './state.js';
 import { S, saveSettings, PRESETS, KEY_LABELS, keyName, DEFAULT_KEYS } from './settings.js';
 import { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, PERKS, SKINS, CAMOS, KNIVES, KNIFE, ATTACHMENTS, tuned } from '../shared/weapons.js';
-import { PLAYER_COLORS } from '../shared/map.js';
+import { PLAYER_COLORS, MAP_LIST } from '../shared/map.js';
 import { PROG, levelInfo, unlocked, MAX_LEVEL, UNLOCKS, RARITY, MASTERY, masteryOf, camoUnlocked } from './progression.js';
 import { today, ALL_BONUS } from './missoes.js';
 import { showLoadout, setView, setPlate, setDragTest } from './vitrine.js';
 import { gunSvg, icon, knifeId } from './icones.js';
 import { setVolumes, uiSfx } from './audio.js';
 import { send } from './net.js';
+import { retrato, quandoPronto } from './retratos.js';
+import { telaRoleta, ocupada } from './roleta.js';
 
 const DEFAULT_CLASSES = [
   { name: 'Assalto', p: 0, s: 5, g: 0, k: 0, a: [0, 0, 0] },
@@ -40,6 +42,22 @@ export const currentLoadout = () => resolve(cls());
 export function sendLoadout() { if (G.joined) send({ t: 'lo', lo: currentLoadout() }); }
 
 let tab = 'jogar', paused = false, slot = 'p', skinTab = 'skin';
+// Partida escolhida no menu: mapa, modo e bots. Só vale a partir de um clique, para a pausa não desfazer a rotação do servidor.
+const MODOS = [['tdm', 'Mata-mata', 'dois times, 75 abates'], ['ffa', 'Todos contra todos', 'cada um por si, 25 abates'], ['dom', 'Dominação', 'segure as três bandeiras'], ['kc', 'Confirmação', 'pegue a plaqueta do abatido'], ['gg', 'Corrida Armada', 'uma arma nova a cada abate']];
+const BOTS = [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']];
+let salaMudou = false;
+for (const ev of ['w', 'map']) on(ev, m => { salaMudou = false; S.sala = { map: m.map, mode: m.mode, bots: m.bots || S.sala.bots }; });
+function salaHtml() {
+  const s = S.sala, mp = MAP_LIST.find(m => m.id === s.map) || MAP_LIST[0], md = MODOS.find(m => m[0] === s.mode) || MODOS[0];
+  return `<section class="sala" aria-label="Partida"><div class="foto" style="background-image:url(/assets/mapas/${mp.id}.jpg)"><b>${esc(mp.name)}</b><span>${md[1]}: ${md[2]}</span></div>
+    <div class="mapas">${MAP_LIST.map(m => `<button data-mapa="${m.id}" class="${m.id === mp.id ? 'on' : ''}" aria-pressed="${m.id === mp.id}" aria-label="${esc(m.name)}" title="${esc(m.name)}" style="background-image:url(/assets/mapas/${m.id}.jpg)"></button>`).join('')}</div>
+    <div class="modos">${MODOS.map(([id, n]) => `<button data-modo="${id}" class="${id === s.mode ? 'on' : ''}" aria-pressed="${id === s.mode}">${n}</button>`).join('')}</div>
+    <div class="bots"><span>Bots</span>${BOTS.map(([id, n]) => `<button data-bots="${id}" class="${id === s.bots ? 'on' : ''}" aria-pressed="${id === s.bots}">${n}</button>`).join('')}</div></section>`;
+}
+function ligaSala() {
+  for (const [k, at] of [['map', 'mapa'], ['mode', 'modo'], ['bots', 'bots']]) for (const b of $('side').querySelectorAll(`[data-${at}]`))
+    b.onclick = () => { S.sala = { ...S.sala, [k]: b.dataset[at] }; salaMudou = true; saveSettings(); uiSfx('escolhe'); render(); };
+}
 let trial = {};   // item bloqueado que está só sendo provado na vitrine: { p, s, a, sk, cm, f, fm }
 export function showMenu(pause) {
   paused = !!pause; trial = {};
@@ -51,9 +69,9 @@ export function showMenu(pause) {
 export function hideMenu() { $('menu').classList.add('hide'); trial = {}; }
 export const menuOpen = () => !$('menu').classList.contains('hide');
 setDragTest(menuOpen);
-$('play').onclick = () => { saveSettings(); emit('play'); };
+$('play').onclick = () => { saveSettings(); uiSfx('abre'); if (G.joined && salaMudou) send({ t: 'sala', ...S.sala }); salaMudou = false; emit('play'); };
 $('leave').onclick = () => { saveSettings(); emit('leave'); };
-for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { uiSfx('tick'); trial = {}; open(b.dataset.tab); };
+for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { if (ocupada()) return; uiSfx('tick'); trial = {}; open(b.dataset.tab); };
 function open(id) { tab = id; render(); $('sheet').scrollTop = 0; }
 function changed() { saveSettings(); sendLoadout(); uiSfx('tick'); render(); }
 
@@ -68,11 +86,12 @@ function stage() {
   setPlate(S.name || 'Soldado', levelInfo().lvl);
   return { lo, w };
 }
-const need = item => `<span class="need">${icon('cadeado')}Nv ${item.unlock}</span>`;
+const need = item => `<span class="need">${icon('cadeado')}${item.royale ? 'Roleta' : `Nv ${item.unlock}`}</span>`;
 const pips = (lvl, n = MASTERY.length) => `<span class="pips" title="Maestria ${lvl} de ${n}">${Array.from({ length: n }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</span>`;
 const bar = k => `<div class="bar"><i style="transform:scaleX(${clamp(k, 0, 1).toFixed(3)})"></i></div>`;
 
-const SCREENS = { arsenal, skins, missoes, ajustes };
+const roleta = root => telaRoleta(root, { equipar: p => equipar({ kind: p.kind, item: p.item }), mudou: () => { trial = {}; render(); } });
+const SCREENS = { arsenal, skins, missoes, ajustes, roleta };
 function render() {
   $('menu').dataset.tab = tab;
   setView(tab === 'skins' && skinTab === 'knife' ? 'faca' : (tab === 'skins' && skinTab === 'camo') || (tab === 'arsenal' && slot === 'a') ? 'arma' : tab);
@@ -81,13 +100,15 @@ function render() {
   for (const b of document.querySelectorAll('#tabs button')) {
     const on = b.dataset.tab === tab;
     b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false');
+    if (b.dataset.tab === 'roleta') b.innerHTML = `Roleta <em class="f" title="fichas">${PROG.fichas}</em>`;
     if (b.dataset.tab === 'missoes') b.innerHTML = `Missões${left ? ` <em>${left}</em>` : ''}`;
   }
   const L = levelInfo();
   const next = UNLOCKS.find(u => u.item.unlock > L.lvl);
   $('side').innerHTML = `<div class="lvl"><b>${L.lvl}</b><div><span>${L.lvl >= MAX_LEVEL ? 'Nível máximo' : `${L.need - L.cur} XP para o nível ${L.lvl + 1}`}</span>${bar(L.cur / L.need)}` +
     `${next ? `<small>No nível ${next.item.unlock}: ${next.kind === 'Arma' ? esc(short(next.item)) : `${next.kind.toLowerCase()} ${esc(next.item.name)}`}</small>` : ''}</div></div>` +
-    (tab === 'jogar' ? `<ul class="daily">${missions.map(m => `<li class="${m.done ? 'done' : ''}"><span>${esc(m.name)}</span>${m.done ? icon('certo') : `<b>${m.got}<small>/${m.n}</small></b>`}${bar(m.got / m.n)}</li>`).join('')}</ul>` : '');
+    (tab === 'jogar' ? `<ul class="daily">${missions.map(m => `<li class="${m.done ? 'done' : ''}"><span>${esc(m.name)}</span>${m.done ? icon('certo') : `<b>${m.got}<small>/${m.n}</small></b>`}${bar(m.got / m.n)}</li>`).join('')}</ul>${salaHtml()}` : '');
+  if (tab === 'jogar') ligaSala();
   $('kit').innerHTML = tab === 'jogar' ? S.classes.map((c, i) => `<button data-i="${i}" class="${i === S.classIdx ? 'on' : ''}" aria-pressed="${i === S.classIdx}">${gunSvg(WEAPONS[c.p].id, unlocked(WEAPONS[c.p]) ? '' : 'off')}<span>${esc(c.name)}</span>${unlocked(WEAPONS[c.p]) ? '' : need(WEAPONS[c.p])}</button>`).join('') : '';
   for (const b of $('kit').children) b.onclick = () => { S.classIdx = +b.dataset.i; changed(); };
   const sheet = $('sheet'), fn = SCREENS[tab], keep = sheet.scrollTop;
@@ -98,7 +119,7 @@ function render() {
   if (focus) document.querySelector(focus)?.focus({ preventScroll: true });   // a folha é refeita a cada troca: devolve o foco a quem usa o teclado
 }
 function focusKey() {
-  const el = document.activeElement, box = el?.closest?.('#tabs, #kit, #sheet');
+  const el = document.activeElement, box = el?.closest?.('#tabs, #kit, #sheet, #side');
   if (!box) return '';
   if (el.id) return '#' + CSS.escape(el.id);
   const d = [...el.attributes].find(a => a.name.startsWith('data-'));
@@ -162,6 +183,14 @@ function extras(lo) {
 // A amostra usa o mesmo desenho aplicado na arma e no uniforme (skins.js); sem ele, cai nas cores da paleta.
 let estampa = null;
 import('./skins.js').then(m => { estampa = m.estampa; if (tab === 'skins' && menuOpen()) render(); }).catch(() => {});
+// cartão de personagem: a estampa ao fundo e o rosto por cima (o retrato chega depois, quando fica pronto)
+function cartao(cv, i) {
+  const g = cv.getContext('2d'), w = cv.width, h = cv.height, r = retrato(i);
+  paintSwatch(cv, SKINS[i]); g.fillStyle = 'rgba(247,240,220,.42)'; g.fillRect(0, 0, w, h);
+  const c = g.createLinearGradient(0, h * 0.45, 0, h); c.addColorStop(0, 'rgba(35,38,43,0)'); c.addColorStop(1, 'rgba(35,38,43,.5)'); g.fillStyle = c; g.fillRect(0, 0, w, h);
+  if (r) g.drawImage(r.canvas, (w - h) / 2, 0, h, h);
+}
+quandoPronto(sk => { if (tab !== 'skins' || skinTab !== 'skin') return; const cv = $('sheet').querySelector(`.decals.gente [data-i="${sk}"] canvas`); if (cv) cartao(cv, sk); });
 function paintSwatch(cv, def) {
   const g = cv.getContext('2d'), w = cv.width, h = cv.height;
   const cols = def.cols?.length ? def.cols : [def.main ?? def.color ?? 0x8d979c];
@@ -173,11 +202,12 @@ function paintSwatch(cv, def) {
 const EFEITO = { brasas: 'Solta brasas.', faiscas: 'Solta faíscas.', petalas: 'Deixa cair pétalas.', vagalumes: 'Vaga-lumes acompanham.', pixels: 'Solta pixels.', estrelas: 'Estrelas em volta.' };
 // Folha de decalques: agrupa por raridade, com no máximo quatro por fileira e fileiras sempre cheias
 function decals(list, sel, can) {
-  return `<div class="decals">${Object.keys(RARITY).map(r => {
+  const gente = list === SKINS;
+  return `<div class="decals${gente ? ' gente' : ''}">${Object.keys(RARITY).map(r => {
     const g = list.map((x, i) => [x, i]).filter(([x]) => x.rar === r).sort((a, b) => a[0].unlock - b[0].unlock), rows = Math.ceil(g.length / 4);
     return g.map(([x, i], j) => {
       const row = Math.floor(j * rows / g.length), n = g.filter((_, q) => Math.floor(q * rows / g.length) === row).length;
-      return `<button data-i="${i}" style="--n:${12 / n}" class="r-${r} ${i === sel ? 'on' : ''} ${can(i) ? '' : 'lock'}" aria-pressed="${i === sel}"><canvas width="${Math.round(640 / n)}" height="${r === 'comum' ? 60 : 84}"></canvas><b>${esc(x.name)}${x.fx ? icon('brilho', 'fx') : ''}</b>${can(i) ? '' : need(x)}</button>`;
+      return `<button data-i="${i}" style="--n:${12 / n}" class="r-${r} ${i === sel ? 'on' : ''} ${can(i) ? '' : 'lock'}" aria-pressed="${i === sel}"><canvas width="${gente ? 250 : Math.round(640 / n)}" height="${gente ? 192 : r === 'comum' ? 60 : 84}"></canvas><b>${esc(x.name)}${x.fx ? icon('brilho', 'fx') : ''}</b>${can(i) ? '' : need(x)}</button>`;
     }).join('');
   }).join('')}</div>`;
 }
@@ -186,7 +216,7 @@ function skins(root, { lo }) {
   const list = skinTab === 'skin' ? SKINS : CAMOS, sel = K ? lo.fm : G1 ? lo.cm : lo.sk, it = list[sel], owner = K ? 'faca' : gun.id;
   const can = i => (skinTab === 'skin' ? unlocked(list[i]) : camoUnlocked(i, owner)), temFaca = !K || unlocked(faca);
   const byM = skinTab === 'skin' ? 0 : MASTERY.findIndex(m => m.camo === it.id) + 1, onde = K ? 'faca' : `${esc(short(gun))}`;
-  const preso = (item, extra = '') => `<span class="lockTag">${icon('cadeado')}${K ? `${esc(item.name)} libera` : 'Libera'} no nível ${item.unlock}</span> ${extra}Você está só provando.`;
+  const preso = (item, extra = '') => `<span class="lockTag">${icon('cadeado')}${K ? `${esc(item.name)} libera` : 'Libera'} ${item.royale ? 'na Roleta Royale' : `no nível ${item.unlock}`}</span> ${extra}Você está só provando.`;
   const uso = K ? 'Na sua mão. Muda a aparência, não o dano.' : G1 ? `Em uso na ${onde}. Cada arma guarda a sua pintura.` : 'Em uso.';
   root.innerHTML = `
     <div class="slots">${[['skin', 'Uniforme'], ['camo', 'Pintura da arma'], ['knife', 'Faca']].map(([k, n]) => `<button data-k="${k}" class="${k === skinTab ? 'on' : ''}" aria-pressed="${k === skinTab}">${n}</button>`).join('')}</div>
@@ -201,7 +231,7 @@ function skins(root, { lo }) {
   }; });
   each(root, '.decals button', b => {
     const i = +b.dataset.i;
-    paintSwatch(b.querySelector('canvas'), list[i]);
+    if (list === SKINS) cartao(b.querySelector('canvas'), i); else paintSwatch(b.querySelector('canvas'), list[i]);
     b.onclick = () => {
       const f = trial.f;
       trial = {};
@@ -257,7 +287,7 @@ const CFG = {
     <div class="cfg">${slider('adsSens', 'Sensibilidade mirando', 0.2, 2, 0.05)}${slider('fov', 'Campo de visão', 70, 110, 1)}${slider('tremor', 'Tremor da câmera', 0, 1, 0.05, pct)}</div>
     <div class="checks">${check('dmgNumbers', 'Mostrar números de dano')}${check('invertY', 'Inverter mouse na vertical')}</div>`],
   imagem: ['Imagem', () => `<div class="quality">${Object.entries(PRESETS).map(([k, p], i) => `<button data-p="${k}" class="${k === S.preset ? 'on' : ''}" aria-pressed="${k === S.preset}"><i style="--q:${i + 1}"></i><b>${p.label}</b><span>${QUALITY[k]}</span></button>`).join('')}</div>
-    <p class="note">Trocar a qualidade recarrega a página.</p><div class="checks">${check('showFps', 'Mostrar FPS (F3)')}</div>`],
+    <p class="note">Trocar a qualidade recarrega a página.</p><div class="checks">${check('resAuto', 'Resolução automática para manter o jogo rápido')}${check('showFps', 'Mostrar FPS (F3)')}</div>`],
   som: ['Som', () => `<div class="mixer">${fader('volMaster', 'Geral')}${fader('volFx', 'Efeitos')}${fader('volUi', 'Interface')}${fader('volAmb', 'Ambiente')}</div>`],
   teclas: ['Teclas', () => `<div class="keys"><section class="move"><h3>${KEY_GROUPS[0][0]}</h3><div class="wasd">${['frente', 'esquerda', 'tras', 'direita'].map(cap).join('')}</div>${keyRows(KEY_GROUPS[0][1])}</section>
     <section><h3>${KEY_GROUPS[1][0]}</h3>${keyRows(KEY_GROUPS[1][1])}<h3>${KEY_GROUPS[2][0]}</h3>${keyRows(KEY_GROUPS[2][1])}</section></div>

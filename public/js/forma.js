@@ -1,6 +1,7 @@
 // Modelagem por código: peças chanfradas, extrusões e tubos que viram uma malha só.
 // Cada peça leva uma "zona" (índice da paleta em skins.js) e, nos personagens, o osso que a move.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const _e = new THREE.Euler(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 
@@ -43,6 +44,13 @@ export function caixa(w, h, d, c = 0.01, afina = [1, 1]) {
   }
   for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) polys.push([0, 1, 2].map(f => v([x, y, z], f)));
   return poligonos(polys);
+}
+// caixa de cantos redondos com sombreado liso (tecido, borracha, espuma); afina como em caixa()
+export function almofada(w, h, d, r = 0.02, afina = [1, 1], seg = 2) {
+  const g0 = new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w * 0.48, h * 0.48, d * 0.48)), g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position;
+  g.deleteAttribute('uv'); g.clearGroups();
+  for (let i = 0; i < p.count; i++) { const k = p.getY(i) / h + 0.5; p.setX(i, p.getX(i) * (1 + (afina[0] - 1) * k)); p.setZ(i, p.getZ(i) * (1 + (afina[1] - 1) * k)); }
+  return g;
 }
 // perfil lateral [frente, altura] extrudado na largura, com chanfro. Frente = -Z.
 export function perfil(pts, largura, chanfro = 0.004, furos = []) {

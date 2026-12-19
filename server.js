@@ -57,6 +57,8 @@ const mapList = (() => {
   const ids = MAP_LIST.map(x => x.id);
   return m === 'rotacao' ? ids : m.split(',').filter(x => ids.includes(x));
 })();
+// modo ou mapa fixado por quem abriu o servidor: a escolha que vem junto com a entrada não troca
+const fixo = k => String(argVal(k) || cfg[k] || 'rotacao') !== 'rotacao';
 if (!modeList.length) modeList.push('tdm');
 if (!mapList.length) mapList.push(MAP_LIST[0].id);
 const matchTime = mode => Number(argVal('tempo') || cfg.tempoPartida || MODES[mode].time);
@@ -67,7 +69,7 @@ const THREE_BUILD = path.join(__dirname, 'node_modules', 'three', 'build');
 const THREE_ADDONS = path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
                 '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
-                '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+                '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.txt': 'text/plain; charset=utf-8' };
 const cache = new Map();
 function diskPath(route) {
   let base = PUB, rel = route;
@@ -178,6 +180,7 @@ let nextId = 1, nextObj = 1;
 const now = () => performance.now() / 1000;
 const r2 = v => Math.round(v * 100) / 100;
 const pick = a => a[Math.floor(Math.random() * a.length)];
+let nivel = DIFF;                 // dificuldade dos bots; quem joga sozinho pode trocar no menu
 let rot = 0, mode = modeList[0], state = 'play', matchEnd = 0, endAt = 0, firstBlood = false;
 let teamScore = [0, 0, 0], flags = [], tags = [], nades = [], smokes = [], mortars = [], reveals = [], fxLog = [];
 let domTick = 0;
@@ -694,7 +697,7 @@ function findPath(b, gx, gy, gz) {
 // Eles jogam com as mesmas limitações de uma pessoa: só veem o que está no campo de visão, demoram a reagir,
 // viram a mira numa velocidade máxima, começam errando e corrigem aos poucos. O tiro é um raio de verdade na
 // direção em que a mira está (botShoot), sem sorteio de acerto.
-const BOT_SPEED = 5.2;
+const BOT_SPEED = 5.9;
 // react: s até reagir; turn: rad/s para virar; err/floor: erro da mira ao achar o alvo e depois de assentar (rad);
 // settle: s para assentar; lag/lead: atraso ao acompanhar o alvo e quanto dele é antecipado; view: cosseno do campo de visão;
 // pause: pausa entre rajadas; cover: chance de procurar abrigo; dmg: multiplicador de dano
@@ -703,7 +706,7 @@ const BOT_LEVELS = {
   normal:  { react: [0.34, 0.62], turn: 5.4, err: 0.13, floor: 0.023, settle: 0.9, lag: 0.18, lead: 0.7, view: 0.4, pause: 1, cover: 0.6, nade: 0.3, melee: 2.5, dmg: 0.62 },
   dificil: { react: [0.2, 0.38], turn: 8, err: 0.085, floor: 0.013, settle: 0.5, lag: 0.12, lead: 0.88, view: 0.25, pause: 0.6, cover: 0.85, nade: 0.45, melee: 4, dmg: 0.78 },
 };
-const BL = BOT_LEVELS[DIFF] || BOT_LEVELS.normal;
+let BL = BOT_LEVELS[nivel] || (nivel = 'normal', BOT_LEVELS.normal);
 const between = (a, b) => a + Math.random() * (b - a);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const yawTo = (b, x, z) => Math.atan2(-(x - b.x), -(z - b.z));
@@ -1019,10 +1022,11 @@ function updateProjectiles(dt, t) {
 }
 
 // ---------- Ciclo da partida
-function startMatch(first) {
+function startMatch(first, escolha = null) {
   const t = now();
-  const chosen = first ? null : voteResult();
-  if (!first) rot++;
+  const chosen = escolha || (first ? null : pedido && !vote?.by.size ? pedido : voteResult());
+  pedido = null;
+  if (!first && !escolha) rot++;
   vote = null; limbo.clear();
   mode = chosen ? chosen.mode : modeList[rot % modeList.length];
   const mapId = chosen ? chosen.map : mapList[rot % mapList.length];
@@ -1042,12 +1046,26 @@ function startMatch(first) {
 }
 // Votação: a próxima da rotação (vence empates e a falta de votos) e até duas alternativas sorteadas.
 function openVote() {
-  const first = { mode: modeList[(rot + 1) % modeList.length], map: mapList[(rot + 1) % mapList.length] };
+  const first = pedido || { mode: modeList[(rot + 1) % modeList.length], map: mapList[(rot + 1) % mapList.length] };
   const rest = [];
   for (const mo of modeList) for (const ma of mapList) if (mo !== first.mode || ma !== first.map) rest.push({ mode: mo, map: ma });
   const opts = [first];
   while (opts.length < 3 && rest.length) opts.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);
   vote = opts.length > 1 ? { opts, by: new Map() } : null;
+}
+// Partida escolhida no menu. Sozinho na sala, troca na hora; com mais gente, vira a primeira opção da próxima votação.
+let pedido = null, trocaEm = -9;
+const humanos = () => [...players.values()].filter(p => !p.bot).length;
+function escolhePartida(p, m) {
+  if (!m || typeof m !== 'object') return;
+  const e = { mode: Object.hasOwn(MODES, m.mode) ? m.mode : mode, map: MAP_LIST.some(x => x.id === m.map) ? m.map : WORLD.id };
+  const so = humanos() <= 1;
+  if (so && Object.hasOwn(BOT_LEVELS, m.bots)) { nivel = m.bots; BL = BOT_LEVELS[nivel]; }
+  if (e.mode === mode && e.map === WORLD.id) return;
+  if (!so) { pedido = e; broadcast({ t: 'msg', m: `${p.name} pediu ${MODES[e.mode].name} em ${mapName(e.map)} na próxima` }); return; }
+  if (now() - trocaEm < 1) { pedido = e; return; }   // cliques seguidos: vale para a próxima, sem refazer o mapa sem parar
+  trocaEm = now();
+  startMatch(false, e);
 }
 function voteCounts() {
   const n = vote.opts.map(() => 0);
@@ -1089,7 +1107,7 @@ function endMatch() {
               next: { mode: MODES[modeList[(rot + 1) % modeList.length]].name, map: MAP_LIST.find(m => m.id === mapList[(rot + 1) % mapList.length])?.name } });
 }
 function welcomeInfo() {
-  return { t: 'map', map: WORLD.id, mode, modeName: MODES[mode].name, teams: MODES[mode].teams, lim: MODES[mode].limit };
+  return { t: 'map', bots: nivel, map: WORLD.id, mode, modeName: MODES[mode].name, teams: MODES[mode].teams, lim: MODES[mode].limit };
 }
 
 // ---------- Rede
@@ -1140,6 +1158,7 @@ function handleConn(rawConn) {
       if (m.v !== PROTO) { conn.send({ t: 'err', m: 'Versão do jogo diferente da do servidor. Recarregue a página (Ctrl+F5).' }); return; }
       const name = cleanName(m.name, 16) || 'Jogador';
       const color = Math.abs(m.color | 0) % PLAYER_COLORS.length;
+      if (!humanos() && m.sala && !m.tk) escolhePartida({ name }, { mode: fixo('modo') ? null : m.sala.mode, map: fixo('mapa') ? null : m.sala.map, bots: m.sala.bots });   // primeiro a chegar já entra na partida que escolheu
       me = newPlayer(name, color, conn, false, m.lo);
       const back = reclaim(m.tk);
       if (back && MODES[mode].teams && back.team) me.team = back.team; else assignTeam(me);
@@ -1173,6 +1192,7 @@ function handleConn(rawConn) {
       case 'rc': onReloadCancel(me, m); break;
       case 'ml': onMelee(me, m); break;
       case 'vt': onVote(me, m.i); break;
+      case 'sala': escolhePartida(me, m); break;
       case 'gr': onGrenade(me, m); break;
       case 'ks': useStreak(me, String(m.i), m); break;
       case 'rs': if (!me.alive) me.respawnAt = Math.min(me.respawnAt, Math.max(now(), me.diedAt + QUICK_RESPAWN)); break;   // pulou a repetição

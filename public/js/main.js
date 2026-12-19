@@ -3,16 +3,18 @@ import * as THREE from 'three';
 import { G, on, emit, $ } from './state.js';
 import { S, saveSettings } from './settings.js';
 import { setMap, rayWorldHit } from '../shared/map.js';
-import { WEAPONS } from '../shared/weapons.js';
+import { WEAPONS, CAMOS } from '../shared/weapons.js';
 import { renderer, camera, buildMap, render, scene } from './world.js';
 import { loadAssets } from './assets.js';
 import * as FX from './fx.js';
 import * as AU from './audio.js';
 import { connect, disconnect } from './net.js';
+import { prendePonteiro } from './mouse.js';
 import { updatePlayers } from './players.js';
 import './vote.js';
 import { updatePlayer, addShake, W, keys } from './player.js';
 import { updateHud } from './hud.js';
+import { passoRetratos } from './retratos.js';
 import { updateObjectives } from './objectives.js';
 import { updateKillcam } from './killcam.js';
 import { showMenu, hideMenu, currentLoadout, menuOpen } from './menu.js';
@@ -36,12 +38,12 @@ function applyMap(m) {
 }
 function lock() {
   if (G.test) return;
-  try { const p = renderer.domElement.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* o navegador pode recusar (ex.: logo após Esc) */ }
+  prendePonteiro(renderer.domElement);
 }
 
 on('play', () => {
   AU.initAudio();
-  if (!G.joined) { $('err').textContent = ''; connect(S.name || 'Soldado', S.color, currentLoadout()); }
+  if (!G.joined) { $('err').textContent = ''; connect(S.name || 'Soldado', S.color, currentLoadout(), S.sala); }
   hideMenu(); lock();
 });
 on('leave', () => { disconnect(); setTimeout(() => location.reload(), 100); });
@@ -91,7 +93,7 @@ on('fx', m => {
   _from.set(...m.o);
   if (o && o.alive && o.model.gun && !G.killcam) o.model.gun.tip.getWorldPosition(_from);
   m.e.forEach((e, i) => {
-    if (i < 3) FX.tracer(_from, _to.set(...e), Wd.tracer);
+    if (i < 3) FX.tracer(_from, _to.set(...e), CAMOS[o?.cm]?.tiro ?? Wd.tracer);
     const mat = m.m?.[i];
     if (mat === 'carne') FX.blood(e);
     else if (mat) {
@@ -115,7 +117,8 @@ on('ml', m => {
   const o = G.others.get(m.i);
   if (!o?.c) return;
   o.meleeAt = G.nowS;   // players.js inclina o soldado no golpe
-  AU.meleeSfx([o.c.x, o.c.y + 1.3, o.c.z]);
+  const onde = [o.c.x, o.c.y + 1.3, o.c.z];
+  if (WEAPONS[o.w]?.melee) AU.facaSfx('corte', onde); else AU.meleeSfx(onde);
 });
 on('nade', m => FX.nadeThrown(m));
 on('boom', m => {
@@ -152,7 +155,7 @@ function frame() {
   }
   scene.userData.camPos = camera.position;
   FX.update(dt);
-  updateHud(dt); updateFinal();
+  passoRetratos(); updateHud(dt); updateFinal();
   AU.setListener(camera);
   if (menuOpen()) renderVitrine(dt); else if (cenaFinal()) renderVitrine(dt, cenaFinal() !== 'novo'); else render(dt, G.nowS);   // menu e fim de partida: só a vitrine é desenhada
 }

@@ -18,7 +18,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;   // mantém as cores vivas, sem escurecer
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = P.shadows > 0;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = POS ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;   // no Médio, a sombra mais leve
 renderer.shadowMap.autoUpdate = false;
 document.body.prepend(renderer.domElement);
 
@@ -187,11 +187,31 @@ addEventListener('resize', () => {
   composer?.setSize(innerWidth, innerHeight);
 });
 
+// Resolução automática: se os quadros demoram, desenha com menos pontos; se sobra folga, volta. A interface (HTML) continua nítida.
+const ESCALA = { k: 1, soma: 0, n: 0, ant: 0, teto: 1, subiu: -99, calma: 0 };
+export const escalaAtual = () => ESCALA.k;
+function aplicaEscala(k) {
+  ESCALA.k = k; const r = Math.min(devicePixelRatio, 2) * P.pixelRatio * k;
+  renderer.setPixelRatio(r); composer?.setPixelRatio(r);
+}
+function ajustaEscala(time) {
+  if (S.resAuto === false) { if (ESCALA.k !== 1) aplicaEscala(1); return; }
+  const agora = performance.now(), dt = (agora - ESCALA.ant) / 1000; ESCALA.ant = agora;   // relógio próprio: o dt do jogo é cortado em quadros lentos
+  if (dt > 0.3) return;   // carga de mapa ou aba em segundo plano não contam
+  ESCALA.soma += dt; ESCALA.n++; if (ESCALA.soma < 0.75) return;
+  const ms = ESCALA.soma / ESCALA.n * 1000; ESCALA.soma = ESCALA.n = 0;
+  if (ms > 18.5 && ESCALA.k > 0.6) {
+    if (time - ESCALA.subiu < 6) ESCALA.teto = ESCALA.k - 0.1;   // acabou de subir e não aguentou: não tenta de novo
+    ESCALA.calma = 0; aplicaEscala(Math.max(0.6, ESCALA.k - (ms > 25 ? 0.2 : 0.1)));
+  } else if (ms < 17.2 && ESCALA.k < ESCALA.teto - 0.01 && ++ESCALA.calma >= 2) { ESCALA.calma = 0; ESCALA.subiu = time; aplicaEscala(Math.min(ESCALA.teto, ESCALA.k + 0.1)); }
+}
+
 renderer.info.autoReset = false;
 const info = { calls: 0, triangles: 0, points: 0, lines: 0 };
 export function render(dt, time) {
   Object.assign(info, renderer.info.render); renderer.info.reset();
   TEMPO.value = performance.now() / 1000 % 1000;
+  ajustaEscala(time);
   if (!sombraPronta) assaSombra();
   if (shadowsOn) { marcaTrechos(); renderer.shadowMap.needsUpdate = true; }
   scene.userData.antes?.();   // gancho dos testes: reposiciona a câmera para as fotos

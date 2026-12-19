@@ -22,8 +22,8 @@ export const KEY_LABELS = {
 };
 
 const DEFAULTS = {
-  name: '', color: Math.floor(Math.random() * 8), sens: 1, adsSens: 0.8, fov: 80, preset: 'medio',
-  volMaster: 0.8, volFx: 1, volUi: 0.7, volAmb: 0.5, invertY: false, showFps: false, dmgNumbers: true, tremor: 1,
+  name: '', color: Math.floor(Math.random() * 8), sens: 1, adsSens: 0.8, fov: 88, preset: 'medio',
+  volMaster: 0.8, volFx: 1, volUi: 0.7, volAmb: 0.5, invertY: false, showFps: false, dmgNumbers: true, tremor: 1, resAuto: true, sala: { map: 'arena', mode: 'tdm', bots: 'normal' },
   keys: { ...DEFAULT_KEYS }, classes: null, classIdx: 0, skin: 0, camo: 0, camos: {}, knife: 0,   // camos: pintura por arma (id) e por faca ('faca:' + id)
 };
 

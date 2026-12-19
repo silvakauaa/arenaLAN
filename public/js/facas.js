@@ -79,7 +79,8 @@ export function montaFaca(cm = 0, f = 0) {
   let lam = null, cabo2 = null, base = new THREE.Quaternion(), pSegura = new THREE.Vector3(), pSolta = new THREE.Vector3(), qSolta = new THREE.Quaternion(), eixoGiro = EZ;
   if (id === 'piranha') {
     const o = new THREE.Mesh(geo('piranha', piranha), m); conj.add(o);
-    pSegura.set(0.004, -0.044, 0.02); pSolta.set(0.004, 0.1, -0.02); base.setFromAxisAngle(EX, 0.35); qSolta.copy(base); eixoGiro = EX;
+    pSegura.set(0.003, 0.012, 0); pSolta.set(0.004, 0.1, -0.02); base.setFromAxisAngle(EX, 1.42);   // cabo de pé dentro do punho, lâmina para cima
+    qSolta.copy(base); eixoGiro = EX;
   } else if (id === 'karambit') {   // gira em volta da argola, com o indicador passando por dentro dela
     const o = new THREE.Mesh(geo('karambit', karambit), m); conj.add(o); o.position.set(0, -ARGOLA[1], ARGOLA[0]);
     pSegura.set(0.002, ARGOLA[1] + 0.012, -ARGOLA[0] + 0.004); pSolta.set(0.03, 0.012, -0.074); base.setFromAxisAngle(EX, -0.14); qSolta.setFromAxisAngle(EY, Math.PI / 2);

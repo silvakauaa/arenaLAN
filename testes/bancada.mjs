@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module'; import fs from 'node:fs'; import pa
 const R=path.resolve(import.meta.dirname,'..'),TRE=pathToFileURL(R+'/node_modules/three/').href;
 const u=s=>'data:text/javascript,'+encodeURIComponent(s),T3=TRE+'build/three.module.js';
 const stub={'world.js':u(`import * as THREE from '${T3}';export const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(70,1.7,.1,500);camera.position.set(0,2,9);camera.updateMatrixWorld(true);camera.updateProjectionMatrix();`),
-'skins.js':u(`const m=()=>({userData:{u:{clarao:{value:0},aroForca:{value:0}}},dispose(){}});export const matPintado=m,matContorno=m,TEMPO={value:0};`),
+'skins.js':u(`const m=()=>({userData:{u:{clarao:{value:0},aroForca:{value:0}}},dispose(){}});export const matPintado=m,matContorno=m,matAura=m,TEMPO={value:0};`),
 'efeitos.js':u('export const efeitoSoldado=()=>{};'),
 'armas3d.js':u(`import * as THREE from '${T3}';export function montaArma(id){const g=new THREE.Group();g.userData.pistola=id==='pistola'||id==='faca';if(id==='faca'){g.userData.faca=1;g.userData.posa=()=>{}};for(const [k,p] of Object.entries({fore:[0,.026,-.285],muzzle:[0,.05,-.6],sight:[0,.15,0],mag:[0,-.03,-.104]})){const o=new THREE.Object3D();o.position.set(...p);g.add(o);g.userData[k]=o}return g}export const uneArma=g=>g;`)};
 registerHooks({resolve(s,c,n){const b=s.split('/').pop();if(stub[b])return{url:stub[b],shortCircuit:true};if(s==='three')return{url:T3,shortCircuit:true};if(s.startsWith('three/addons/'))return{url:TRE+'examples/jsm/'+s.slice(13),shortCircuit:true};return n(s,c)}});

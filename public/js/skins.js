@@ -1,6 +1,7 @@
 // Estampas geradas por código (uniformes e armas) e o material pintado que as usa.
 // A malha diz a "zona" de cada peça: a zona 0 recebe a estampa, as outras uma cor lisa da paleta.
 import * as THREE from 'three';
+import RUIDO from './lib/ruido.js';
 
 const TAM = 512;
 const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
@@ -189,6 +190,80 @@ Object.assign(DESENHO, {
     });
   },
 });
+// amostras paradas das estampas movidas por ruído (no jogo quem desenha é a placa de vídeo, em matPintado)
+function pinta(g, fn) {
+  const n = 256, im = g.createImageData(n, n), c = document.createElement('canvas'); c.width = c.height = n;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const q = fn(x / n, y / n), i = (y * n + x) * 4; im.data[i] = q[0]; im.data[i + 1] = q[1]; im.data[i + 2] = q[2]; im.data[i + 3] = 255; }
+  c.getContext('2d').putImageData(im, 0, 0); g.drawImage(c, 0, 0, TAM, TAM);
+}
+const rgb = c => [c >> 16 & 255, c >> 8 & 255, c & 255], junta = (a, b, k) => { k = Math.max(0, Math.min(1, k)); return a.map((v, i) => v + (b[i] - v) * k); };
+const ondula = (x, y, s = 0) => { const t = 6.2832; return (Math.sin(x * t * 2 + Math.sin(y * t * 3 + s) * 1.3) + Math.sin(y * t * 2 + Math.sin(x * t * 2 + s * 2) * 1.7) + Math.sin((x + y) * t * 3 + s)) / 3; };
+Object.assign(DESENHO, {
+  plasma(g, c) { const [a, b, d] = c.map(rgb); pinta(g, (x, y) => { const n = ondula(x, y); return junta(junta(a, b, n * 0.7 + 0.35), d, Math.pow(1 - Math.abs(n), 9)); }); },
+  aurora(g, c) { const [a, b, d] = c.map(rgb); pinta(g, (x, y) => { const k = Math.pow(0.5 + 0.5 * Math.sin(y * 25.13 + ondula(x, y, 2) * 4), 2.5); return junta(junta(a, b, k), d, Math.pow(k, 5) * 0.7); }); },
+  ouroliquido(g, c) { const [a, b, d] = c.map(rgb); pinta(g, (x, y) => { const n = ondula(x + ondula(x, y, 1) * 0.08, y, 3); return junta(junta(a, b, n + 0.5), d, Math.pow(0.5 + 0.5 * Math.sin(n * 9), 6)); }); },
+  glitch(g, c, r) { g.fillStyle = css(c[0]); g.fillRect(0, 0, TAM, TAM); for (let k = 0; k < 46; k++) { g.fillStyle = css(c[1 + k % 2]); g.globalAlpha = 0.35 + r() * 0.65; g.fillRect(r() * TAM - 60, Math.floor(r() * 32) * 16, 40 + r() * 190, 5 + r() * 12); } g.globalAlpha = 1; },
+});
+// temas brasileiros: pele de onça, calçadão, cordel, xadrez junino, grafite, chapas rebitadas, listras e fibra de carbono
+Object.assign(DESENHO, {
+  onca(g, c, r) {
+    for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) {
+      const x = (i + (j & 1) * 0.5 + (r() - 0.5) * 0.35) * TAM / 7, y = (j + (r() - 0.5) * 0.35) * TAM / 7, R = 19 + r() * 9, f = r() * 6.28, n = 4 + (r() * 2 | 0), miolo = r() < 0.4;
+      emVolta(g, () => {
+        g.fillStyle = css(c[2]); g.beginPath(); g.ellipse(x, y, R * 0.85, R * 0.75, f, 0, 7); g.fill(); g.strokeStyle = g.fillStyle = css(c[1]); g.lineWidth = 11; g.lineCap = 'round';
+        for (let k = 0; k < n; k++) { g.beginPath(); g.ellipse(x, y, R, R * 0.88, f, k / n * 6.283, (k + 0.6) / n * 6.283); g.stroke(); }
+        if (miolo) { g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
+      });
+    }
+  },
+  calcadao(g, c) {
+    const n = 4, h = TAM / n;
+    for (let k = -1; k <= n; k++) {
+      g.fillStyle = css(c[1]); g.beginPath(); const y = k * h, on = x => Math.sin(x / TAM * Math.PI * 4) * h * 0.42;
+      for (let x = 0; x <= TAM; x += 8) g.lineTo(x, y + on(x)); for (let x = TAM; x >= 0; x -= 8) g.lineTo(x, y + h * 0.5 + on(x)); g.fill();
+    }
+    g.globalAlpha = 0.16; g.strokeStyle = css(c[2]); g.lineWidth = 2; for (let i = 0; i < 32; i++) { g.beginPath(); g.moveTo(i * 16, 0); g.lineTo(i * 16, TAM); g.moveTo(0, i * 16); g.lineTo(TAM, i * 16); g.stroke(); } g.globalAlpha = 1;
+  },
+  cordel(g, c) {   // xilogravura: sol, mandacaru e barras riscadas
+    g.fillStyle = g.strokeStyle = css(c[1]); g.lineCap = 'round';
+    const sol = (x, y, R) => { g.fillStyle = css(c[2]); g.beginPath(); g.arc(x, y, R * 0.52, 0, 7); g.fill(); g.fillStyle = css(c[1]); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, q = 0.13; g.beginPath(); g.moveTo(x + Math.cos(a - q) * R * 0.66, y + Math.sin(a - q) * R * 0.66); g.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); g.lineTo(x + Math.cos(a + q) * R * 0.66, y + Math.sin(a + q) * R * 0.66); g.fill(); } };
+    const cacto = (x, y, s) => { g.lineWidth = 22 * s; for (const l of [[[0, 0], [0, -120]], [[0, -40], [-38, -48], [-38, -92]], [[0, -58], [36, -64], [36, -104]]]) { g.beginPath(); l.forEach(p => g.lineTo(x + p[0] * s, y + p[1] * s)); g.stroke(); } };
+    sol(128, 104, 74); cacto(384, 196, 1.15); sol(384, 360, 74); cacto(128, 452, 1.15);
+    for (const y of [228, 484]) for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(i * 32, y); g.lineTo(i * 32 + 16, y - 14); g.lineTo(i * 32 + 32, y); g.lineTo(i * 32 + 16, y + 14); g.fill(); }
+  },
+  xadrez(g, c) {
+    const n = 4, s = TAM / n;
+    for (let i = 0; i < n; i++) { g.globalAlpha = 0.55; g.fillStyle = css(c[1]); g.fillRect(i * s, 0, s / 2, TAM); g.fillRect(0, i * s, TAM, s / 2); g.globalAlpha = 0.9; g.fillStyle = css(c[2]); g.fillRect(i * s + s * 0.72, 0, 7, TAM); g.fillRect(0, i * s + s * 0.72, TAM, 7); }
+    g.globalAlpha = 1;
+  },
+  grafite(g, c, r) {
+    for (let k = 0; k < 11; k++) {
+      const x = r() * TAM, y = r() * TAM, cor = css(c[1 + k % 2]), L = 26 + r() * 26, pts = Array.from({ length: 4 }, () => [(r() - 0.5) * 260, (r() - 0.5) * 200]), pingos = Array.from({ length: 3 }, () => [(r() - 0.5) * 120, 30 + r() * 70]);
+      emVolta(g, () => {
+        g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(x + pts[0][0], y + pts[0][1]); g.bezierCurveTo(x + pts[1][0], y + pts[1][1], x + pts[2][0], y + pts[2][1], x + pts[3][0], y + pts[3][1]);
+        g.strokeStyle = css(c[0]); g.lineWidth = L + 14; g.stroke(); g.strokeStyle = cor; g.lineWidth = L; g.stroke(); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 5; g.stroke();
+        g.strokeStyle = cor; g.lineWidth = 6; for (const [dx, dy] of pingos) { g.beginPath(); g.moveTo(x + dx * 0.4, y); g.lineTo(x + dx * 0.4, y + dy); g.stroke(); }
+      });
+    }
+  },
+  chapas(g, c, r) {
+    const n = 4, s = TAM / n;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = r(), x = i * s, y = j * s; if (k > 0.5) { g.globalAlpha = k > 0.86 ? 1 : 0.3; g.fillStyle = css(k > 0.86 ? c[2] : c[1]); g.fillRect(x, y, s, s); g.globalAlpha = 1; }
+      g.strokeStyle = css(c[1]); g.lineWidth = 7; g.strokeRect(x, y, s, s); g.fillStyle = css(c[1]); for (const [a, b] of [[18, 18], [s - 18, 18], [18, s - 18], [s - 18, s - 18]]) { g.beginPath(); g.arc(x + a, y + b, 6, 0, 7); g.fill(); }
+    }
+  },
+  listras(g, c, r) {
+    for (let k = 0; k < 22; k++) {
+      const y = k / 22 * TAM, x = r() * TAM, w = 120 + r() * 150, e = 9 + r() * 9, o = (r() - 0.5) * 40, cor = css(c[k % 6 === 5 ? 2 : 1]);
+      emVolta(g, () => { g.fillStyle = cor; g.beginPath(); g.moveTo(x - w / 2, y); g.quadraticCurveTo(x, y + o - e * 2, x + w / 2, y + o * 0.4); g.quadraticCurveTo(x, y + o + e * 2, x - w / 2, y); g.fill(); });
+    }
+  },
+  carbono(g, c) {
+    const s = 16; for (let j = 0; j < TAM / s; j++) for (let i = 0; i < TAM / s; i++) { const k = (i + j) % 4; if (k < 2) { g.fillStyle = css(c[1]); g.globalAlpha = k ? 0.9 : 0.5; g.fillRect(i * s, j * s, s, s); } }
+    g.globalAlpha = 1; g.fillStyle = css(c[2]); g.fillRect(0, 232, TAM, 16); g.fillRect(0, 256, TAM, 5);
+  },
+});
 const cache = new Map();
 export function estampa(def) {
   const cols = def.cols?.length ? def.cols : [def.main ?? def.color ?? 0xffffff];
@@ -207,9 +282,9 @@ export function estampa(def) {
 // ---------- Material pintado
 export const TEMPO = { value: 0 };
 const V4 = (c, e = 0) => { const k = new THREE.Color(c); return new THREE.Vector4(k.r, k.g, k.b, e); };
-const ANIMA = { chamas: 1, raios: 2, circuito: 3, neon: 3, lava: 4, galaxia: 5, holografico: 6, escamas: 7, cristal: 8 };
+const ANIMA = { chamas: 1, raios: 2, circuito: 3, neon: 3, lava: 4, galaxia: 5, holografico: 6, escamas: 7, cristal: 8, plasma: 9, aurora: 10, ouroliquido: 11, glitch: 12 };
 // def: estampa da zona 0 ({ pat, cols, brilho, metal, anim }); paleta: [[cor, aspereza, metal, emissivo], ...] das zonas 1 em diante
-export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55 } = {}) {
+export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55, ruido = 24 } = {}) {   // ruido: repetições por metro das estampas movidas por ruído
   const m = new THREE.MeshStandardMaterial({ map: estampa(def), roughness: aspereza });
   const metal = +def.metal || 0;
   const pal = [V4(0xffffff)], ma = [new THREE.Vector2(metal ? 0.26 : aspereza, metal ? 0.85 : 0.02)];
@@ -218,14 +293,16 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
   const u = m.userData.u = {
     pal: { value: pal }, ma: { value: ma }, tempo: TEMPO, brilho: { value: def.brilho || 0 }, anima: { value: def.anim || def.pat === 'cristal' ? ANIMA[def.pat] || 3 : 0 },
     base: { value: new THREE.Color(def.cols?.[0] ?? def.color ?? def.main ?? 0xffffff) },
+    ruidoE: { value: ruido }, cB: { value: new THREE.Color(def.cols?.[1] ?? 0xffffff) }, cC: { value: new THREE.Color(def.cols?.[2] ?? 0xffffff) },
     aro: { value: new THREE.Color(aro) }, aroForca: { value: aroForca }, clarao: { value: 0 },
   };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zona; varying float vZona;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZona = zona;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zona; varying float vZona; varying vec3 vMolde;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZona = zona; vMolde = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying float vZona; uniform vec4 pal[8]; uniform vec2 ma[8]; uniform float tempo, brilho, anima, aroForca, clarao; uniform vec3 base, aro;
+      varying float vZona; uniform vec4 pal[8]; uniform vec2 ma[8]; uniform float tempo, brilho, anima, aroForca, clarao; uniform vec3 base, aro, cB, cC; uniform float ruidoE; varying vec3 vMolde;
+      ${RUIDO}
       vec3 luzPropria = vec3(0.0);
       float longeT() { return smoothstep(6.0, 18.0, length(vViewPosition)); }   // cor do time: discreta de perto, para a skin aparecer, e cheia de longe`)
       .replace('#include <map_fragment>', `
@@ -238,9 +315,28 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
         if (anima > 4.5 && anima < 5.5) { vec3 f = texture2D(map, vMapUv * 0.55 + vec2(tempo * 0.012, tempo * 0.02)).rgb; tE = max(tE, f * (0.55 + 0.35 * sin(tempo * 2.3 + vMapUv.x * 17.0))); }
         else if (anima > 5.5 && anima < 6.5) { float h = dot(nV, oV) * 1.6 + vMapUv.x * 0.35 + vMapUv.y * 0.25 + tempo * 0.09; tE = mix(tE, tE * 0.45 + 0.55 * (0.5 + 0.5 * cos(6.2832 * (h + vec3(0.0, 0.33, 0.67)))), 0.6); }
         else if (anima > 6.5 && anima < 7.5) tE *= 0.85 + 0.9 * pow(0.5 + 0.5 * sin(vMapUv.y * 2.6 + nV.x * 3.0 - tempo * 1.7), 6.0);
-        else if (anima > 7.5) tE *= 0.8 + 0.9 * pow(0.5 + 0.5 * sin(dot(nV, oV) * 9.0 + floor(vMapUv.x * 5.0) * 2.1 + floor(vMapUv.y * 5.0) * 3.7), 4.0);
-        diffuseColor.rgb = tE;
-        if (brilho > 0.0) {
+        else if (anima > 7.5 && anima < 8.5) tE *= 0.8 + 0.9 * pow(0.5 + 0.5 * sin(dot(nV, oV) * 9.0 + floor(vMapUv.x * 5.0) * 2.1 + floor(vMapUv.y * 5.0) * 3.7), 4.0);
+        if (anima > 8.5) {   // estampas vivas: ruído no molde do corpo, sem emenda entre as peças
+          vec3 q = vMolde * ruidoE; float bri = 0.0;
+          if (anima < 9.5) {
+            float n = snoise(q * 0.55 + vec3(0.0, -tempo * 0.45, tempo * 0.12)); n += 0.5 * snoise(q * 1.2 + vec3(tempo * 0.1, -tempo * 0.8, 0.0));
+            float veia = pow(1.0 - min(1.0, abs(n)), 7.0);
+            tE = mix(mix(base, cB, smoothstep(-0.1, 1.2, n)), cC, veia); bri = veia * 1.1 + smoothstep(0.3, 1.2, n) * 0.35;
+          } else if (anima < 10.5) {
+            float n = snoise(vec3(q.x * 0.5, q.y * 0.22, q.z * 0.5 + tempo * 0.16)), k = pow(0.5 + 0.5 * sin(q.y * 1.5 + n * 4.2 - tempo * 0.9), 2.5);
+            tE = mix(mix(base, cB, k), cC, pow(k, 5.0) * (0.45 + 0.35 * sin(tempo + q.x))); bri = k * 0.85;
+          } else if (anima < 11.5) {
+            float n = snoise(q * 0.4 + vec3(0.0, tempo * 0.12, 0.0)); n = snoise(q * 0.45 + n * 0.9 + vec3(tempo * 0.07, 0.0, 0.0));
+            float f = pow(0.5 + 0.5 * sin(n * 8.0 + tempo * 0.6), 8.0);
+            tE = mix(mix(base, cB, n * 0.5 + 0.5), cC, f); bri = f * 1.6;
+          } else {
+            float pulo = floor(tempo * 7.0), lin = floor(q.y * 5.0), s1 = step(0.15, snoise(vec3(floor(q.x * 1.6 + snoise(vec3(lin, pulo, 0.0)) * 2.0), lin, pulo * 0.35)));
+            float s2 = step(0.45, snoise(vec3(lin * 1.7, floor(q.z * 1.5), pulo * 0.5 + 9.0)));
+            tE = mix(base, cB, s1 * 0.85); tE = mix(tE, cC, s2); tE *= 0.82 + 0.18 * step(0.5, fract(q.y * 5.0 - tempo * 0.6)); bri = s1 * 0.4 + s2 * 0.9;
+          }
+          diffuseColor.rgb = tE; luzPropria = tE * bri * brilho;
+        } else diffuseColor.rgb = tE;
+        if (brilho > 0.0 && anima < 8.5) {
           float k = smoothstep(0.05, 0.3, distance(tE, base)), pulso = 1.0;
           if (anima > 3.5 && anima < 4.5) pulso = 0.6 + 0.4 * sin(tempo * 1.8 + vMapUv.x * 3.0 + sin(vMapUv.y * 4.0 + tempo));
           else if (anima > 2.5 && anima < 3.5) pulso = 0.45 + 0.75 * pow(0.5 + 0.5 * sin((vMapUv.x + vMapUv.y) * 5.0 - tempo * 3.5), 3.0);
@@ -261,6 +357,37 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
   };
   m.customProgramCacheKey = () => 'pintado';
   return m;
+}
+// Aura das lendárias: uma casca fina em volta do corpo com chamas de ruído subindo. Respeita a profundidade: não aparece através de parede.
+const auras = new Map();
+export function matAura([dentro, fora]) {
+  const k = dentro + '|' + fora; if (auras.has(k)) return auras.get(k);
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending,
+    uniforms: { tempo: TEMPO, dentro: { value: new THREE.Color(dentro) }, fora: { value: new THREE.Color(fora) } },
+    vertexShader: `attribute vec3 suave; varying vec3 vN, vV, vM;
+      #include <common>
+      #include <skinning_pars_vertex>
+      void main(){
+        #include <skinbase_vertex>
+        vec3 transformed = position + suave * 0.045; vec3 objectNormal = suave;
+        #include <skinnormal_vertex>
+        #include <skinning_vertex>
+        vec4 mv = modelViewMatrix * vec4(transformed, 1.0); vM = position; vN = normalize(normalMatrix * objectNormal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform float tempo; uniform vec3 dentro, fora; varying vec3 vN, vV, vM;
+      ${RUIDO}
+      void main(){
+        float d = max(0.0, dot(normalize(vN), normalize(vV)));
+        float n = snoise(vec3(vM.x * 5.0, vM.y * 3.2 - tempo * 1.5, vM.z * 5.0)) * 0.65 + snoise(vec3(vM.x * 11.0, vM.y * 7.0 - tempo * 2.6, vM.z * 11.0)) * 0.35;
+        float borda = smoothstep(0.02, 0.32, d) * (1.0 - smoothstep(0.32, 0.85, d));
+        float a = borda * smoothstep(-0.25, 0.75, n);
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(mix(fora, dentro, smoothstep(0.35, 0.9, a)) * a * 0.95, a);
+        #include <colorspace_fragment>
+      }`,
+  });
+  auras.set(k, m); return m;
 }
 // Contorno por casco invertido: largura quase constante na tela; respeita a profundidade (não atravessa paredes).
 const contornos = new Map();

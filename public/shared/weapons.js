@@ -133,24 +133,50 @@ export const STREAKS = [
 // fx: partícula que acompanha a peça: brasas | faiscas | petalas | vagalumes | pixels | estrelas.
 // O índice fica salvo no navegador: item novo entra sempre no FIM da lista.
 // Extras: brilho (emissivo 0 a 1), metal (0 a 1), anim (a estampa se move). rar: comum | rara | epica | lendaria.
+// cab: cabeça própria (cabecas.js); traje: roupa própria (trajes.js; sem ele, tatico); tom: cor por zona do corpo { zona: cor }.
+// onca | calcadao | cordel | xadrez | grafite | chapas | listras | carbono: estampas de tema brasileiro.
+// royale: só sai na Roleta Royale (não conta nível). aura: brilho em volta do corpo [cor de dentro, cor de fora]. tiro: cor do traçante.
+// plasma | aurora | ouroliquido | glitch: estampas movidas por ruído simplex (skins.js).
 // main/joints (uniforme) e color (arma) são a cor resumida, usada em ícones e quando não há estampa.
 export const SKINS = [
   { id: 'recruta', name: 'Recruta', main: 0x6f7f5c, joints: 0x33382e, pat: 'solido', cols: [0x6f7f5c], rar: 'comum', unlock: 1 },
   { id: 'duna', name: 'Duna', main: 0xd9a85f, joints: 0x5a4330, pat: 'ondas', cols: [0xd9a85f, 0xb97a3d, 0xf0d09a], rar: 'comum', unlock: 3 },
-  { id: 'asfalto', name: 'Asfalto', main: 0x5b6472, joints: 0x23272e, pat: 'retalhos', cols: [0x5b6472, 0x39404b, 0xf2c230], rar: 'comum', unlock: 5 },
-  { id: 'ararinha', name: 'Ararinha', main: 0x2374d6, joints: 0x14305c, pat: 'faixas', cols: [0x2374d6, 0x58b4ff, 0xffffff], rar: 'rara', unlock: 8 },
-  { id: 'azulejo', name: 'Azulejo', main: 0xf2f5f7, joints: 0x1f4e9c, pat: 'azulejo', cols: [0xf2f5f7, 0x1f4e9c, 0x7fa8e0], rar: 'rara', unlock: 12 },
-  { id: 'fliperama', name: 'Fliperama', main: 0x7a35d9, joints: 0x1f1440, pat: 'pixels', cols: [0x7a35d9, 0xff4fa3, 0x2ee6d6], brilho: 0.35, rar: 'epica', unlock: 16 },
-  { id: 'guarana', name: 'Guaraná', main: 0xd92b3a, joints: 0x1c5b33, pat: 'respingos', cols: [0xd92b3a, 0x1f8a46, 0xffe08a], rar: 'epica', unlock: 21 },
-  { id: 'boitata', name: 'Boitatá', main: 0xff6a1f, joints: 0x2a1210, pat: 'chamas', cols: [0x2a1210, 0xff6a1f, 0xffd23f], brilho: 0.8, anim: true, rar: 'lendaria', unlock: 28 },
-  { id: 'vagalume', name: 'Vaga-lume', main: 0x1d3f3a, joints: 0x12211f, pat: 'respingos', cols: [0x1d3f3a, 0x2f6b57, 0xd8ff5e], brilho: 0.45, fx: 'vagalumes', rar: 'rara', unlock: 2 },
-  { id: 'ipe', name: 'Ipê', main: 0xffc93c, joints: 0x5a3b22, pat: 'retalhos', cols: [0xffc93c, 0xf2951f, 0xfff2b8], fx: 'petalas', rar: 'rara', unlock: 6 },
-  { id: 'iara', name: 'Iara', main: 0x12807c, joints: 0x0d3340, pat: 'escamas', cols: [0x12807c, 0x35d0b4, 0xffd27a], brilho: 0.25, metal: 0.35, anim: true, rar: 'epica', unlock: 10 },
-  { id: 'ametista', name: 'Ametista', main: 0x6a35b8, joints: 0x2a1650, pat: 'cristal', cols: [0x6a35b8, 0xb98bff, 0xf3e6ff], brilho: 0.4, fx: 'faiscas', rar: 'epica', unlock: 15 },
-  { id: 'carnaval', name: 'Carnaval', main: 0xff5fa8, joints: 0x3b1a5c, pat: 'holografico', cols: [0xff5fa8, 0x38d6e0, 0xffe45c], brilho: 0.35, metal: 0.3, anim: true, fx: 'pixels', rar: 'epica', unlock: 19 },
-  { id: 'baile', name: 'Baile', main: 0x17132e, joints: 0x0c0a1a, pat: 'neon', cols: [0x17132e, 0xff2e93, 0x20e6ff], brilho: 1, anim: true, rar: 'lendaria', unlock: 24 },
-  { id: 'cruzeiro', name: 'Cruzeiro do Sul', main: 0x1a1f5e, joints: 0x0d1030, pat: 'galaxia', cols: [0x1a1f5e, 0x8a4be0, 0xbfe6ff], brilho: 0.8, anim: true, fx: 'estrelas', rar: 'lendaria', unlock: 31 },
-  { id: 'mula', name: 'Mula sem cabeça', main: 0x2b1a1c, joints: 0x140b0c, pat: 'lava', cols: [0x2b1a1c, 0xff3d1f, 0xffb02e], brilho: 1, anim: true, fx: 'brasas', rar: 'lendaria', unlock: 37 },
+  { id: 'asfalto', name: 'Asfalto', cab: 'bone', traje: 'moletom', main: 0x5b6472, joints: 0x23272e, pat: 'retalhos', cols: [0x5b6472, 0x39404b, 0xf2c230], rar: 'comum', unlock: 5 },
+  { id: 'ararinha', name: 'Ararinha', cab: 'bico', tom: { 4: 0x2b2f38, 5: 0xffe14a, 6: 0x2374d6, 7: 0xffffff }, traje: 'fera', main: 0x2374d6, joints: 0x14305c, pat: 'faixas', cols: [0x2374d6, 0x58b4ff, 0xffffff], rar: 'rara', unlock: 8 },
+  { id: 'azulejo', name: 'Azulejo', cab: 'coroa', tom: { 4: 0x1f4e9c }, traje: 'casaco', main: 0xf2f5f7, joints: 0x1f4e9c, pat: 'azulejo', cols: [0xf2f5f7, 0x1f4e9c, 0x7fa8e0], rar: 'rara', unlock: 12 },
+  { id: 'fliperama', name: 'Fliperama', traje: 'moletom', cab: 'bone', main: 0x7a35d9, joints: 0x1f1440, pat: 'pixels', cols: [0x7a35d9, 0xff4fa3, 0x2ee6d6], brilho: 0.35, rar: 'epica', unlock: 16 },
+  { id: 'guarana', name: 'Guaraná', cab: 'gorro', tom: { 6: 0x1f8a46 }, main: 0xd92b3a, joints: 0x1c5b33, pat: 'respingos', cols: [0xd92b3a, 0x1f8a46, 0xffe08a], rar: 'epica', unlock: 21 },
+  { id: 'boitata', name: 'Boitatá', traje: 'fera', cab: 'fogo', main: 0xff6a1f, joints: 0x2a1210, pat: 'chamas', cols: [0x2a1210, 0xff6a1f, 0xffd23f], brilho: 0.8, anim: true, rar: 'lendaria', unlock: 28 },
+  { id: 'vagalume', name: 'Vaga-lume', cab: 'capuz', tom: { 5: 0xd8ff5e }, traje: 'casaco', main: 0x1d3f3a, joints: 0x12211f, pat: 'respingos', cols: [0x1d3f3a, 0x2f6b57, 0xd8ff5e], brilho: 0.45, fx: 'vagalumes', rar: 'rara', unlock: 2 },
+  { id: 'ipe', name: 'Ipê', cab: 'palha', tom: { 4: 0x8a5a2e }, traje: 'festa', main: 0xffc93c, joints: 0x5a3b22, pat: 'retalhos', cols: [0xffc93c, 0xf2951f, 0xfff2b8], fx: 'petalas', rar: 'rara', unlock: 6 },
+  { id: 'iara', name: 'Iara', traje: 'fera', cab: 'barbatana', main: 0x12807c, joints: 0x0d3340, pat: 'escamas', cols: [0x12807c, 0x35d0b4, 0xffd27a], brilho: 0.25, metal: 0.35, anim: true, rar: 'epica', unlock: 10 },
+  { id: 'ametista', name: 'Ametista', cab: 'chifres', tom: { 4: 0xd9bcff, 5: 0xf3e6ff, 6: 0x4a2390 }, traje: 'armadura', main: 0x6a35b8, joints: 0x2a1650, pat: 'cristal', cols: [0x6a35b8, 0xb98bff, 0xf3e6ff], brilho: 0.4, fx: 'faiscas', rar: 'epica', unlock: 15 },
+  { id: 'carnaval', name: 'Carnaval', traje: 'festa', cab: 'plumas', tom: { 4: 0xffd34d }, main: 0xff5fa8, joints: 0x3b1a5c, pat: 'holografico', cols: [0xff5fa8, 0x38d6e0, 0xffe45c], brilho: 0.35, metal: 0.3, anim: true, fx: 'pixels', rar: 'epica', unlock: 19 },
+  { id: 'baile', name: 'Baile', traje: 'moletom', cab: 'bone', main: 0x17132e, joints: 0x0c0a1a, pat: 'neon', cols: [0x17132e, 0xff2e93, 0x20e6ff], brilho: 1, anim: true, rar: 'lendaria', unlock: 24 },
+  { id: 'cruzeiro', name: 'Cruzeiro do Sul', traje: 'espacial', cab: 'astronauta', tom: { 6: 0xdfe6f5 }, main: 0x1a1f5e, joints: 0x0d1030, pat: 'galaxia', cols: [0x1a1f5e, 0x8a4be0, 0xbfe6ff], brilho: 0.8, anim: true, fx: 'estrelas', rar: 'lendaria', unlock: 31 },
+  { id: 'mula', name: 'Mula sem cabeça', traje: 'armadura', cab: 'fogo', main: 0x2b1a1c, joints: 0x140b0c, pat: 'lava', cols: [0x2b1a1c, 0xff3d1f, 0xffb02e], brilho: 1, anim: true, fx: 'brasas', aura: [0xffb02e, 0xff3d1f], rar: 'lendaria', unlock: 37 },
+  // --- Roleta Royale
+  { id: 'saci', name: 'Saci', traje: 'festa', cab: 'gorro', tom: { 6: 0xd21f26 }, main: 0xc4161c, joints: 0x241012, pat: 'plasma', cols: [0x5c0d12, 0xff3b2f, 0xffd9a0], brilho: 0.8, anim: true, fx: 'faiscas', royale: true, rar: 'epica', unlock: 40 },
+  { id: 'maresia', name: 'Maresia', traje: 'casaco', cab: 'barbatana', main: 0x0b4f6c, joints: 0x08283a, pat: 'aurora', cols: [0x0b3f5c, 0x2ee6c8, 0xb7f7ff], brilho: 0.7, anim: true, fx: 'vagalumes', royale: true, rar: 'epica', unlock: 40 },
+  { id: 'eldorado', name: 'Eldorado', traje: 'armadura', cab: 'coroa', tom: { 4: 0xffc933 }, main: 0xe6a81c, joints: 0x4a3208, pat: 'ouroliquido', cols: [0xc98a12, 0xffd34d, 0xfff3b8], metal: 0.95, brilho: 0.2, anim: true, fx: 'faiscas', aura: [0xfff0a8, 0xffb400], royale: true, rar: 'lendaria', unlock: 40 },
+  { id: 'curupira', name: 'Curupira', traje: 'fera', cab: 'fogo', main: 0x0f3d1e, joints: 0x0a2211, pat: 'plasma', cols: [0x0b2e17, 0x39ff6a, 0xe8ff8a], brilho: 1, anim: true, fx: 'vagalumes', aura: [0xd6ff7a, 0x19d94f], royale: true, rar: 'lendaria', unlock: 40 },
+  { id: 'assombracao', name: 'Assombração', traje: 'casaco', cab: 'capuz', main: 0x1c1440, joints: 0x0d0a22, pat: 'glitch', cols: [0x171034, 0x8f5bff, 0x38f0ff], brilho: 1, anim: true, fx: 'pixels', aura: [0x9ff6ff, 0x7a3cff], royale: true, rar: 'lendaria', unlock: 40 },
+  // --- Segunda leva: silhueta própria (cab) e temas brasileiros
+  { id: 'saojoao', name: 'São João', traje: 'festa', cab: 'palha', tom: { 4: 0xe8c36a }, main: 0xd8412f, joints: 0x3a1c1a, pat: 'xadrez', cols: [0xd8412f, 0x7a1620, 0xffe9c2], rar: 'comum', unlock: 4 },
+  { id: 'cangaco', name: 'Cangaço', traje: 'couro', cab: 'cangaceiro', tom: { 4: 0xf2cf6b, 6: 0x8a5128 }, main: 0xe0b878, joints: 0x4a2c17, pat: 'cordel', cols: [0xe9c88e, 0x3b2416, 0xd9482b], rar: 'rara', unlock: 7 },
+  { id: 'calcadao', name: 'Calçadão', traje: 'moletom', cab: 'bone', main: 0xf1efe8, joints: 0x22262c, pat: 'calcadao', cols: [0xf1efe8, 0x23272d, 0x8a9096], rar: 'rara', unlock: 9 },
+  { id: 'onca', name: 'Onça-pintada', traje: 'fera', cab: 'onca', tom: { 4: 0xfff0d2, 5: 0x8dff6a, 6: 0xffffff }, main: 0xe9a53a, joints: 0x3a2413, pat: 'onca', cols: [0xeeae45, 0x2c1a10, 0xc9772a], rar: 'epica', unlock: 11 },
+  { id: 'tucano', name: 'Tucano', traje: 'casaco', cab: 'bico', tom: { 4: 0xff9420, 5: 0x46b4ff, 6: 0x1b1e26, 7: 0xfff4da }, main: 0x1d2029, joints: 0x11131a, pat: 'faixas', cols: [0x1d2029, 0xffb52e, 0xfff4da], rar: 'rara', unlock: 13 },
+  { id: 'beco', name: 'Beco', traje: 'moletom', cab: 'capuz', tom: { 5: 0xfff27a }, main: 0x2b2f3a, joints: 0x171a21, pat: 'grafite', cols: [0x2b2f3a, 0xff4f8b, 0x2fd6c8], brilho: 0.2, rar: 'rara', unlock: 14 },
+  { id: 'bumba', name: 'Bumba meu boi', traje: 'festa', cab: 'chifres', tom: { 4: 0xfff1d0, 6: 0x1a1420 }, main: 0x231833, joints: 0x140e1e, pat: 'respingos', cols: [0x231833, 0xff3f6e, 0xffcf3d], brilho: 0.5, fx: 'petalas', rar: 'epica', unlock: 17 },
+  { id: 'lata', name: 'Lata-velha', traje: 'robo', cab: 'robo', tom: { 5: 0xffd84a, 6: 0xb9c2c6 }, main: 0x9fb0b5, joints: 0x3b444a, pat: 'chapas', cols: [0xa9b7bb, 0x4f5c62, 0xe0712c], metal: 0.6, fx: 'faiscas', rar: 'epica', unlock: 20 },
+  { id: 'alcantara', name: 'Alcântara', traje: 'espacial', cab: 'astronauta', tom: { 5: 0xffb347, 6: 0xf6f7fa }, main: 0xf2f4f8, joints: 0x46505e, pat: 'circuito', cols: [0xeef1f6, 0xff7a2b, 0x9fb0c6], brilho: 0.45, anim: true, fx: 'estrelas', rar: 'epica', unlock: 22 },
+  { id: 'caveira', name: 'Caveira', traje: 'osso', cab: 'caveira', tom: { 5: 0xff3b2f, 6: 0xf4ecd8 }, main: 0x1b1b22, joints: 0x0e0e13, pat: 'listras', cols: [0x1b1b22, 0xf1e8d2, 0xd92b3a], brilho: 0.25, fx: 'brasas', rar: 'lendaria', unlock: 26 },
+  { id: 'tempestade', name: 'Tempestade', traje: 'armadura', cab: 'chifres', tom: { 4: 0xdff3ff, 5: 0x9fe8ff, 6: 0x1d2750 }, main: 0x1b2450, joints: 0x0e1330, pat: 'raios', cols: [0x1b2450, 0x7fd4ff, 0xffffff], brilho: 1, anim: true, fx: 'faiscas', aura: [0xe0f7ff, 0x3f8bff], rar: 'lendaria', unlock: 34 },
+  { id: 'boto', name: 'Boto', traje: 'casaco', cab: 'palha', tom: { 4: 0xfffaf2 }, main: 0xff86b5, joints: 0x5a2346, pat: 'aurora', cols: [0xc9427f, 0xff9ecb, 0xfff0f8], brilho: 0.5, anim: true, fx: 'petalas', royale: true, rar: 'epica', unlock: 40 },
+  { id: 'acai', name: 'Açaí', traje: 'armadura', cab: 'coroa', tom: { 4: 0xb58bff, 5: 0x9dff5a }, main: 0x3b1250, joints: 0x1d0a2a, pat: 'plasma', cols: [0x2a0b3d, 0x9a35e0, 0xf0b8ff], brilho: 0.8, anim: true, fx: 'vagalumes', royale: true, rar: 'epica', unlock: 40 },
+  { id: 'cuca', name: 'Cuca', traje: 'fera', cab: 'barbatana', tom: { 5: 0xffe14a, 6: 0x1f6b34 }, main: 0x2f9a48, joints: 0x153d20, pat: 'escamas', cols: [0x2c8f43, 0x8de04f, 0xffd23f], brilho: 0.6, metal: 0.25, anim: true, fx: 'vagalumes', aura: [0xd4ff6a, 0x9a35e0], royale: true, rar: 'lendaria', unlock: 40 },
+  { id: 'sucata', name: 'Androide 2099', traje: 'robo', cab: 'robo', tom: { 5: 0xff3da5, 6: 0x20242e }, main: 0x12151c, joints: 0x0a0c11, pat: 'glitch', cols: [0x12151c, 0x25f0b5, 0xff3da5], brilho: 1, anim: true, fx: 'pixels', aura: [0x9dffe0, 0xff3da5], royale: true, rar: 'lendaria', unlock: 40 },
 ];
 export const CAMOS = [
   { id: 'fabrica', name: 'De fábrica', color: null, pat: 'solido', cols: [], rar: 'comum', unlock: 1 },
@@ -170,7 +196,26 @@ export const CAMOS = [
   { id: 'lapa', name: 'Noite na Lapa', color: 0x1b1430, pat: 'neon', cols: [0x1b1430, 0xff9a1f, 0xff3d7f], brilho: 0.9, anim: true, rar: 'epica', unlock: 17 },
   { id: 'purpurina', name: 'Purpurina', color: 0xd8c8ff, metal: 0.5, pat: 'holografico', cols: [0xd8c8ff, 0x7de8ff, 0xffa3dd], brilho: 0.3, anim: true, fx: 'pixels', rar: 'epica', unlock: 20 },
   { id: 'vialactea', name: 'Via Láctea', color: 0x151a4a, pat: 'galaxia', cols: [0x151a4a, 0x3f7bff, 0xffc7f0], brilho: 0.9, anim: true, fx: 'estrelas', rar: 'lendaria', unlock: 26 },
-  { id: 'gusa', name: 'Ferro-gusa', color: 0x2a2624, pat: 'lava', cols: [0x2a2624, 0xff5a1f, 0xffd24a], brilho: 1, anim: true, fx: 'brasas', rar: 'lendaria', unlock: 35 },
+  { id: 'gusa', name: 'Ferro-gusa', color: 0x2a2624, pat: 'lava', cols: [0x2a2624, 0xff5a1f, 0xffd24a], brilho: 1, anim: true, fx: 'brasas', tiro: 0xff5a1f, rar: 'lendaria', unlock: 35 },
+  // --- Roleta Royale
+  { id: 'pimenta', name: 'Pimenta', color: 0xb3121d, pat: 'plasma', cols: [0x6b0a12, 0xff4a2a, 0xffd08a], brilho: 0.8, anim: true, fx: 'brasas', tiro: 0xff5040, royale: true, rar: 'epica', unlock: 40 },
+  { id: 'amazonia', name: 'Aurora Amazônica', color: 0x0b4f4a, pat: 'aurora', cols: [0x07332f, 0x2effa8, 0x9fd8ff], brilho: 0.9, anim: true, fx: 'vagalumes', tiro: 0x48ffb0, royale: true, rar: 'epica', unlock: 40 },
+  { id: 'serrapelada', name: 'Serra Pelada', color: 0xe6a81c, pat: 'ouroliquido', cols: [0xc98a12, 0xffd34d, 0xfff3b8], metal: 1, brilho: 0.2, anim: true, fx: 'faiscas', tiro: 0xffd34d, royale: true, rar: 'lendaria', unlock: 40 },
+  { id: 'fogofatuo', name: 'Fogo-fátuo', color: 0x141a52, pat: 'plasma', cols: [0x0d1240, 0x3f8bff, 0xc8f4ff], brilho: 1, anim: true, fx: 'estrelas', tiro: 0x5aa8ff, royale: true, rar: 'lendaria', unlock: 40 },
+  { id: 'chuvisco', name: 'Chuvisco', color: 0x1a1030, pat: 'glitch', cols: [0x140c28, 0xff3da5, 0x35f3ff], brilho: 1, anim: true, fx: 'pixels', tiro: 0xff4fd0, royale: true, rar: 'lendaria', unlock: 40 },
+  // --- Segunda leva
+  { id: 'saojoao', name: 'São João', color: 0xd8412f, pat: 'xadrez', cols: [0xd8412f, 0x7a1620, 0xffe9c2], rar: 'comum', unlock: 5 },
+  { id: 'fibra', name: 'Fibra', color: 0x2a2e36, pat: 'carbono', cols: [0x1d2026, 0x3c424d, 0xff5a4d], metal: 0.4, rar: 'comum', unlock: 8 },
+  { id: 'cordel', name: 'Cordel', color: 0xe9c88e, pat: 'cordel', cols: [0xe9c88e, 0x3b2416, 0xd9482b], rar: 'rara', unlock: 11 },
+  { id: 'calcadao', name: 'Calçadão', color: 0xf1efe8, pat: 'calcadao', cols: [0xf1efe8, 0x23272d, 0x8a9096], rar: 'rara', unlock: 12 },
+  { id: 'onca', name: 'Onça-pintada', color: 0xeeae45, pat: 'onca', cols: [0xeeae45, 0x2c1a10, 0xc9772a], rar: 'rara', unlock: 15 },
+  { id: 'beco', name: 'Beco', color: 0xff4f8b, pat: 'grafite', cols: [0x2b2f3a, 0xff4f8b, 0x2fd6c8], brilho: 0.25, rar: 'rara', unlock: 16 },
+  { id: 'rebite', name: 'Rebite', color: 0xa9b7bb, pat: 'chapas', cols: [0xa9b7bb, 0x4f5c62, 0xe0712c], metal: 0.8, fx: 'faiscas', rar: 'epica', unlock: 22 },
+  { id: 'caveira', name: 'Caveira', color: 0x1b1b22, pat: 'listras', cols: [0x1b1b22, 0xf1e8d2, 0xd92b3a], brilho: 0.3, fx: 'brasas', tiro: 0xff4a3a, rar: 'epica', unlock: 25 },
+  { id: 'boto', name: 'Boto', color: 0xff86b5, pat: 'aurora', cols: [0xc9427f, 0xff9ecb, 0xfff0f8], brilho: 0.5, anim: true, fx: 'petalas', tiro: 0xff9ecb, royale: true, rar: 'epica', unlock: 40 },
+  { id: 'acai', name: 'Açaí', color: 0x6a1fa0, pat: 'plasma', cols: [0x2a0b3d, 0x9a35e0, 0xf0b8ff], brilho: 0.9, anim: true, fx: 'vagalumes', tiro: 0xc77dff, royale: true, rar: 'epica', unlock: 40 },
+  { id: 'mercurio', name: 'Mercúrio', color: 0xc9d4de, pat: 'ouroliquido', cols: [0x8d9aa8, 0xdfe8f0, 0xffffff], metal: 1, brilho: 0.15, anim: true, fx: 'estrelas', tiro: 0xe8f4ff, royale: true, rar: 'lendaria', unlock: 40 },
+  { id: 'cuca', name: 'Cuca', color: 0x2c8f43, pat: 'plasma', cols: [0x103d1c, 0x8de04f, 0xffe14a], brilho: 1, anim: true, fx: 'vagalumes', tiro: 0xb6ff5a, royale: true, rar: 'lendaria', unlock: 40 },
 ];
 
 export function damageAt(W, dist) {

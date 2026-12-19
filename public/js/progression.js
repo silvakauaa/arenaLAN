@@ -10,7 +10,7 @@ export const PROG = (() => {
   try { p = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { p = {}; }
   const base = { xp: 0, kills: 0, deaths: 0, headshots: 0, matches: 0, wins: 0 };
   for (const k of Object.keys(base)) if (!Number.isFinite(p[k])) delete p[k];
-  return { ...base, daily: null, ...p, medals: { ...p.medals }, w: { ...p.w } };
+  return { ...base, daily: null, ...p, medals: { ...p.medals }, w: { ...p.w }, own: { ...p.own }, fichas: Number.isFinite(p.fichas) ? p.fichas : 5 };   // 5 fichas de boas-vindas
 })();
 export const saveProg = () => { try { localStorage.setItem(KEY, JSON.stringify(PROG)); } catch { /* navegador sem espaço: segue jogando */ } };
 // XP para ir do nível n ao n+1. Os dois primeiros são curtos: a karambit sai já na primeira partida.
@@ -21,7 +21,11 @@ export function levelInfo(xp = PROG.xp) {
   return { lvl, cur: rest, need: lvl >= MAX_LEVEL ? 1 : xpForLevel(lvl) };
 }
 export const level = () => levelInfo().lvl;
-export const unlocked = item => (item?.unlock ?? 1) <= level();
+// own: ganhos na roleta ('skin:id' ou 'camo:id'), independem do nível
+const chaveDe = item => (SKINS.includes(item) ? 'skin:' : CAMOS.includes(item) ? 'camo:' : '?') + item?.id;
+export const tem = item => !!PROG.own[chaveDe(item)];
+export const ganha = item => { PROG.own[chaveDe(item)] = 1; };
+export const unlocked = item => tem(item) || (!item?.royale && (item?.unlock ?? 1) <= level());
 
 export const RARITY = { comum: 'Comum', rara: 'Rara', epica: 'Épica', lendaria: 'Lendária' };
 // Tudo que se libera por nível, com o tipo para mostrar ao jogador.
@@ -33,7 +37,7 @@ export const UNLOCKS = [
   ...KNIVES.map(item => ({ kind: 'Faca', item })),
   ...SKINS.map(item => ({ kind: 'Uniforme', item })),
   ...CAMOS.map(item => ({ kind: 'Pintura', item })),
-].filter(u => u.item.unlock > 1).sort((a, b) => a.item.unlock - b.item.unlock);
+].filter(u => u.item.unlock > 1 && !u.item.royale).sort((a, b) => a.item.unlock - b.item.unlock);
 
 // ---------- Maestria: abates com a arma sobem o nível dela. Cada nível dá XP e, do 2º em diante, libera uma pintura só naquela arma.
 export const MASTERY = [
@@ -62,6 +66,7 @@ export function addXp(n) {
   const after = level();
   if (after > before) {
     const items = UNLOCKS.filter(u => u.item.unlock > before && u.item.unlock <= after);
+    PROG.fichas += 2 * (after - before);
     RUN.goals.push(`Nível ${after}`, ...items.map(u => u.item.name));
     RUN.items.push(...items);
     emit('levelup', { lvl: after, items });
@@ -76,6 +81,7 @@ on('xp', m => {
 on('kill', m => {
   if (m.k === G.myId && m.v !== G.myId) {
     PROG.kills++; RUN.kills++;
+    if (PROG.kills % 8 === 0) PROG.fichas++;
     const W = WEAPONS[m.w];
     if (W) {
       const before = masteryOf(W.id).lvl;
@@ -95,8 +101,8 @@ on('kill', m => {
 });
 export const iWon = m => (m.team ? m.team === G.team : !!m.wid && m.wid === G.myId);
 on('end', m => {
-  PROG.matches++;
-  if (iWon(m)) PROG.wins++;
+  PROG.matches++; PROG.fichas += 2;
+  if (iWon(m)) { PROG.wins++; PROG.fichas += 2; }
   saveProg();
 });
 on('mapready', () => { RUN.xp = 0; RUN.kills = 0; RUN.goals = []; RUN.items = []; });

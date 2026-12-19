@@ -15,7 +15,7 @@ export const FP = { holder: null, dir: null, esq: null, bracoD: null, bracoE: nu
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // ---------- Luvas e mangas. Zonas: 0 manga (estampa) | 1 luva | 2 detalhe vivo | 3 punho | 4 palma
-function dedo(p, zona, pts, r0, r1) { for (let i = 0; i < pts.length - 1; i++) { const n = pts.length - 1; p.add(osso(pts[i], pts[i + 1], lerp(r0, r1, i / n), lerp(r0, r1, (i + 1) / n), 9), zona); } }
+function dedo(p, zona, pts, r0, r1) { for (let i = 0; i < pts.length - 1; i++) { const n = pts.length - 1; p.add(osso(pts[i], pts[i + 1], lerp(r0, r1, i / n), lerp(r0, r1, (i + 1) / n), 12), zona); } }
 // mão direita fechada na empunhadura (origem = empunhadura da arma)
 function maoDireita() {
   const p = new Peca(0.2);
@@ -30,6 +30,22 @@ function maoDireita() {
   p.add(caixa(0.007, 0.05, 0.034, 0.003), 3, [0.0455, -0.032, 0.066], [0.2, 0, 0]);
   p.add(caixa(0.006, 0.012, 0.022, 0.0025), 2, [0.0492, -0.02, 0.0645], [0.2, 0, 0]);
   for (const [y, z] of [[0.003, 0.032], [-0.021, 0.034], [-0.043, 0.038], [-0.063, 0.045]]) p.add(caixa(0.008, 0.0135, 0.016, 0.0035), 3, [0.0425, y, z], [0.2, 0, 0]);
+  return p.junta();
+}
+// punho fechado no cabo da faca: os quatro dedos dão a volta, encostam na palma, e o polegar trava por cima do indicador
+function maoFaca() {
+  const p = new Peca(0.2);
+  p.add(tubo([
+    { c: [0.016, 0.016, 0.046], rx: 0.015, rz: 0.019, ex: 2.5 }, { c: [0.021, 0.002, 0.047], rx: 0.0205, rz: 0.028, ex: 2.8 }, { c: [0.0225, -0.03, 0.05], rx: 0.0215, rz: 0.031, ex: 2.8 },
+    { c: [0.021, -0.058, 0.056], rx: 0.02, rz: 0.029, ex: 2.8 }, { c: [0.02, -0.077, 0.064], rx: 0.015, rz: 0.021, ex: 2.4 }], 18), 1);
+  p.add(osso([0.004, 0.0, 0.05], [0.006, -0.05, 0.055], 0.0185, 0.0165, 12), 4);   // almofada da palma, atrás do cabo
+  for (const [y, r, k] of [[0.0015, 0.0116, 0], [-0.0205, 0.0119, 0.0012], [-0.0423, 0.0115, 0.0005], [-0.0625, 0.0104, -0.002]]) {
+    const pts = [[0.0355, y + 0.002, 0.03], [0.0345, y + 0.001, -0.004 - k], [0.019, y, -0.0255 - k], [-0.006, y - 0.0005, -0.0285 - k], [-0.0235, y - 0.001, -0.0125], [-0.0245, y - 0.001, 0.009], [-0.0135, y, 0.0235]];
+    dedo(p, 1, pts, r, r * 0.88);
+    p.add(osso([0.0375, y + 0.002, 0.0285], [0.0365, y + 0.0015, 0.004], r * 0.82, r * 0.74, 10), 3);   // reforço de couro no primeiro osso do dedo
+  }
+  dedo(p, 1, [[0.012, 0.013, 0.058], [-0.012, 0.0175, 0.046], [-0.0285, 0.0165, 0.024], [-0.0345, 0.0105, 0.001], [-0.0285, 0.0055, -0.0165]], 0.0142, 0.0102);
+  p.add(osso([0.0395, -0.012, 0.052], [0.0395, -0.044, 0.056], 0.0055, 0.005, 10), 3); p.add(osso([0.0425, -0.02, 0.0525], [0.0425, -0.034, 0.0545], 0.0035, 0.0035, 8), 2);
   return p.junta();
 }
 // mão da manobra: indicador esticado para a frente (a argola do karambit gira nele), os outros dedos recolhidos
@@ -214,7 +230,7 @@ let VMid = '';
 // ---------- Quadro a quadro
 const QUADRIL = { pistola: [0.125, -0.145, -0.5], revolver: [0.125, -0.15, -0.52], smg: [0.155, -0.178, -0.43], compacta: [0.15, -0.172, -0.43], fuzil: [0.172, -0.203, -0.44], escopeta: [0.162, -0.183, -0.44], faca: [0.155, -0.14, -0.48] };
 // facas: pose de guarda [rx, ry, rz], pose da inspeção [x, y, z] e o golpe de cada uma
-const GUARDA = [[0, 0, 0], [-0.42, 0.5, 0.3], [-0.5, 0.42, 0.26]], SACA = [0.45, 0.8, 0.85];
+const GUARDA = [[-0.62, 0.42, 0.34], [-0.42, 0.5, 0.3], [-0.5, 0.42, 0.26]], SACA = [0.45, 0.8, 0.85];
 const golpe = k => (k < 0.28 ? Math.sin(k / 0.28 * Math.PI / 2) : Math.cos((k - 0.28) / 0.72 * Math.PI / 2));
 const _p = V(), _m = V(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _pu = V(), _co = V(), _eu = new THREE.Matrix4(), UP = V(0, 1, 0);
 // punho preso à mão e cotovelo ancorado fora da tela
@@ -256,7 +272,7 @@ export function updateViewmodel(dt, s, time) {
     if (u.faca && mostra) { rx -= pose[3]; ry -= pose[4]; rz -= pose[5]; }
     if (ml && u.faca === 1) { ry += ml * (E.lado > 0 ? -0.1 : -0.9); rz += ml * (E.lado > 0 ? 0.5 : -1.5); gx = ml * (E.lado > 0 ? -0.02 : 0.12); }
     if (ml && u.faca === 2) { ry -= ml * 1.1; rx -= ml * 0.35; rz += ml * (E.lado > 0 ? -0.7 : 0.5); gz = -ml * 0.1; }
-    const gm = u.faca === 1 && u.solta > 0.5 ? geo('gira', maoGira) : geo('dir', maoDireita); if (FP.dir.geometry !== gm) FP.dir.geometry = gm;
+    const gm = u.faca === 1 && u.solta > 0.5 ? geo('gira', maoGira) : geo('punho', maoFaca); if (FP.dir.geometry !== gm) FP.dir.geometry = gm;
   } else if (FP.dir.geometry !== geos.dir) FP.dir.geometry = geos.dir;
   if (E.bomba > 0) E.bomba -= dt;
   if (!faca) { movePecas(u, s, dt); rx += FP.sx + E.k * 0.1 * hip; ry += FP.sy; rz += FP.sz - E.k * 0.14 * (0.3 + hip * 0.7); }
