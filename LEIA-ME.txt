@@ -8,8 +8,8 @@ QUEM HOSPEDA (um PC só)
 
 AMIGOS NA MESMA REDE
   Não precisam do .exe. Abram no Chrome ou Edge o endereço que aparece em
-  "Amigos na LAN" (ex.: http://192.168.0.10:3000). Na aba "Jogar" do menu
-  também aparecem outras salas encontradas na rede.
+  "Amigos na LAN" (ex.: http://192.168.0.10:3000). Outras salas da rede
+  aparecem no canto de baixo da tela inicial.
 
   Se ninguém conseguir conectar, o Firewall do Windows do PC que hospeda está
   bloqueando: na primeira execução, permita o acesso em "Redes privadas"
@@ -17,6 +17,8 @@ AMIGOS NA MESMA REDE
 
 MODOS (rodam em sequência; dá para fixar um no arena-config.json)
   Mata-mata em equipe   Falcões x Lobos, 75 abates vencem.
+  Corrida Armada        cada abate troca sua arma. Quem passar pelas 11, terminando
+                        com a faca, vence. Uma facada faz a vítima voltar uma arma.
   Todos contra todos    cada um por si, 25 abates vencem.
   Dominação             capture as bandeiras A, B e C; cada uma soma 1 ponto
                         por segundo para o time dono. 200 pontos vencem.
@@ -26,12 +28,12 @@ MAPAS
   Vila Industrial (galpão com mezanino, escritório de 2 andares, pátio de
   contêineres, docas) e Arena.
 
-CONTROLES (todos podem ser trocados em Configurações > Teclas)
+CONTROLES (todos podem ser trocados em Ajustes > Teclas)
   WASD mover · Shift correr (toque 2x correndo: corrida tática)
   Espaço pular / escalar bordas até a altura do peito
   C agachar (correndo: deslizar) · Z deitar · Q/E inclinar
   Botão esquerdo atirar · Botão direito mirar · Shift mirando com luneta: prender a respiração
-  R recarregar · G granada · V coronhada (pelas costas elimina) · 1/2 ou roda trocar arma · I inspecionar arma
+  R recarregar · G granada · V golpe (pelas costas elimina) · 1/2/3 ou roda trocar arma (3 = faca) · I inspecionar arma
   4 radar · 5 morteiro (no ponto da mira) · 6 drone (sequências de abates: 3, 5 e 7)
   Tab placar · T chat geral · Y chat da equipe · F3 desempenho · Esc menu/classes
 
@@ -39,16 +41,23 @@ PRÓXIMA PARTIDA
   No fim de cada partida, vote com 1, 2 ou 3 no próximo modo e mapa. Sem votos ou
   com empate, segue a rotação quando ela estiver entre as mais votadas.
 
-CLASSES, SKINS E PROGRESSO
-  Monte até 5 classes (primária, secundária, granada e vantagem). Na aba Jogar
-  escolha o uniforme (6 skins) e a camuflagem das armas (7). Novos itens são
-  liberados subindo de nível. O XP e os desbloqueios ficam salvos no navegador.
+ARSENAL
+  Monte até 5 classes com primária, secundária, granada e vantagem. A faca vai
+  sempre junto. Em Arsenal > Acessórios, troque mira, cano e carregador da
+  primária: cada peça ajuda em algo e piora outra coisa.
+  Clique numa arma bloqueada para ver como ela é antes de liberar.
+
+SKINS, MISSÕES E MAESTRIA
+  Uniformes e pinturas saem jogando, sem dinheiro real. Cada arma guarda a sua
+  pintura. São 3 missões por dia, e completar as três dá um bônus de XP.
+  Cada arma tem 5 níveis de maestria (10, 30, 75, 150 e 300 abates), que dão XP
+  e liberam pinturas só para ela. Tudo fica salvo no navegador deste PC.
 
 CONFIGURAÇÃO (arena-config.json, ao lado do .exe)
   porta           porta do servidor (padrão 3000)
   bots            quantidade de bots, 0 a 15
   dificuldade     facil | normal | dificil
-  modo            rotacao | tdm | ffa | dom | kc  (vários: "tdm,dom")
+  modo            rotacao | tdm | gg | dom | ffa | kc  (vários: "tdm,dom")
   mapa            rotacao | vila | arena
   tempoPartida    segundos por partida (0 = padrão de cada modo)
   limiteAbates    abates para vencer no Todos contra todos
@@ -57,9 +66,10 @@ CONFIGURAÇÃO (arena-config.json, ao lado do .exe)
   anunciarNaRede  true/false (aparecer na lista de salas dos outros)
   tickHz          atualizações por segundo do servidor, 10 a 60 (padrão 30)
 
-QUALIDADE GRÁFICA
-  Configurações > Qualidade: Baixo, Médio, Alto, Ultra. Em notebook com vídeo
+IMAGEM
+  Ajustes > Imagem: Baixo, Médio, Alto, Ultra. Em notebook com vídeo
   integrado comece no Médio; se cair de 60 FPS, use o Baixo. F3 mostra o FPS.
+  Ajustes > Tremor da câmera vai de 0% (desligado) a 100%.
 
 REDE
   Se a conexão cair, o jogo tenta voltar sozinho e devolve seu time e seu placar

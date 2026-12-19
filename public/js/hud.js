@@ -1,42 +1,24 @@
-// HUD militar: bússola, minimapa/radar, munição, sequências, killfeed, XP/medalhas, indicadores, placar, chat, F3.
+// HUD da partida: placar, minimapa, vida, munição, acertos, medalhas, morte, fim de partida e chat.
+// Regra: só aparece o que ajuda agora (atalhos, sequências e ping surgem quando importam).
 import * as THREE from 'three';
-import { G, on, $, esc, hex, clamp, playerName, rosterEntry, isEnemyId } from './state.js';
+import { G, on, $, esc, hex, clamp, playerName, rosterEntry } from './state.js';
 import { S, keyName } from './settings.js';
-import { WORLD, TEAM_COLORS, TEAM_NAMES, PLAYER_COLORS, rayWorld, rayBox, playerBoxes } from '../shared/map.js';
-import { WEAPONS, STREAKS, GRENADES } from '../shared/weapons.js';
+import { WORLD, TEAM_NAMES, PLAYER_COLORS, rayWorld, rayBox, playerBoxes } from '../shared/map.js';
+import { WEAPONS, STREAKS, GUNGAME, KNIFE, tuned } from '../shared/weapons.js';
+import { gunSvg, icon, killIconId } from './icones.js';
+import { PROG, RUN, iWon } from './progression.js';
 import { camera, stats } from './world.js';
 import { weaponHud, keys } from './player.js';
 import { liveNades } from './fx.js';
 import { send } from './net.js';
 import { hitSfx, uiSfx } from './audio.js';
 
-// ---------- Ícones de arma desenhados em canvas (silhuetas)
-const ICON_SHAPES = {
-  fuzil: [[0, 6, 70, 8], [70, 8, 18, 3], [10, 14, 7, 12], [26, 14, 8, 10], [-14, 7, 16, 9], [30, 2, 12, 4]],
-  smg: [[0, 6, 46, 9], [46, 8, 10, 3], [8, 15, 6, 12], [20, 15, 5, 13], [-12, 8, 12, 4]],
-  escopeta: [[0, 6, 40, 8], [40, 7, 40, 4], [40, 11, 30, 4], [-16, 8, 18, 9], [8, 14, 6, 9]],
-  dmr: [[0, 6, 64, 8], [64, 8, 24, 3], [12, 14, 7, 11], [26, 14, 8, 8], [-16, 7, 18, 10], [18, 0, 26, 5]],
-  sniper: [[0, 7, 70, 7], [70, 8, 26, 3], [14, 14, 7, 11], [-18, 7, 20, 11], [16, -1, 32, 6]],
-  pistola: [[0, 6, 30, 7], [4, 13, 8, 13]],
-  coronhada: [[0, 4, 34, 9], [34, 2, 22, 16], [56, 0, 6, 22], [-12, 6, 12, 4]],
-  frag: 'circle', morteiro: 'mortar',
-};
-const iconCache = new Map();
-export function weaponIcon(id, color = '#fff') {
-  const k = id + color;
-  if (iconCache.has(k)) return iconCache.get(k);
-  const c = document.createElement('canvas'); c.width = 120; c.height = 34;
-  const g = c.getContext('2d');
-  g.fillStyle = color; g.translate(20, 4);
-  const sh = ICON_SHAPES[id];
-  if (sh === 'circle') { g.beginPath(); g.arc(40, 14, 10, 0, 7); g.fill(); g.fillRect(36, 0, 8, 6); }
-  else if (sh === 'mortar') { g.beginPath(); g.moveTo(30, 26); g.lineTo(60, 2); g.lineTo(66, 8); g.lineTo(38, 30); g.fill(); g.fillRect(24, 26, 30, 4); }
-  else for (const [x, y, w, h] of sh || ICON_SHAPES.fuzil) g.fillRect(x, y, w, h);
-  const url = c.toDataURL();
-  iconCache.set(k, url);
-  return url;
-}
-const killIconId = w => (w === 100 ? 'frag' : w === 101 ? 'morteiro' : w === 102 ? 'coronhada' : WEAPONS[w]?.id || 'fuzil');
+// o DOM só é tocado quando o texto muda: este código roda 20 vezes por segundo
+const last = new Map();
+function put(id, html) { if (last.get(id) !== html) { last.set(id, html); $(id).innerHTML = html; } }
+const replay = (el, cls = 'show') => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+const ALLY = '#1769d6', FOE = '#e8281a';
+const mineTeam = t => t === (G.team || 1);
 
 // ---------- Minimapa (mapa pré-desenhado + rotação centrada no jogador)
 const mm = $('minimap'), mg = mm.getContext('2d');
@@ -45,11 +27,11 @@ function prerenderMap() {
   const H = WORLD.half, size = Math.ceil(H * 2 * mapScale);
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d');
-  g.fillStyle = '#2b322c'; g.fillRect(0, 0, size, size);
+  g.fillStyle = '#d9cfb4'; g.fillRect(0, 0, size, size);
   const sorted = [...WORLD.boxes].sort((a, b) => a[4] - b[4]);
   for (const b of sorted) {
     const h = b[4];
-    g.fillStyle = h > 4 ? '#8a9499' : h > 2.2 ? '#6d7679' : h > 1 ? '#565e5f' : '#434a49';
+    g.fillStyle = h > 4 ? '#4a4f57' : h > 2.2 ? '#6c7177' : h > 1 ? '#96958c' : '#bdb59f';
     g.fillRect((b[0] + H) * mapScale, (b[2] + H) * mapScale, (b[3] - b[0]) * mapScale, (b[5] - b[2]) * mapScale);
   }
   mapImg = c;
@@ -60,7 +42,7 @@ function drawMinimap() {
   mg.save();
   mg.clearRect(0, 0, W, W);
   mg.beginPath(); mg.arc(R, R, R - 2, 0, 7); mg.clip();
-  mg.fillStyle = '#1d221e'; mg.fillRect(0, 0, W, W);
+  mg.fillStyle = '#a89f88'; mg.fillRect(0, 0, W, W);
   const me = G.me, H = WORLD.half;
   mg.translate(R, R);
   mg.rotate(me.yaw);           // mapa gira; "para cima" é para onde o jogador olha
@@ -72,12 +54,12 @@ function drawMinimap() {
   // objetivos
   if (G.mode === 'dom') WORLD.flags.forEach((F, i) => {
     const f = G.flags[i] || [0], [x, y] = P(F.x, F.z);
-    mg.fillStyle = f[0] ? hex(TEAM_COLORS[f[0]]) : '#d0d0d0';
+    mg.fillStyle = f[0] ? (mineTeam(f[0]) ? '#8cc3ff' : '#ff8e84') : '#fffaf0';
     mg.beginPath(); mg.arc(x, y, 7, 0, 7); mg.fill();
-    mg.save(); mg.translate(x, y); mg.rotate(-me.yaw); mg.fillStyle = '#111'; mg.font = 'bold 10px sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(F.name, 0, 1); mg.restore();
+    mg.save(); mg.translate(x, y); mg.rotate(-me.yaw); mg.fillStyle = '#111'; mg.font = '800 12px "Sofia Sans"'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(F.name, 0, 1); mg.restore();
   });
-  for (const tg of G.tags) { const [x, y] = P(tg[1], tg[3]); mg.fillStyle = tg[4] === G.team ? '#7fb2ff' : '#ff8a6a'; mg.fillRect(x - 2.5, y - 2.5, 5, 5); }
-  for (const m of mortarMarks) { const [x, y] = P(m.x, m.z); mg.strokeStyle = '#ff3030'; mg.lineWidth = 2; mg.beginPath(); mg.arc(x, y, 6.5 * px, 0, 7); mg.stroke(); }
+  for (const tg of G.tags) { const [x, y] = P(tg[1], tg[3]); mg.fillStyle = tg[4] === G.team ? ALLY : FOE; mg.fillRect(x - 2.5, y - 2.5, 5, 5); }
+  for (const m of mortarMarks) { const [x, y] = P(m.x, m.z); mg.strokeStyle = FOE; mg.lineWidth = 2; mg.beginPath(); mg.arc(x, y, 6.5 * px, 0, 7); mg.stroke(); }
   // jogadores
   const radar = G.reveals.some(r => (r[1] === G.myId || (G.teams && r[2] === G.team)));
   for (const r of G.roster) {
@@ -89,36 +71,18 @@ function drawMinimap() {
     const x0 = o?.c ? o.c.x : r[3], z0 = o?.c ? o.c.z : r[5];
     const [x, y] = P(x0, z0);
     mg.save(); mg.translate(x, y); mg.rotate(-(o?.c?.yaw ?? r[6]));
-    mg.fillStyle = ally ? '#5aa2ff' : '#ff3b3b';
+    mg.fillStyle = ally ? ALLY : FOE;
     if (ally) { mg.beginPath(); mg.moveTo(0, -6); mg.lineTo(4.5, 5); mg.lineTo(-4.5, 5); mg.closePath(); mg.fill(); }
     else { mg.beginPath(); mg.arc(0, 0, 4, 0, 7); mg.fill(); }
     mg.restore();
   }
   mg.restore();
   // eu (seta fixa no centro)
-  mg.fillStyle = '#ffd166'; mg.beginPath(); mg.moveTo(R, R - 8); mg.lineTo(R + 6, R + 6); mg.lineTo(R, R + 2); mg.lineTo(R - 6, R + 6); mg.closePath(); mg.fill();
-  // campo de visão
-  mg.strokeStyle = 'rgba(255,255,255,.12)'; mg.beginPath(); mg.moveTo(R, R); mg.lineTo(R - R * 0.6, 0); mg.moveTo(R, R); mg.lineTo(R + R * 0.6, 0); mg.stroke();
-  mg.strokeStyle = 'rgba(255,255,255,.35)'; mg.lineWidth = 2; mg.beginPath(); mg.arc(R, R, R - 2, 0, 7); mg.stroke();
+  mg.strokeStyle = '#23262b'; mg.lineWidth = 4; mg.beginPath(); mg.moveTo(R, R - 9); mg.lineTo(R + 6, R + 6); mg.lineTo(R, R + 2); mg.lineTo(R - 6, R + 6); mg.closePath(); mg.stroke(); mg.fillStyle = '#ffc21f'; mg.fill();
+  mg.strokeStyle = '#23262b'; mg.lineWidth = 4; mg.beginPath(); mg.arc(R, R, R - 2, 0, 7); mg.stroke();
 }
 const mortarMarks = [];
 on('mort', m => { mortarMarks.push({ x: m.x, z: m.z, until: G.nowS + 5 }); });
-
-// ---------- Bússola
-const compass = $('compassStrip');
-{
-  const labels = { 0: 'N', 45: 'NE', 90: 'L', 135: 'SE', 180: 'S', 225: 'SO', 270: 'O', 315: 'NO' };
-  let html = '';
-  for (let rep = -1; rep <= 1; rep++) for (let d = 0; d < 360; d += 15) {
-    const deg = d + rep * 360;
-    html += `<span style="left:${deg * 4}px" class="${labels[d] ? 'big' : ''}">${labels[d] || '|'}</span>`;
-  }
-  compass.innerHTML = html;
-}
-function drawCompass() {
-  let deg = (-G.me.yaw * 180 / Math.PI) % 360; if (deg < 0) deg += 360;   // 0 = norte (-z)
-  compass.style.transform = `translateX(${-deg * 4}px)`;
-}
 
 // ---------- Indicadores de dano
 const dmgArcs = [];
@@ -127,7 +91,6 @@ on('dmg', m => {
   if (dmgArcs.length > 4) dmgArcs.shift();
 });
 function drawDamage() {
-  const box = $('dmgArcs');
   let html = '';
   for (let i = dmgArcs.length - 1; i >= 0; i--) {
     const a = dmgArcs[i], age = G.nowS - a.t;
@@ -135,11 +98,10 @@ function drawDamage() {
     const rel = Math.atan2(-(a.fx - G.me.pos.x), -(a.fz - G.me.pos.z)) - G.me.yaw;
     html += `<div class="arc" style="transform:rotate(${-rel}rad);opacity:${1 - age / 1.6}"></div>`;
   }
-  box.innerHTML = html;
+  put('dmgArcs', html);
 }
 // alerta de granada próxima
 function drawNadeWarn() {
-  const box = $('nadeWarn');
   let html = '';
   for (const n of liveNades().values()) {
     if (n.k !== 0) continue;
@@ -147,65 +109,77 @@ function drawNadeWarn() {
     if (d > 9 || !G.me.alive) continue;
     const rel = Math.atan2(-(n.g.x - G.me.pos.x), -(n.g.z - G.me.pos.z)) - G.me.yaw;
     const r = 120;
-    html += `<div class="nade" style="transform:translate(${-Math.sin(rel) * r}px,${-Math.cos(rel) * r}px)">💣<small>${d.toFixed(0)}m</small></div>`;
+    html += `<div class="nade" style="transform:translate(${-Math.sin(rel) * r}px,${-Math.cos(rel) * r}px)">${gunSvg('frag')}${d.toFixed(0)}m</div>`;
   }
-  box.innerHTML = html;
+  put('nadeWarn', html);
 }
 
-// ---------- Hitmarker, XP, medalhas, killfeed
+// ---------- Acerto, XP, medalhas e registro de abates
 let hitT = -9;
 on('hm', m => {
   const h = $('hit');
   h.className = m.k ? 'kill show' : m.p === 'head' ? 'head show' : 'show';
-  hitT = G.nowS;
+  hitT = G.nowS + (m.k ? 0.16 : 0);
   hitSfx(m.k ? 'kill' : m.p === 'head' ? 'head' : 'body');
   if (S.dmgNumbers) {
     const d = document.createElement('div');
     d.className = 'dmgnum' + (m.p === 'head' ? ' head' : '');
     d.textContent = m.d;
-    d.style.left = `calc(50% + ${20 + Math.random() * 30}px)`; d.style.top = `calc(50% - ${20 + Math.random() * 25}px)`;
+    d.style.left = `calc(50% + ${26 + Math.random() * 30}px)`; d.style.top = `calc(50% - ${26 + Math.random() * 25}px)`;
     $('hud').appendChild(d); setTimeout(() => d.remove(), 700);
   }
 });
+// XP: uma soma só, que cresce enquanto os pontos chegam juntos
+let xpSum = 0, xpAt = -9;
 on('xp', m => {
-  const d = document.createElement('div');
-  d.className = 'xp' + (m.md ? ' medalxp' : '');
-  d.innerHTML = `<b>+${m.a}</b> ${esc(m.r)}`;
-  $('xpList').prepend(d);
-  while ($('xpList').children.length > 5) $('xpList').lastChild.remove();
-  setTimeout(() => d.remove(), 2600);
-  if (m.md) {
-    const md = $('medal');
-    md.innerHTML = `<div class="medalIcon">★</div><div>${esc(m.r)}</div>`;
-    md.classList.remove('show'); void md.offsetWidth; md.classList.add('show');
-    uiSfx('chime');
-  }
+  if (G.endInfo) return;
+  if (G.nowS - xpAt > 1.6) xpSum = 0;
+  xpSum += m.a; xpAt = G.nowS;
+  $('xpPop').firstElementChild.textContent = '+' + xpSum; $('xpPop').lastElementChild.textContent = m.r;
+  $('xpPop').classList.add('show');
+  if (m.md) sticker(m.r);
 });
+// Adesivos (medalhas, nível, missão): um por vez, em fila
+const queue = [];
+let stickerEnd = 0;
+function sticker(title, sub = '', big = false) {
+  if (big) queue.unshift([title, sub, big]); else queue.push([title, sub, big]);
+  if (queue.length > 5) queue.length = 5;
+}
+function nextSticker() {
+  if (G.nowS < stickerEnd || !queue.length || G.endInfo) return;
+  const [title, sub, big] = queue.shift(), el = $('medal');
+  stickerEnd = G.nowS + (big ? 3.4 : queue.length ? 0.9 : 1.6);
+  el.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
+  el.classList.toggle('big', big); replay(el);
+  uiSfx('chime');
+}
+on('levelup', m => sticker(`Nível ${m.lvl}`, m.items.length ? 'Liberou ' + m.items.map(u => u.item.name).slice(0, 3).join(', ') : '', true));
+on('missao', m => sticker('Missão cumprida', `${m.name}, +${m.xp} XP`, true));
+on('maestria', m => sticker(`Maestria ${m.lvl}`, `${m.W.name}${m.camo ? `: pintura ${m.camo.name}` : ''}, +${m.xp} XP`, true));
+on('mapready', () => { queue.length = 0; });
+
 export function feed(html, cls = '') {
   const d = document.createElement('div');
   d.innerHTML = html; d.className = cls;
   $('feed').prepend(d);
-  while ($('feed').children.length > 6) $('feed').lastChild.remove();
-  setTimeout(() => d.remove(), 6500);
+  while ($('feed').children.length > 5) $('feed').lastChild.remove();
+  setTimeout(() => d.remove(), 6000);
 }
-const colorOf = id => {
-  const r = rosterEntry(id);
-  if (!r) return '#fff';
-  if (G.teams) return r[14] === G.team ? '#7fb2ff' : '#ff7a5c';
-  return id === G.myId ? '#ffd166' : hex(PLAYER_COLORS[r[2]]);
-};
+function nameTag(id) {
+  const r = rosterEntry(id), n = esc(playerName(id));
+  if (id === G.myId) return `<span class="eu">${n}</span>`;
+  if (G.teams) return `<span class="${r && r[14] === G.team ? 'al' : 'in'}">${n}</span>`;
+  return `<span class="tm" style="--c:${hex(PLAYER_COLORS[r?.[2] ?? 0])}">${n}</span>`;
+}
+let killerId = 0, killedAt = 0;
 on('kill', m => {
-  const icon = weaponIcon(killIconId(m.w), '#e8e8e8');
-  const self = m.k === m.v;
-  feed(`${self ? '' : `<span style="color:${colorOf(m.k)}">${esc(playerName(m.k))}</span>`}<img src="${icon}">${m.hd ? '<span class="hs">◎</span>' : ''}` +
-       `<span style="color:${colorOf(m.v)}">${esc(playerName(m.v))}</span>`, m.k === G.myId || m.v === G.myId ? 'me' : '');
-  if (m.k === G.myId && !self) {
-    const k = $('killNote');
-    k.innerHTML = `ELIMINADO <b>${esc(playerName(m.v))}</b>`;
-    k.classList.remove('show'); void k.offsetWidth; k.classList.add('show');
-  }
+  const self = m.k === m.v, gun = gunSvg(killIconId(m.w, WEAPONS));
+  feed(`${self ? '' : nameTag(m.k)}${gun}${m.hd ? icon('mira', 'hs') : ''}${nameTag(m.v)}`, m.k === G.myId || m.v === G.myId ? 'me' : '');
+  if (m.k === G.myId && !self) { $('killNote').textContent = `Eliminou ${playerName(m.v)}`; replay($('killNote')); }
   if (m.v === G.myId) {
-    $('deathby').innerHTML = self ? 'Você se eliminou' : `Eliminado por <b style="color:${colorOf(m.k)}">${esc(playerName(m.k))}</b> <img src="${weaponIcon(killIconId(m.w), '#fff')}">`;
+    killerId = self ? 0 : m.k; killedAt = G.nowS;
+    $('deathby').innerHTML = self ? 'Você se eliminou' : `${esc(playerName(m.k))} ${gun}`;
   }
 });
 on('msg', m => feed(esc(m.m), 'info'));
@@ -215,8 +189,8 @@ on('tagx', m => { if (m.by === G.myId) feed(m.ok ? 'Abate confirmado' : 'Abate n
 const chatLog = $('chatLog'), chatIn = $('chatInput');
 on('ch', m => {
   const d = document.createElement('div');
-  const col = G.teams ? (m.tm === G.team ? '#7fb2ff' : '#ff7a5c') : '#ffd166';
-  d.innerHTML = `${m.eq ? '<i>[EQUIPE]</i> ' : ''}<b style="color:${col}">${esc(m.n)}:</b> ${esc(m.m)}`;
+  const col = G.teams ? (m.tm === G.team ? '#8cc3ff' : '#ff9b92') : '#ffc21f';
+  d.innerHTML = `${m.eq ? '<i>(equipe)</i> ' : ''}<b style="color:${col}">${esc(m.n)}:</b> ${esc(m.m)}`;
   chatLog.appendChild(d);
   while (chatLog.children.length > 8) chatLog.firstChild.remove();
   setTimeout(() => d.classList.add('old'), 9000);
@@ -232,7 +206,7 @@ addEventListener('keydown', e => {
   }
   if ((e.code === S.keys.chat || e.code === S.keys.chatEquipe) && G.locked) {
     chatTeam = e.code === S.keys.chatEquipe;
-    G.typing = true; $('chatBox').classList.add('open'); $('chatMode').textContent = chatTeam ? 'EQUIPE:' : 'TODOS:';
+    G.typing = true; $('chatBox').classList.add('open'); $('chatMode').textContent = chatTeam ? 'Equipe' : 'Todos';
     setTimeout(() => { chatIn.value = ''; chatIn.focus(); }, 0);
     e.preventDefault();
   }
@@ -241,21 +215,35 @@ addEventListener('keydown', e => {
 function closeChat() { G.typing = false; chatIn.blur(); $('chatBox').classList.remove('open'); }
 
 // ---------- Placar
+const teamCol = t => (t ? (mineTeam(t) ? '#8cc3ff' : '#ff8e84') : '#fffaf0');
 export function renderBoard(title) {
-  $('boardTitle').innerHTML = title;
-  const rows = [...G.roster].sort((a, b) => b[17] - a[17] || b[10] - a[10]);
-  const table = list => `<table><tr><th>Jogador</th><th>Pontos</th><th>Abates</th><th>Mortes</th><th>Ping</th></tr>${list.map(r =>
-    `<tr class="${r[0] === G.myId ? 'me' : ''}"><td><span class="dot" style="background:${G.teams ? hex(TEAM_COLORS[r[14]]) : hex(PLAYER_COLORS[r[2]])}"></span>${esc(r[1])}${r[12] ? ' <small>BOT</small>' : ''}${r[8] ? '' : ' <small>☠</small>'}</td>` +
-    `<td>${r[17]}</td><td>${r[10]}</td><td>${r[11]}</td><td>${r[12] ? '—' : r[21] | 0}</td></tr>`).join('')}</table>`;
-  if (G.teams) {
-    $('boardBody').innerHTML = [1, 2].map(tm => `<div class="teamcol"><h3 style="color:${hex(TEAM_COLORS[tm])}">${TEAM_NAMES[tm]} — ${G.teamScore[tm]}</h3>${table(rows.filter(r => r[14] === tm))}</div>`).join('');
-  } else $('boardBody').innerHTML = `<div class="teamcol">${table(rows)}</div>`;
+  put('boardTitle', title);
+  const gg = G.mode === 'gg';
+  const rows = [...G.roster].sort((a, b) => (gg ? b[22] - a[22] : 0) || b[17] - a[17] || b[10] - a[10]);
+  const table = list => `<table><tr><th></th>${gg ? '<th>Arma</th>' : ''}<th>Pontos</th><th>Abates</th><th>Mortes</th><th>Ping</th></tr>${list.map(r =>
+    `<tr class="${r[0] === G.myId ? 'me' : ''} ${r[8] || G.endInfo ? '' : 'dead'}"><td>${G.teams ? '' : `<span class="dot" style="--c:${hex(PLAYER_COLORS[r[2]])}"></span>`}${esc(r[1])}</td>` +
+    `${gg ? `<td>${Math.min(r[22] + 1, GUNGAME.length)}/${GUNGAME.length}</td>` : ''}<td>${r[17]}</td><td>${r[10]}</td><td>${r[11]}</td><td>${r[12] ? 'bot' : r[21] | 0}</td></tr>`).join('')}</table>`;
+  const my = G.team || 1;
+  put('boardBody', G.teams ? [my, 3 - my].map(tm => `<div class="teamcol"><h3 style="--c:${teamCol(tm)}"><span>${TEAM_NAMES[tm]}</span><span>${G.teamScore[tm]}</span></h3>${table(rows.filter(r => r[14] === tm))}</div>`).join('')
+    : `<div class="teamcol">${table(rows)}</div>`);
 }
 
 // ---------- Atualização por quadro
-let fpsAcc = 0, fpsN = 0, fpsShow = 0, lastHud = 0;
+let fpsAcc = 0, fpsN = 0, fpsShow = 0, lastHud = 0, heldGun = -1, heldAt = -9, joinedAt = -9;
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-const _o = [0, 0, 0];
+const _o = [0, 0, 0], _d = new THREE.Vector3();
+on('w', () => { joinedAt = G.nowS; heldGun = -1; });
+// Uma dica por vez, a mais urgente primeiro
+function hintText(s, Wd, wh) {
+  if (!G.me.alive) return null;
+  if (!Wd.melee && s.mag === 0 && s.res === 0) return ['Sem munição, troque de arma', true];
+  if (!Wd.melee && s.mag <= Math.ceil(Wd.mag * 0.25) && s.res > 0 && !wh.reloading) return [`<kbd>${keyName(S.keys.recarregar)}</kbd> recarregar`, s.mag === 0];
+  if (PROG.matches === 0 && G.nowS - joinedAt < 24) {   // primeira partida: os controles principais, aos poucos
+    const k = id => `<kbd>${keyName(S.keys[id])}</kbd>`;
+    return [[`${k('correr')} correr`, `Correndo, ${k('agachar')} desliza`, `${k('granada')} granada, ${k('coronhada')} golpe`, `${k('placar')} placar`][Math.floor((G.nowS - joinedAt) / 6)], false];
+  }
+  return null;
+}
 export function updateHud(dt) {
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 0.5) { fpsShow = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
@@ -264,93 +252,97 @@ export function updateHud(dt) {
   // mira dinâmica
   const spreadPx = Math.tan(wh.spread) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * innerHeight / 2;
   const cross = $('cross');
-  cross.style.setProperty('--gap', `${Math.max(4, spreadPx)}px`);
+  cross.style.setProperty('--gap', `${Math.max(4, spreadPx).toFixed(1)}px`);
   cross.style.opacity = me.alive && !G.killcam ? Math.max(0, 1 - wh.adsK * 2.2) * (me.sprintK > 0.5 ? 0.2 : 1) : 0;
   $('scope').classList.toggle('hide', !(wh.Wd.scope && wh.adsK > 0.92 && me.alive && !G.killcam));
   if (G.nowS - hitT > 0.12) $('hit').classList.remove('show');
-  drawDamage(); drawNadeWarn();
+  if (G.nowS - xpAt > 1.6) $('xpPop').classList.remove('show');
+  drawDamage(); drawNadeWarn(); nextSticker();
   for (let i = mortarMarks.length - 1; i >= 0; i--) if (mortarMarks[i].until < G.nowS) mortarMarks.splice(i, 1);
-  // nome do inimigo na mira
-  let aimName = '';
-  if (me.alive) {
+  // o resto atualiza a ~20 Hz
+  if (G.nowS - lastHud < 0.05) return;
+  lastHud = G.nowS;
+  // nome de quem está na mira
+  let aimed = null;
+  if (me.alive && !G.killcam) {
     _o[0] = camera.position.x; _o[1] = camera.position.y; _o[2] = camera.position.z;
-    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    const dd = [d.x, d.y, d.z], wall = rayWorld(_o, dd, 80);
-    let best = wall;
+    _d.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    const dd = [_d.x, _d.y, _d.z];
+    let best = rayWorld(_o, dd, 80);
     for (const o of G.others.values()) {
       if (!o.alive || !o.c) continue;
       for (const hb of playerBoxes(o.c.x, o.c.y, o.c.z, o.c.ps, o.c.yaw)) {
         const t = rayBox(_o, dd, hb.b);
-        if (t !== null && t < best) { best = t; aimName = `<span style="color:${o.ally ? '#7fb2ff' : '#ff6b5c'}">${esc(o.name)}</span>`; }
+        if (t !== null && t < best) { best = t; aimed = o; }
       }
     }
   }
-  $('aimName').innerHTML = aimName;
-  // o resto do HUD atualiza a ~20 Hz
-  if (G.nowS - lastHud < 0.05) return;
-  lastHud = G.nowS;
-  drawMinimap(); drawCompass();
+  put('aimName', aimed ? esc(aimed.name) : ''); $('aimName').className = aimed?.ally ? 'al' : '';
+  drawMinimap();
+  // arma
   const s = wh.s;
   if (s) {
-    $('ammoMag').textContent = s.mag; $('ammoRes').textContent = s.res;
-    $('ammoMag').classList.toggle('low', s.mag <= Math.ceil(wh.Wd.mag * 0.25));
-    $('wName').textContent = wh.Wd.name;
-    $('wIcon').src = weaponIcon(wh.Wd.id, '#fff');
+    const T = s.w === me.lo.p ? tuned(WEAPONS[s.w], me.lo.a) : WEAPONS[s.w];
+    if (s.w !== heldGun) { heldGun = s.w; heldAt = G.nowS; $('wName').textContent = T.name; }
+    $('wName').classList.toggle('show', G.nowS - heldAt < 2);
+    put('wSil', gunSvg(T.id)); put('ammoMag', String(s.mag)); put('ammoRes', String(s.res));
+    $('ammoBox').className = s.w === KNIFE ? 'knife' : s.mag <= Math.ceil(T.mag * 0.25) ? 'low' : '';
+    const h = hintText(s, T, wh);
+    $('hint').classList.toggle('hide', !h);
+    if (h) { put('hint', h[0]); $('hint').classList.toggle('alert', h[1]); }
   }
-  $('nades').innerHTML = `${wh.nadeType?.id === 'fumaca' ? '☁' : '💣'} × ${wh.nades}`;
-  $('reloadHint').classList.toggle('hide', !(s && s.mag <= Math.ceil(wh.Wd.mag * 0.25) && !wh.reloading && me.alive));
-  $('reloadHint').textContent = s && s.mag === 0 && s.res === 0 ? 'SEM MUNIÇÃO' : `[${keyName(S.keys.recarregar)}] RECARREGAR`;
-  $('hpFill').style.width = clamp(me.hp, 0, 100) + '%';
-  $('hpFill').className = me.hp < 35 ? 'low' : '';
-  // sequências
-  const mine = rosterEntry(G.myId);
-  $('streaks').innerHTML = STREAKS.map(st => {
-    const on = wh.avail.has(st.id);
-    const key = keyName(S.keys[st.id]);
-    return `<div class="stk ${on ? 'on' : ''}" title="${esc(st.desc)}"><b>${st.kills}</b><span>${st.name}</span><i>${on ? `[${key}]` : ''}</i></div>`;
-  }).join('');
+  put('nades', wh.nades > 0 ? gunSvg(wh.nadeType?.id === 'fumaca' ? 'fumaca' : 'frag').repeat(Math.min(4, wh.nades)) : '');
+  // vida
+  const hp = Math.ceil(clamp(me.hp, 0, 100));
+  put('hpNum', String(hp)); put('hpSeg', Array.from({ length: 10 }, (_, i) => `<i class="${hp > i * 10 ? 'on' : ''}"></i>`).join(''));
+  $('hpBox').className = hp < 35 ? 'low' : '';
+  for (const id of ['hpBox', 'bottomRight', 'minimap']) $(id).style.visibility = me.alive ? '' : 'hidden';
+  // sequências prontas para usar
+  put('streaks', STREAKS.filter(st => wh.avail.has(st.id)).map(st => `<div><kbd>${keyName(S.keys[st.id])}</kbd>${esc(st.name)}</div>`).join(''));
   // placar do topo
-  const md = G.mode;
-  let top = '';
-  if (G.teams) {
-    const my = G.team || 1, en = my === 1 ? 2 : 1;
-    top = `<div class="sc mine" style="--c:${hex(TEAM_COLORS[my])}"><span>${TEAM_NAMES[my]}</span><b>${G.teamScore[my]}</b></div>` +
-          `<div class="mid"><div class="timer">${G.matchState === 'play' ? fmt(G.timeLeft) : 'FIM'}</div><small>${esc(G.modeName)} · ${G.lim}</small></div>` +
-          `<div class="sc" style="--c:${hex(TEAM_COLORS[en])}"><b>${G.teamScore[en]}</b><span>${TEAM_NAMES[en]}</span></div>`;
+  const mine = rosterEntry(G.myId), live = G.matchState === 'play', my = G.team || 1;
+  const clock = `<div class="timer ${live && G.timeLeft <= 30 ? 'late' : ''}">${live ? fmt(G.timeLeft) : 'Fim'}</div>`;
+  const sc = (n, color, label = '') => `<div class="sc" style="--c:${color}">${n}${label ? `<small>${label}</small>` : ''}<u style="width:${Math.min(100, n / G.lim * 100).toFixed(0)}%"></u></div>`;
+  const step = mine?.[22] | 0;
+  if (G.teams) put('topScore', sc(G.teamScore[my], '#8cc3ff') + clock + sc(G.teamScore[3 - my], '#ff8e84'));
+  else if (G.mode === 'gg') {
+    const st = Math.min(step, GUNGAME.length - 1), nx = GUNGAME[st + 1];
+    put('topScore', `<div class="race"><b>${st + 1}<small>/${GUNGAME.length}</small></b>${gunSvg(WEAPONS[GUNGAME[st]].id)}${nx === undefined ? '<span>Última arma</span>' : gunSvg(WEAPONS[nx].id, 'next')}</div>${clock}`);
   } else {
-    const lead = [...G.roster].sort((a, b) => b[10] - a[10])[0];
-    top = `<div class="sc mine"><span>Você</span><b>${mine ? mine[10] : 0}</b></div>` +
-          `<div class="mid"><div class="timer">${G.matchState === 'play' ? fmt(G.timeLeft) : 'FIM'}</div><small>${esc(G.modeName)} · ${G.lim}</small></div>` +
-          `<div class="sc"><b>${lead ? lead[10] : 0}</b><span>Líder</span></div>`;
+    const best = Math.max(0, ...G.roster.filter(r => r[0] !== G.myId).map(r => r[10]));
+    put('topScore', sc(mine ? mine[10] : 0, '#ffc21f', 'você') + clock + sc(best, '#fffaf0', 'melhor rival'));
   }
-  $('topScore').innerHTML = top;
-  // bandeiras da Dominação
-  $('flagsHud').innerHTML = md === 'dom' ? WORLD.flags.map((F, i) => {
+  if (G.mode === 'gg') {
+    const lead = Math.max(0, ...G.roster.filter(r => r[0] !== G.myId).map(r => r[22] | 0));
+    put('flagsHud', `<div id="raceSteps">${GUNGAME.map((_, i) => `<i class="${i < step ? 'ok' : ''} ${i === lead ? 'lead' : ''}"></i>`).join('')}</div>`);
+  } else put('flagsHud', G.mode === 'dom' ? WORLD.flags.map((F, i) => {
     const f = G.flags[i] || [0, 0, 0, 0];
-    const col = f[0] ? hex(TEAM_COLORS[f[0]]) : '#bbb', capCol = f[1] ? hex(TEAM_COLORS[f[1]]) : 'transparent';
-    return `<div class="flag ${f[3] ? 'contest' : ''}" style="--c:${col};--cap:${capCol};--p:${f[2]}%">${F.name}</div>`;
-  }).join('') : '';
-  // tela de morte
-  $('death').classList.toggle('hide', me.alive || !!G.endInfo || !!G.killcam || G.matchState !== 'play');
-  $('killcamBar').classList.toggle('hide', !G.killcam);
+    return `<div class="flag ${f[3] ? 'contest' : ''}" style="--c:${teamCol(f[0])};--cap:${f[1] ? teamCol(f[1]) : 'transparent'};--p:${f[2]}%">${F.name}</div>`;
+  }).join('') : '');
+  // morte
+  $('death').classList.toggle('hide', me.alive || !killedAt || !!G.endInfo || !live);
+  const kr = killerId && rosterEntry(killerId);
+  put('deatht', `${kr && kr[8] ? `Ficou com ${kr[13]} de vida. ` : ''}Você volta em ${Math.max(1, Math.ceil((killerId ? 4.6 : 3.5) - (G.nowS - killedAt)))} s`);
+  put('deathTip', G.killcam ? 'Repetição do abate. <kbd>Espaço</kbd> pula' : '<kbd>Esc</kbd> troca de arma');
   // placar com Tab / fim de partida
-  if (G.endInfo) { $('board').classList.remove('hide'); }
-  else if (keys[S.keys.placar]) { $('board').classList.remove('hide'); renderBoard(`${esc(G.modeName)} — ${esc(WORLD.name)}`); }
-  else $('board').classList.add('hide');
-  $('net').textContent = `${G.ping} ms`;
+  const board = $('board'), tab = !!keys[S.keys.placar];
+  board.classList.toggle('hide', !(G.endInfo || tab));
+  if (!G.endInfo && tab) { board.className = ''; renderBoard(`<h2>${esc(G.modeName)}</h2><p>${esc(WORLD.name)}, ${G.mode === 'gg' ? 'passe por todas as armas' : `até ${G.lim}`}</p>`); }
+  $('net').classList.toggle('hide', G.ping < 90); put('net', `Ping alto: ${G.ping} ms`);
   // F3
   $('fps').classList.toggle('hide', !S.showFps);
   if (S.showFps) {
     const r = stats();
-    $('fps').textContent = `${fpsShow.toFixed(0)} FPS · ${(1000 / Math.max(1, fpsShow)).toFixed(1)} ms · ${r.calls} draws · ${(r.triangles / 1000).toFixed(0)}k tris · ping ${G.ping}`;
+    put('fps', `${fpsShow.toFixed(0)} FPS, ${(1000 / Math.max(1, fpsShow)).toFixed(1)} ms, ${r.calls} chamadas, ${(r.triangles / 1000).toFixed(0)} mil triângulos, ping ${G.ping}`);
   }
 }
-// fim de partida
+// ---------- Fim de partida
 on('end', m => {
   G.endInfo = m;
-  const mvp = m.mvp;
-  renderBoard(`<div class="endTitle">${m.team ? (m.team === G.team ? 'VITÓRIA' : 'DERROTA') : (m.win === playerName(G.myId) ? 'VITÓRIA' : 'FIM DE PARTIDA')}</div>` +
-              `<div class="endSub">Vencedor: ${esc(m.win)}${mvp ? ` · MVP: <b>${esc(mvp.name)}</b> (${mvp.k}/${mvp.d}, ${mvp.s} pts)` : ''}</div>` +
-              (m.vote ? '' : `<div class="endSub">Próxima: ${esc(m.next?.mode || '')} em ${esc(m.next?.map || '')}</div>`));
+  const won = iWon(m), tie = G.teams && !m.team, mvp = m.mvp;
+  $('board').className = 'end ' + (tie ? '' : won ? 'win' : 'loss');
+  renderBoard(`<h2>${tie ? 'Empate' : won ? 'Vitória!' : G.teams ? 'Derrota' : 'Fim de jogo'}</h2><p>${tie || (won && !G.teams) ? '' : `${esc(m.win)} ${G.teams ? 'venceram' : 'venceu'}. `}${mvp ? `Destaque: ${esc(mvp.name)}, ${mvp.k} abates` : ''}` +
+              `${m.vote ? '' : `<br>A seguir: ${esc(m.next?.mode || '')} em ${esc(m.next?.map || '')}`}</p>`);
+  queueMicrotask(() => put('runSum', `<b>+${RUN.xp} XP</b>${RUN.goals.slice(0, 5).map(g => `<span>${esc(g)}</span>`).join('')}`));   // depois de somar as missões deste fim
 });
-on('mapready', () => { G.endInfo = null; });
+on('mapready', () => { G.endInfo = null; killedAt = 0; });

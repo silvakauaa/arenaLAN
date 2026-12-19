@@ -18,11 +18,14 @@ import { updateKillcam } from './killcam.js';
 import { showMenu, hideMenu, currentLoadout, menuOpen } from './menu.js';
 import { VM } from './viewmodel.js';
 import './progression.js';
+import { renderVitrine } from './vitrine.js';
 
 // carrega modelos/texturas (com progresso) e monta o mapa de fundo do menu
-await loadAssets(p => { $('loading').textContent = 'CARREGANDO… ' + Math.round(p * 100) + '%'; });
+await loadAssets(p => { $('loadFill').style.transform = `scaleX(${p})`; });
+await Promise.all(['40px "Dela Gothic One"', '800 40px "Sofia Sans"'].map(x => document.fonts.load(x)));
 setMap('arena'); buildMap(); G.mapId = 'arena'; emit('mapready', { map: 'arena', mode: 'tdm' });
-$('loading').classList.add('hide');
+showMenu(false);
+renderVitrine(0); $('loading').classList.add('hide');
 
 function applyMap(m) {
   Object.assign(G, { mode: m.mode, modeName: m.modeName, teams: m.teams, lim: m.lim });
@@ -60,7 +63,7 @@ on('err', m => { $('err').textContent = m.m; });
 on('reconnecting', m => {
   G.joined = false; G.me.alive = false;
   $('hud').classList.add('hide'); $('death').classList.add('hide'); $('board').classList.add('hide');
-  hideMenu();
+  hideMenu(); document.exitPointerLock?.();
   $('reconnN').textContent = `tentativa ${m.n} de ${m.max}`;
   $('reconn').classList.remove('hide');
 });
@@ -70,7 +73,7 @@ on('disconnect', ({ was }) => {
   G.joined = false; G.me.alive = false;
   document.exitPointerLock?.();
   $('hud').classList.add('hide');
-  if (was && !$('err').textContent) $('err').textContent = 'Conexão com o servidor perdida. Verifique se o servidor está aberto e clique em JOGAR.';
+  if (was && !$('err').textContent) $('err').textContent = 'O servidor não respondeu. Confira se a janela dele continua aberta e clique em JOGAR.';
   showMenu(false);
 });
 renderer.domElement.addEventListener('click', () => { if (G.joined && !G.locked && !menuOpen()) lock(); });
@@ -97,7 +100,7 @@ on('fx', m => {
     }
   });
   FX.flashLight(_from, 3, 0.05, 8);
-  AU.shot(Wd.sound, m.o, false);
+  AU.shot(Wd.sound, m.o, false, !!m.q);   // q: tiro com silenciador
   // estalo de bala passando perto
   const me = G.me.pos, e0 = m.e[0];
   if (G.me.alive && e0) {
@@ -143,17 +146,14 @@ function frame() {
     if (!G.killcam) updatePlayers(dt);
     updateKillcam(dt);
     updateObjectives(dt);
-    if (!G.me.alive) $('deatht').textContent = 'Renascendo...';
   } else {
     VM.root.visible = false;
-    const a = G.nowS * 0.04;
-    camera.position.set(Math.sin(a) * 38, 16, Math.cos(a) * 38); camera.lookAt(0, 2, 0);
   }
   scene.userData.camPos = camera.position;
   FX.update(dt);
   updateHud(dt);
   AU.setListener(camera);
-  render(dt, G.nowS);
+  if (menuOpen()) renderVitrine(dt); else render(dt, G.nowS);   // menu aberto: só a vitrine é desenhada
 }
 frame();
 addEventListener('beforeunload', () => saveSettings());

@@ -7,8 +7,8 @@ let opts = null, counts = [], mine = -1;
 function render() {
   $('vote').classList.toggle('hide', !opts);
   if (!opts) return;
-  $('vote').innerHTML = `<h3>Vote na próxima partida</h3><div class="opts">${opts.map((o, i) =>
-    `<button data-i="${i}" class="${i === mine ? 'on' : ''}"><kbd>${i + 1}</kbd>${esc(o.mode)}<small>${esc(o.map)} · ${counts[i] || 0} voto(s)</small></button>`).join('')}</div>`;
+  $('vote').innerHTML = `<h3>Próxima partida: vote com ${opts.map((_, i) => i + 1).join(', ').replace(/, (?=\d$)/, ' ou ')}</h3><div class="ballot">${opts.map((o, i) =>
+    `<button data-i="${i}" class="${i === mine ? 'on' : ''}"><kbd>${i + 1}</kbd><b>${esc(o.mode)}</b><small>${esc(o.map)}</small>${counts[i] ? `<strong title="votos">${counts[i]}</strong>` : ''}</button>`).join('')}</div>`;
   for (const b of $('vote').querySelectorAll('button')) b.onclick = () => choose(+b.dataset.i);
 }
 function choose(i) {

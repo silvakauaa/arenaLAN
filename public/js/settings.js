@@ -16,21 +16,22 @@ export const DEFAULT_KEYS = {
 export const KEY_LABELS = {
   frente: 'Andar para frente', tras: 'Andar para trás', esquerda: 'Andar para a esquerda', direita: 'Andar para a direita',
   pular: 'Pular / escalar', correr: 'Correr (2x: corrida tática)', agachar: 'Agachar (correndo: deslizar)', deitar: 'Deitar',
-  recarregar: 'Recarregar', granada: 'Arremessar granada', coronhada: 'Coronhada (corpo a corpo)', inclinarE: 'Inclinar à esquerda', inclinarD: 'Inclinar à direita',
+  recarregar: 'Recarregar', granada: 'Arremessar granada', coronhada: 'Coronhada / facada', inclinarE: 'Inclinar à esquerda', inclinarD: 'Inclinar à direita',
   inspecionar: 'Inspecionar arma', placar: 'Placar', chat: 'Chat geral', chatEquipe: 'Chat da equipe',
   radar: 'Sequência: radar', morteiro: 'Sequência: morteiro', drone: 'Sequência: drone',
 };
 
 const DEFAULTS = {
   name: '', color: Math.floor(Math.random() * 8), sens: 1, adsSens: 0.8, fov: 80, preset: 'medio',
-  volMaster: 0.8, volFx: 1, volUi: 0.7, volAmb: 0.5, invertY: false, showFps: false, dmgNumbers: true,
-  keys: { ...DEFAULT_KEYS }, classes: null, classIdx: 0,
+  volMaster: 0.8, volFx: 1, volUi: 0.7, volAmb: 0.5, invertY: false, showFps: false, dmgNumbers: true, tremor: 1,
+  keys: { ...DEFAULT_KEYS }, classes: null, classIdx: 0, skin: 0, camo: 0, camos: {},
 };
 
 export const S = (() => {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { saved = {}; }
-  const s = { ...DEFAULTS, ...saved, keys: { ...DEFAULT_KEYS, ...(saved.keys || {}) } };
+  const s = { ...DEFAULTS, ...saved, keys: { ...DEFAULT_KEYS, ...(saved.keys || {}) }, camos: { ...(saved.camos || {}) } };
+  if (!(s.tremor >= 0 && s.tremor <= 1)) s.tremor = 1;
   if (!PRESETS[s.preset]) s.preset = 'medio';
   return s;
 })();
