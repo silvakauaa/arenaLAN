@@ -210,7 +210,7 @@ export function animateSoldier(m, st, speed, dt) {
   if (step > 0) { m.vel.x = (st.x - prev.x) / step; m.vel.y = (st.y - prev.y) / step; m.vel.z = (st.z - prev.z) / step; if (Math.hypot(m.vel.x, m.vel.z) > 14) m.vel.x = m.vel.y = m.vel.z = 0; }
   m.prevPos = { x: st.x, y: st.y, z: st.z };
   if (m.saque < 1) { m.saque = Math.min(1, m.saque + step / 0.8); if (m.an.golpe > 0) m.saque = 1; m.gun?.modelo.userData.posa?.(m.saque, 'saca'); }
-  anima(m.an, rig, m.root, m.body, A.soldier, st, step, chaoEm);
+  anima(m.an, rig, m.root, m.body, A.soldier, st, step, m.ally === null ? (x, y) => y : chaoEm);   // na vitrine o piso é o pedestal, não o mapa
   efeitoSoldado(m, step);
 }
 function cai(m, st, dt) {
