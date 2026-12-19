@@ -43,11 +43,8 @@ function builder() {
   return { boxes, add, stairs };
 }
 
-// ---------- Feira do Caju: mercado a céu aberto num mirante à beira-mar, espelhado em x (oeste = Falcões, leste = Lobos).
-// Três rotas: rua da Torre (norte, com varanda), Mercado (centro, com laje e átrio) e orla do Caju (sul, com cais elevado).
-// Marcos: torre do relógio ao norte, mercado com coreto no centro, caju gigante ao sul.
-// Caixa extra: [9] = acabamento visual (cenario.js); "detail" = enfeite sem colisão.
-function buildArena() {
+// ---------- Peças comuns a todos os mapas. Caixa extra: [9] = acabamento visual (cenario.js); "detail" = enfeite sem colisão.
+function kit() {
   const { boxes, add } = builder();
   const detail = [];
   const bx = (x0, y0, z0, x1, y1, z1, c, mat = 'concreto', est, flag) => { add(x0, y0, z0, x1, y1, z1, c, mat, flag); boxes[boxes.length - 1][9] = est; };
@@ -83,6 +80,28 @@ function buildArena() {
   };
   const barril = (x, z, c) => { bx(x - 0.42, 0, z - 0.42, x + 0.42, 1.15, z + 0.42, c, 'metal', 'liso', 'oculta'); detail.push({ t: 'barril', x, y: 0, z, c }); };
 
+  // parede reta com vãos [a0, a1, y0, y1]; eixo 'x' ou 'z', sempre em coordenadas crescentes
+  const parede = (eixo, de, ate, e0, e1, y0, y1, vaos, c, mat = 'tijolo', est = 'reboco') => {
+    const [l0, l1] = [Math.min(e0, e1), Math.max(e0, e1)], [d0, d1] = [Math.min(de, ate), Math.max(de, ate)];
+    const p = (a, h0, b, h1) => { if (b - a > 0.01 && h1 - h0 > 0.01) eixo === 'x' ? bx(a, h0, l0, b, h1, l1, c, mat, est) : bx(l0, h0, a, l1, h1, b, c, mat, est); };
+    let cur = d0;
+    for (const [a, b, h0, h1] of vaos.map(v => [Math.min(v[0], v[1]), Math.max(v[0], v[1]), v[2], v[3]]).sort((m, n) => m[0] - n[0])) { p(cur, y0, a, y1); p(a, y0, b, h0); p(a, h1, b, y1); cur = b; }
+    p(cur, y0, d1, y1);
+  };
+  const conteiner = (x, z, aoLongoX, c, y = 0) => {
+    const [w, d] = aoLongoX ? [6, 2.4] : [2.4, 6];
+    bx(x - w / 2, y, z - d / 2, x + w / 2, y + 2.6, z + d / 2, c, 'metal', 'ondulado'); detail.push({ t: 'conteiner', x, y, z, aoLongoX, c });
+  };
+  // volume sólido cujo desenho é feito pelo enfeite de mesmo nome
+  const peca = (t, x, z, w, h, d, mat, o = {}) => { const y = o.y || 0; bx(x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2, 0xffffff, mat, 'liso', 'oculta'); detail.push({ t, x, y, z, w, h, d, ...o }); };
+  return { boxes, detail, bx, lados, escada, casa, barraca, caixote, canteiro, barril, parede, conteiner, peca };
+}
+
+// ---------- Feira do Caju: mercado a céu aberto num mirante à beira-mar, espelhado em x (oeste = Falcões, leste = Lobos).
+// Três rotas: rua da Torre (norte, com varanda), Mercado (centro, com laje e átrio) e orla do Caju (sul, com cais elevado).
+// Marcos: torre do relógio ao norte, mercado com coreto no centro, caju gigante ao sul.
+function buildArena() {
+  const { boxes, detail, bx, lados, escada, casa, barraca, caixote, canteiro, barril } = kit();
   // --- limites: casario a oeste/leste/norte; ao sul, mureta e vista para o mar ("ar" barra o corpo, mas não deixa marca de tiro)
   const V = 0xffffff;
   bx(-41, 0, -41, 41, 9, -40, V, 'tijolo', 'liso', 'oculta');
@@ -205,170 +224,137 @@ function buildArena() {
   };
 }
 
-// ---------- Vila Industrial: três rotas (rua norte, pátio central, rua sul/docas), interiores com janelas,
-// escritório de 2 andares, galpão com mezanino, contêineres empilhados (topo acessível escalando).
+// ---------- Cais da Garoupa (id "vila"): porto colorido, espelhado em x (oeste = Falcões, leste = Lobos).
+// Três rotas: armazéns e farol (norte, com passarela alta), pátio da balsa (centro, com convés e passadiço) e cais do guindaste (sul).
+// Marcos: farol listrado ao norte, balsa encalhada no centro, guindaste amarelo ao sul.
 function buildVila() {
-  const { boxes, add, stairs } = builder();
-  const detail = [];
-  const T = 0.4;   // espessura de parede
-  // parede ao longo de x (z fixo) com vãos [a0, a1, y0, y1]
-  const wallX = (xa, xb, za, zb, y0, y1, holes, col, mat) => {
-    let cur = xa;
-    for (const [a, b, h0, h1] of [...holes].sort((p, q) => p[0] - q[0])) {
-      if (a > cur) add(cur, y0, za, a, y1, zb, col, mat);
-      if (h0 > y0) add(a, y0, za, b, h0, zb, col, mat);
-      if (h1 < y1) add(a, h1, za, b, y1, zb, col, mat);
-      cur = b;
-    }
-    if (cur < xb) add(cur, y0, za, xb, y1, zb, col, mat);
-  };
-  const wallZ = (za, zb, xa, xb, y0, y1, holes, col, mat) => {
-    let cur = za;
-    for (const [a, b, h0, h1] of [...holes].sort((p, q) => p[0] - q[0])) {
-      if (a > cur) add(xa, y0, cur, xb, y1, a, col, mat);
-      if (h0 > y0) add(xa, y0, a, xb, h0, b, col, mat);
-      if (h1 < y1) add(xa, h1, a, xb, y1, b, col, mat);
-      cur = b;
-    }
-    if (cur < zb) add(xa, y0, cur, xb, y1, zb, col, mat);
-  };
-  const D = (a, b) => [a, b, 0, 2.4];          // porta
-  const J = (a, b, y0 = 1.0, y1 = 2.1) => [a, b, y0, y1];   // janela
-  // prédio de 1 pavimento: holes = { s, n, w, e } (coordenadas absolutas no eixo da parede)
-  const building = (x0, z0, x1, z1, h, col, mat, holes = {}, roof = true) => {
-    wallX(x0, x1, z0, z0 + T, 0, h, holes.s || [], col, mat);
-    wallX(x0, x1, z1 - T, z1, 0, h, holes.n || [], col, mat);
-    wallZ(z0 + T, z1 - T, x0, x0 + T, 0, h, holes.w || [], col, mat);
-    wallZ(z0 + T, z1 - T, x1 - T, x1, 0, h, holes.e || [], col, mat);
-    if (roof) add(x0 - 0.2, h, z0 - 0.2, x1 + 0.2, h + 0.3, z1 + 0.2, 0x5d5a55, 'concreto');
-  };
-  const CC = [0x8c3b2e, 0x2f5d8a, 0x3f6b3a, 0xb5702a, 0x6f7377];
-  const container = (x, z, alongX, y0, c) => {
-    const [w, d] = alongX ? [6, 2.4] : [2.4, 6];
-    add(x - w / 2, y0, z - d / 2, x + w / 2, y0 + 2.6, z + d / 2, CC[c % CC.length], 'metal');
-  };
-  const crate = (x, z, s = 1.4, h = 1.4, y0 = 0) => add(x - s / 2, y0, z - s / 2, x + s / 2, y0 + h, z + s / 2, 0x8a6a45, 'madeira');
-  const barrel = (x, z, c = 0x3f5a3a) => { add(x - 0.45, 0, z - 0.45, x + 0.45, 1.2, z + 0.45, c, 'metal', 'oculta'); detail.push({ t: 'barril', x, y: 0, z, c }); };
-  const car = (x, z, alongX, c) => {
-    const [L, W] = alongX ? [4.4, 1.9] : [1.9, 4.4];
-    add(x - L / 2, 0, z - W / 2, x + L / 2, 1.15, z + W / 2, c, 'metal');
-    const [l2, w2] = alongX ? [2.3, 1.7] : [1.7, 2.3];
-    add(x - l2 / 2, 1.15, z - w2 / 2, x + l2 / 2, 1.7, z + w2 / 2, c, 'metal');
-  };
-  const barrier = (x, z, alongX) => { const [L, W] = alongX ? [3, 0.6] : [0.6, 3]; add(x - L / 2, 0, z - W / 2, x + L / 2, 0.95, z + W / 2, 0xa7a49c, 'concreto'); };
-  const dumpster = (x, z, alongX) => { const [L, W] = alongX ? [2.2, 1.3] : [1.3, 2.2]; add(x - L / 2, 0, z - W / 2, x + L / 2, 1.4, z + W / 2, 0x2f4a32, 'metal'); };
+  const { boxes, detail, bx, lados, escada, casa, barraca, caixote, barril, parede, conteiner, peca } = kit();
+  const coqueiro = (x, z) => { peca('coqueiro', x, z, 1.5, 0.55, 1.5, 'concreto'); bx(x - 0.2, 0.55, z - 0.2, x + 0.2, 2.8, z + 0.2, 0xffffff, 'madeira', 'liso', 'oculta'); };
+  const V = 0xffffff, CONV = 1.38, PASS = 4.25, MEZ = 3.0;
+  // --- limites: sobrados a oeste e leste, armazéns ao norte, mureta e mar ao sul
+  bx(-43, 0, -41, 43, 10, -40, V, 'tijolo', 'liso', 'oculta');
+  lados(s => bx(s * 42, 0, -40, s * 43, 10, 40, V, 'tijolo', 'liso', 'oculta'));
+  bx(-43, 0, 39.6, 43, 1.0, 40.2, 0xe4d8bf, 'concreto', 'pedra');
+  bx(-43, 1.0, 39.8, 43, 12, 41, V, 'ar', 'liso', 'oculta');
+  detail.push({ t: 'fileira', c: [-42, 0], a: [0, 1], n: [1, 0], L: 80 }, { t: 'fileira', c: [42, 0], a: [0, 1], n: [-1, 0], L: 80 },
+              { t: 'fileira', c: [0, -40], a: [1, 0], n: [0, 1], L: 84, armazem: true }, { t: 'mar' });
+  for (const [x, z, c, k] of [[-29, 44.5, 0x5fa08c, 1], [-14.5, 45.2, 0xe0b04c, 1.15], [15.5, 44.8, 0x8a78b4, 1.1], [30, 45.6, 0xc9744e, 1.2]]) detail.push({ t: 'barco', x, y: -1.3, z, c, k });
 
-  // muro externo
-  const H = 55;
-  add(-H - 1, 0, -H - 1, H + 1, 4, -H, 0x8b8a84); add(-H - 1, 0, H, H + 1, 4, H + 1, 0x8b8a84);
-  add(-H - 1, 0, -H, -H, 4, H, 0x8b8a84); add(H, 0, -H, H + 1, 4, H, 0x8b8a84);
+  // sobrados em cores de porto: oeste em verdes e mostarda, leste em ameixa, tijolo e turquesa
+  const PAL = { '-1': [0x90b8a4, 0xe5c27a, 0xb0c58d, 0xf0e1be, 0x7bada4], 1: [0xc694a0, 0xe1a97e, 0xad9dbe, 0xf0e1be, 0xd69b7b] };
+  const CT = { '-1': [0x77ad99, 0xdfb864, 0xe8dec6, 0x8fae74], 1: [0xb07d8e, 0xe8dec6, 0xd39564, 0x8c8db2] };
+  lados(s => {
+    const P = PAL[s], C = CT[s], so = (z0, z1, h, c, o = {}) => casa(s * 30, z0, s * 24, z1, h, c, { frente: 'lo', porto: true, ...o });
+    // --- fileira que separa a base: saídas no beco do norte, no beco do armazém, no pátio, na peixaria e no cais
+    so(-40, -33.5, 6.6, P[0], { frente: s < 0 ? 'l' : 'o' });
+    so(-29, -14.6, 7.6, P[1]); so(-11.4, -4.2, 6.2, P[2], { toldo: true });
+    so(4.2, 16.6, 7.0, P[3], { toldo: true }); so(21.4, 32.4, 6.4, P[4]);
 
-  // --- Galpão (oeste): portões, janelas altas, prateleiras e mezanino
-  const WX0 = -46, WX1 = -24, WZ0 = -14, WZ1 = 14, WH = 7;
-  building(WX0, WZ0, WX1, WZ1, WH, 0x7d8a8c, 'metal', {
-    e: [[-2, 2, 0, 4], D(9, 11)], n: [D(-36, -33), J(-44, -40, 4.2, 5.6), J(-30, -26, 4.2, 5.6)],
-    s: [D(-30, -27), J(-45, -42, 3.8, 5.0), J(-38, -35, 4.2, 5.6)], w: [J(-6, -3, 4.2, 5.6)],
+    // --- base
+    coqueiro(s * 34.5, 0); coqueiro(s * 34.5, 26);
+    conteiner(s * 33.4, -19, false, C[0]); caixote(s * 33.2, -14.9, 1.2, 1.2); caixote(s * 32, 10.4, 1.2, 1.2, 0, 'peixe'); caixote(s * 32.1, 11.6, 1.0, 1.0);
+    barril(s * 31, -32, 0xc7a04a); barraca(s * 33.4, 19, false, s < 0 ? 1 : 2, 'peixe');
+
+    // --- armazém (norte): térreo com quatro portas e mezanino que sai na passarela do farol
+    const x0 = 7, x1 = 21, z0 = -32, z1 = -19, H = 5.6, e = 0.4, AC = s < 0 ? 0xe1ae7e : 0x89b5aa;
+    const px = (a, b, h0, h1) => [s * a, s * b, h0, h1];
+    parede('x', s * x0, s * x1, z1 - e, z1, 0, H, [px(11, 14.6, 0, 3.2), px(8.2, 9.9, 1.0, 2.1), px(16.4, 18.8, 1.0, 2.1), px(16.2, 19, 3.9, 4.9)], AC, 'tijolo', 'tijolo');
+    parede('x', s * x0, s * x1, z0, z0 + e, 0, H, [px(15.4, 18, 0, 2.5), px(10.4, 12.8, 3.9, 4.9)], AC, 'tijolo', 'tijolo');
+    parede('z', z0 + e, z1 - e, s * x0, s * (x0 + e), 0, H, [[-23.2, -20.6, 0, 2.5], [-31.2, -28.8, MEZ, 5.2]], AC, 'tijolo', 'tijolo');
+    parede('z', z0 + e, z1 - e, s * (x1 - e), s * x1, 0, H, [[-27, -24.2, 0, 2.5]], AC, 'tijolo', 'tijolo');
+    bx(s * x0, H, z0, s * x1, H + 0.3, z1, 0xcfc4ac, 'metal', 'ondulado'); detail.push({ t: 'armazem', x0: Math.min(s * x0, s * x1), x1: Math.max(s * x0, s * x1), z0, z1, h: H + 0.3, c: AC, placa: s * 12.8, peixe: s < 0 ? 0x4f9a94 : 0xd98f4e,
+      portas: [[11, 14.6, z1, 1, 3.2], [15.4, 18, z0, -1, 2.5]].map(([a, b, ...o]) => [Math.min(s * a, s * b), Math.max(s * a, s * b), ...o]) });
+    bx(s * (x0 + e), MEZ - 0.25, z0 + e, s * (x1 - e), MEZ, -28, 0xc9a273, 'madeira', 'madeira');
+    escada(s * 9.6, -28, [0, 1], 1.9, 0, MEZ, 0x8e9a96, 'grade', 0.375, 0.5);
+    bx(s * 10.8, MEZ, -28.12, s * 16.4, MEZ + 0.95, -28, 0x6f8a86, 'metal', 'grade'); for (const x of [13.4, 18.6]) bx(s * x - 0.12, 0, -28.24, s * x + 0.12, MEZ - 0.25, -28, 0x6f8a86, 'metal', 'liso');
+    caixote(s * 18.6, -30.6, 1.1, 1.1, MEZ); caixote(s * 17.6, -21, 1.3, 1.3, 0, 'peixe'); caixote(s * 19, -21.2, 1.1, 1.1); caixote(s * 12.4, -25.2, 1.4, 1.3); caixote(s * 13.7, -25, 1.0, 1.0);
+    // passarela até o farol
+    bx(s * 7, MEZ - 0.25, -31.2, s * 3.6, MEZ, -28.8, 0xc9a273, 'madeira', 'madeira');
+    bx(s * 7, MEZ, -31.2, s * 3.6, MEZ + 0.95, -31.08, 0x6f8a86, 'metal', 'grade');
+    // beco do norte
+    caixote(s * 12.2, -38.8, 1.3, 1.3); caixote(s * 13.4, -39, 1.0, 1.0); barril(s * 19.4, -33.2, 0x6f9c94); caixote(s * 22.2, -36.6, 1.2, 1.2, 0, 'peixe');
+
+    // --- pátio norte
+    conteiner(s * 12.4, -13, true, C[1]); caixote(s * 16.2, -13.2, 1.2, 1.2); peca('bobina', s * 18.6, -8.6, 1.5, 1.5, 1.5, 'madeira'); barril(s * 6, -9.6, 0xc7a04a); caixote(s * 21.8, -15.6, 1.2, 1.2);
+
+    // --- balsa encalhada: rampa na ponta, escadas nos bordos, túnel embaixo do passadiço
+    bx(s * 15, CONV - 0.12, -5, 0, CONV, 5, 0xcfa877, 'madeira', 'madeira'); bx(s * 15, 0, -5, 0, CONV - 0.12, 5, 0x3f7f7a, 'metal', 'liso');   // o convés vem antes do casco: senão o último degrau prende no casco
+    escada(s * 15, 0, [s, 0], 6.4, 0, CONV, 0x9aa5a0, 'grade', 0.345, 0.55);
+    for (const l of [-1, 1]) {
+      escada(s * 11.8, l * 5, [0, l], 2.4, 0, CONV, 0xb98f5f, 'madeira', 0.345, 0.5);
+      bx(s * 15, CONV, l * 4.86, s * 13, CONV + 0.95, l * 5, 0xf2ead6, 'metal', 'liso'); bx(s * 10.6, CONV, l * 4.86, s * 6.5, CONV + 0.95, l * 5, 0xf2ead6, 'metal', 'liso');
+      bx(s * 6.5, CONV, l * 3.1, s * 1.4, PASS, l * 5, 0xf2ead6, 'metal', 'liso');
+      bx(s * 6.5, PASS, l * 4.88, s * 1.6, PASS + 0.95, l * 5, 0x6f8a86, 'metal', 'grade');
+    }
+    bx(s * 6.5, 4.0, -3.1, 0, PASS, 3.1, 0xd8c8a8, 'metal', 'liso'); for (const l of [-1, 1]) bx(s * 1.4, 4.0, l * 3.1, 0, PASS, l * 5, 0xd8c8a8, 'metal', 'liso');
+    escada(s * 6.5, -s * 4, [s, 0], 1.8, CONV, PASS, 0x9aa5a0, 'grade', 0.36, 0.48);
+    bx(s * 6.5, PASS, -s * 3.1, s * 6.38, PASS + 0.95, s * 2.2, 0x6f8a86, 'metal', 'grade');
+    caixote(s * 9.4, s * 1.4, 1.25, 1.2, CONV, 'peixe'); caixote(s * 9.2, s * 2.6, 1.0, 1.0, CONV);
+    caixote(s * 4.8, s * 2.4, 1.0, 1.0, PASS);
+    conteiner(s * 20.4, 0, false, C[2]);
+
+    // --- pátio sul: labirinto de contêineres, com um empilhado
+    conteiner(s * 11.6, 11, true, C[3]); conteiner(s * 11.6, 11, true, C[0], 2.6); conteiner(s * 18.4, 13.6, false, C[1]); conteiner(s * 5.6, 17.4, false, C[2]);
+    conteiner(s * 13.4, 18.8, true, C[0]); caixote(s * 16.5, 15.4, 1.2, 1.25); caixote(s * 8.6, 14.6, 1.1, 1.1, 0, 'peixe'); barril(s * 21.4, 8.4, 0x6f9c94); barril(s * 9.4, 21.2, 0xc7a04a);
+
+    // --- cais: peixaria, canoas em berço, cabeços e a ponta do trapiche
+    peca('canoa', s * 11.4, 30.6, 5.2, 1.35, 1.7, 'madeira', { c: s < 0 ? 0xe0b04c : 0x8a78b4 }); barraca(s * 17.6, 25, true, s < 0 ? 0 : 2, 'peixe'); barraca(s * 8, 25.4, false, 1, 'peixe');
+    caixote(s * 19.8, 31.4, 1.3, 1.3, 0, 'peixe'); caixote(s * 21, 31.6, 1.0, 1.0); caixote(s * 14.8, 36.2, 1.2, 1.2); peca('bobina', s * 7.6, 37.6, 1.5, 1.5, 1.5, 'madeira');
+    conteiner(s * 24.6, 38, true, C[3]);
+    for (const x of [10.5, 18, 34]) peca('cabeco', s * x, 39.1, 0.6, 0.6, 0.6, 'metal');
+    coqueiro(s * 22.4, 24.4);
   });
-  add(-42, 0, -8.5, -30, 3, -7.5, 0x6b5f4f, 'madeira'); add(-42, 0, 7.5, -30, 3, 8.5, 0x6b5f4f, 'madeira');   // prateleiras
-  add(-46 + T, 2.7, -14 + T, -41, 3.0, 0, 0x73787a, 'metal');            // mezanino
-  stairs(0, 1, -43.5, 2, 3.0, 'z', 0x6b7076);
-  add(-41.2, 3.0, -13.6, -41, 4.0, -1, 0x55595c, 'metal');               // guarda-corpo
-  crate(-33, -3); crate(-33, -1.6, 1.4, 1.4); crate(-31.6, -3, 1.4, 2.8); crate(-27, 4, 1.6, 1.2); crate(-38, 3.5, 1.2, 1.2);
-  barrel(-26, -10); barrel(-27, -11, 0x7a3a2a); barrel(-44, 11);
-  detail.push({ t: 'cano', a: [-46.5, 6.2, -14], b: [-46.5, 6.2, 14], r: 0.2 }, { t: 'cano', a: [-23.5, 5.5, -14], b: [-23.5, 5.5, -3], r: 0.12 });
 
-  // --- Escritório (leste): 2 andares com escada interna
-  const OX0 = 26, OX1 = 42, OZ0 = -10, OZ1 = 10, F1 = 3.5, F2 = 6.8, BR = 0x8a5a48;
-  wallX(OX0, OX1, OZ0, OZ0 + T, 0, F1, [D(33, 35.5), J(28, 31), J(38, 40.5)], BR, 'tijolo');
-  wallX(OX0, OX1, OZ1 - T, OZ1, 0, F1, [J(30, 33), J(37, 40)], BR, 'tijolo');
-  wallZ(OZ0 + T, OZ1 - T, OX0, OX0 + T, 0, F1, [D(-6, -3.5), J(-1, 1), D(2, 4.5)], BR, 'tijolo');
-  wallZ(OZ0 + T, OZ1 - T, OX1 - T, OX1, 0, F1, [D(-1, 1), J(4, 6)], BR, 'tijolo');
-  add(OX0, F1 - 0.3, OZ0, OX1, F1, 6.5, 0x77736c);                        // laje (com vão da escada)
-  add(OX0, F1 - 0.3, 6.5, 28, F1, 9.4, 0x77736c); add(35, F1 - 0.3, 6.5, OX1, F1, 9.4, 0x77736c);
-  add(OX0, F1 - 0.3, 9.4, OX1, F1, OZ1, 0x77736c);
-  stairs(35, -1, 7.95, 2.6, 3.5, 'x', 0x6b7076, 'concreto');
-  wallX(OX0, OX1, OZ0, OZ0 + T, F1, F2, [J(27.5, 30.5, 4.5, 5.7), J(32, 34, 4.5, 5.7), J(37, 40, 4.5, 5.7)], BR, 'tijolo');
-  wallX(OX0, OX1, OZ1 - T, OZ1, F1, F2, [J(29, 32, 4.5, 5.7), J(37, 40, 4.5, 5.7)], BR, 'tijolo');
-  wallZ(OZ0 + T, OZ1 - T, OX0, OX0 + T, F1, F2, [J(-8, -5, 4.5, 5.7), J(-3, -0.5, 4.5, 5.7), J(1.5, 4, 4.5, 5.7)], BR, 'tijolo');
-  wallZ(OZ0 + T, OZ1 - T, OX1 - T, OX1, F1, F2, [J(-6, -3, 4.5, 5.7), J(2, 5, 4.5, 5.7)], BR, 'tijolo');
-  add(OX0 - 0.2, F2, OZ0 - 0.2, OX1 + 0.2, F2 + 0.3, OZ1 + 0.2, 0x5d5a55);
-  add(30, 0, -3, 33, 0.9, -1.8, 0x5e4a36, 'madeira'); add(37, 0, 1, 40, 0.9, 2.2, 0x5e4a36, 'madeira');           // mesas
-  add(30, F1, -6, 33, F1 + 0.9, -4.8, 0x5e4a36, 'madeira'); add(36, F1, -2, 39, F1 + 0.9, -0.8, 0x5e4a36, 'madeira');
-  add(33, F1, 0.5, 33.3, F2 - 0.3, 6.5, 0x9c968c);                       // divisória do 2º andar
+  // farol: torre maciça, varanda em volta e escada para a praça da âncora
+  bx(-2, 0, -32, 2, 13, -28, V, 'tijolo', 'reboco', 'oculta'); detail.push({ t: 'farol', x: 0, z: -30, r: 2.1 });
+  bx(-3.6, MEZ - 0.25, -33.6, 3.6, MEZ, -32, 0xe4d8bf, 'concreto', 'pedra'); bx(-3.6, MEZ - 0.25, -28, 3.6, MEZ, -26.4, 0xe4d8bf, 'concreto', 'pedra');
+  lados(s => {
+    bx(s * 3.6, MEZ - 0.25, -32, s * 2, MEZ, -28, 0xe4d8bf, 'concreto', 'pedra');
+    bx(s * 3.6, MEZ, -33.6, s * 3.48, MEZ + 0.95, -31.2, 0x6f8a86, 'metal', 'grade'); bx(s * 3.6, MEZ, -26.52, s * 1.4, MEZ + 0.95, -26.4, 0x6f8a86, 'metal', 'grade');
+    for (const z of [-33.3, -26.7]) bx(s * 3.3 - 0.2, 0, z - 0.2, s * 3.3 + 0.2, MEZ - 0.25, z + 0.2, 0xe4d8bf, 'concreto', 'pedra');
+  });
+  bx(-3.6, MEZ, -33.6, 3.6, MEZ + 0.95, -33.48, 0x6f8a86, 'metal', 'grade');
+  escada(0, -26.4, [0, 1], 2.6, 0, MEZ, 0xd5c7ab, 'pedra', 0.375, 0.5);
+  conteiner(0, -37.4, true, 0xd9a83f);
+  peca('ancora', 0, -15.6, 2.6, 0.9, 2.6, 'concreto'); bx(-1.1, 0.9, -15.85, 1.1, 2.2, -15.35, V, 'metal', 'liso', 'oculta'); bx(-0.2, 2.2, -15.8, 0.2, 3.5, -15.4, V, 'metal', 'liso', 'oculta');
+  // balsa: casa do leme e saídas laterais
+  bx(-1.8, PASS, -1.4, 1.8, 6.8, 1.4, V, 'metal', 'liso', 'oculta'); detail.push({ t: 'balsa', passadico: PASS });
+  for (const l of [-1, 1]) escada(0, l * 5, [0, l], 2.6, 0, CONV, 0xb98f5f, 'madeira', 0.345, 0.5);
+  // guindaste: base com patamar, escadas dos dois lados e torre
+  bx(-2.7, 0, 30.4, 2.7, 2.76, 36.8, 0xd8c8a8, 'concreto', 'concreto'); lados(s => escada(s * 2.7, 35.4, [s, 0], 2.4, 0, 2.76, 0x9aa5a0, 'grade', 0.345, 0.48));
+  bx(-1.25, 2.76, 31.6, 1.25, 9, 34.1, V, 'metal', 'liso', 'oculta'); detail.push({ t: 'guindaste', x: 0, y: 2.76, z: 32.85 });
+  bx(-2.7, 2.76, 30.4, 2.7, 3.7, 30.52, 0x6f8a86, 'metal', 'grade');
 
-  // --- Pátio central: contêineres, um empilhado (topo alcançável pela caixa)
-  container(-7, -4.8, true, 0, 0); container(7, 4.8, true, 0, 1);
-  container(-0.8, -8, false, 0, 2);
-  container(3.2, 8, false, 0, 2);
-  crate(1.2, -4.4, 1.3, 1.3); crate(-12, 8, 1.5, 1.2); crate(12, -8, 1.5, 1.2); crate(-12.5, 6.4, 1.2, 1.2);
-  barrel(9, -3); barrel(-9, 3, 0x2f4f6f); barrel(-14, -11);
-  barrier(-14, 0, false); barrier(14, 0, false);
+  for (const [a, b] of [[[-24, 5.4, -13], [-21, 5.2, -19]], [[24, 5.4, -13], [21, 5.2, -19]], [[-24, 5.4, 19], [-8.6, 5.4, 12]], [[24, 5.4, 19], [8.6, 5.4, 12]], [[-7, 5.6, -19], [0, 6.4, -27.8]], [[7, 5.6, -19], [0, 6.4, -27.8]]]) detail.push({ t: 'bandeirinhas', a, b });
+  lados(s => { for (const [x, z] of [[22.8, -18], [6.4, -17.4], [22.8, 6.6], [22.6, 29], [6.6, 29], [31.6, 30], [31.4, -36]]) detail.push({ t: 'poste', x: s * x, z }); });
 
-  // --- Fileira norte: casas e galpões com portas e janelas
-  building(-40, 26, -30, 36, 3.6, 0x8a5a48, 'tijolo', { s: [D(-36, -34), J(-33, -31)], e: [D(30, 32)], n: [J(-38, -35)], w: [J(29, 32)] });
-  building(-22, 28, -12, 38, 3.4, 0x9a968d, 'concreto', { s: [D(-18, -16), J(-14.5, -13)], w: [D(31, 33)], e: [J(31, 34)] });
-  building(-4, 24, 6, 32, 3.8, 0x6f7b7e, 'metal', { s: [[-2, 4, 0, 3.2]], e: [J(27, 29)] });
-  building(14, 28, 24, 38, 3.6, 0x8a5a48, 'tijolo', { s: [D(17, 19), J(20.5, 22.5)], e: [D(32, 34)], w: [J(31, 34)] });
-  building(30, 24, 40, 34, 3.4, 0x9a968d, 'concreto', { s: [D(34, 36), J(31.5, 33)], w: [D(27, 29)], n: [J(33, 36)] });
-  crate(0, 28, 1.4, 1.4); crate(2, 29.5, 1.2, 2.4); crate(-17, 34, 1.2, 1.2); crate(19, 33, 1.3, 1.3);
-  // --- Rua norte (linha de visão longa)
-  car(-30, 18.5, true, 0x5c6b73); car(6, 19.5, true, 0x7b2f2a); car(30, 17.5, true, 0xc9c3b4);
-  barrier(-8, 16.5, true); barrier(16, 20.5, true); dumpster(-46, 21, true); dumpster(46, 15, true);
-
-  // --- Docas (sul): plataforma de carga e contêineres em duas fileiras
-  add(-36, 0, -36, 10, 1.0, -30, 0x9a968d);
-  stairs(-36, -1, -33, 3, 1.0, 'x', 0x6b7076, 'concreto'); stairs(10, 1, -33, 3, 1.0, 'x', 0x6b7076, 'concreto');
-  const row1 = [-46, -38, -26, -14, 2, 14, 30, 40], tall = [1, 0, 1, 0, 0, 1, 0, 1];
-  row1.forEach((x, i) => { container(x, -44.8, true, 0, i); if (tall[i]) container(x, -44.8, true, 2.6, i + 2); });
-  [-32, -20, 8, 22, 46].forEach((x, i) => container(x, -41.8, true, 0, i + 1));
-  crate(-20, -33, 1.4, 1.4, 1.0); crate(-5, -33.5, 1.4, 1.4, 1.0); crate(-12, -31, 1.2, 1.2, 1.0);
-  // --- Rua sul
-  car(-20, -22, true, 0x34495e); car(18, -24, true, 0x6d6a5a); car(40, -19.5, false, 0x8c8a86);
-  barrier(-40, -18.5, true); barrier(0, -26, true); barrier(30, -25, true); barrier(-6, -19, false);
-  // --- Becos leste/oeste
-  dumpster(49, -8, false); dumpster(49, 26, false); crate(51, 40, 1.5, 1.5); crate(51, -40, 1.5, 1.5); barrel(50, 4); barrel(51, 5.2, 0x7a3a2a);
-  crate(-51, -6, 1.5, 1.5); crate(-50, 22, 1.4, 1.4); dumpster(-50, -36, false); barrel(-51, 38);
-  // caixa d'água (pés com colisão)
-  for (const [ox, oz] of [[1.5, 1.5], [-1.5, 1.5], [1.5, -1.5], [-1.5, -1.5]]) add(47 + ox - 0.15, 0, 47 + oz - 0.15, 47 + ox + 0.15, 8, 47 + oz + 0.15, 0x7d8a8f, 'metal', 'oculta');
-  detail.push({ t: 'caixaagua', x: 47, z: 47 });
-  for (const x of [-44, -22, 0, 22, 44]) { detail.push({ t: 'poste', x, z: 22.6 }); detail.push({ t: 'poste', x, z: -15.4 }); }
-  for (let x = -50; x <= 50; x += 6) { detail.push({ t: 'listra', x, z: 18, w: 3, l: 0.25 }); detail.push({ t: 'listra', x, z: -22, w: 3, l: 0.25 }); }
-
-  const spawns = [[-50, 0], [49, 0], [0, 46], [0, -50], [-20, 44], [20, 44], [25, -33], [-45, -25], [45, 25], [0, -20], [-4, 19.5], [-50, -45], [50, -45]];
-  const wp = [];
-  for (const x of [-48, -36, -24, -12, 0, 12, 24, 36, 48]) { wp.push([x, 18.5]); wp.push([x, -21]); }
-  for (const z of [-45, -30, -15, 0, 15, 30, 45]) { wp.push([-50, z]); wp.push([49, z]); }
-  for (const x of [-40, -25, -10, 5, 20, 35]) { wp.push([x, 46]); wp.push([x, -50]); }
-  for (const x of [-44, -30, -15, 0, 15, 30, 44]) wp.push([x, -38]);
-  wp.push([-30, 1, -35], [-15, 1, -35], [0, 1, -35], [7, 1, -33], [-38.6, 0, -33], [12.6, 0, -33]);
-  wp.push([-12, 0], [12, 0], [0, -1.5], [-8, 9], [8, -9], [-13, -10], [13, 10], [-5, 1.5], [6, -1]);
-  // galpão
-  wp.push([-21, 0], [-27, 0], [-35, 0], [-35, -11], [-35, 11], [-28, -11], [-28, 11], [-43.5, 0, 7], [-43.5, 3, -2], [-43.5, 3, -10],
-          [-34.5, 16], [-34.5, 12], [-28.5, -16], [-28.5, -12], [-22, 10], [-26.5, 10]);
-  // escritório
-  wp.push([23.5, -4.75], [28.5, -4.75], [23.5, 3.25], [28.5, 3.25], [33, -6], [38, -6], [38, 4], [27.4, 0, 8], [36.5, 3.5, 8], [38.5, 3.5, 0],
-          [29, 3.5, -8.5], [38.5, 3.5, -6.5], [34.5, 3.5, -3], [34.5, 3.5, -8], [34.25, -12], [34.25, -7.5], [44, 0], [39.5, 0]);
-  // casas (porta de fora / dentro)
-  wp.push([-35, 24], [-35, 30], [-28, 31], [-32, 31], [-17, 26], [-17, 33], [-24, 32], [-20, 32], [1, 22], [2.5, 27], [18, 26], [17, 32],
-          [26, 33], [22, 33], [35, 22], [35, 29], [28, 28], [32, 28]);
+  const spawns = [], wp = [], par = (l, ...p) => { for (const q of p) l.push([-q[0], ...q.slice(1)], [...q]); };
+  par(spawns, [38, -36], [38, -22], [38.5, -8], [38.5, 8], [38, 17], [38, 30], [17.4, -36], [16, 21.8], [22.4, 35]);
+  spawns.push([0, -20], [0, 24], [0, 38.2]);
+  // pontos à mão: portas e pés/topos de escada (os de balsa valem dos dois lados)
+  par(wp, [12.8, -17.6], [12.8, -20.8], [16.7, -33.4], [16.7, -30.2], [5.6, -21.9], [8.6, -21.9], [22.2, -25.6], [19.6, -25.6], [9.6, -22.4], [9.6, MEZ, -29.2], [14, MEZ, -30], [5.4, MEZ, -29.6], [2.9, MEZ, -27.2],
+    [18.4, 0], [14, CONV, 0], [11.8, 8.2], [11.8, CONV, 3.6], [8, CONV, 0], [3.6, CONV, 0], [4, PASS, 0], [6.6, 35.4], [2, 2.76, 35.6]);
+  for (const s of [-1, 1]) wp.push([s * 11, CONV, -s * 4], [s * 5.6, PASS, -s * 4], [s * 11.8, -8.2], [s * 11.8, CONV, -3.6]);
+  wp.push([0, MEZ, -27.2], [0, -21.4], [0, MEZ, -32.8], [0, -34.6], [0, CONV, 0], [0, CONV, 3.8], [0, CONV, -3.8], [0, 8.2], [0, -8.2], [0, PASS, 3], [0, PASS, -3]);
+  wp.push([0, 14.5], [0, 22], [0, 29]);
+  par(wp, [10.5, 15.5], [13, 26], [33, -10.5], [39, -11], [33, -28], [39, -28.5], [18, 9], [20.5, 34], [32.5, 37], [38.5, 36.5], [23.5, 18], [35.5, 15.5], [32.5, 6.5], [38.5, 1.5], [12.5, 35.5], [26.5, -31], [35.5, -37], [4.5, 25.5], [29, 20], [26, -1], [38, -21], [7, -15.5], [34.5, 23], [22.5, -9.5], [3.5, -29], [19, -17], [6, -7.5], [21, 28], [27, 35], [36, 29], [33, -2], [38.5, 10], [17, 21.5], [7, -38.5], [27.5, -13], [17, -5.5], [5, 11.5], [11, -33.5], [38, -5], [21.5, -38.5], [22.5, 5.5]);
   return {
-    id: 'vila', name: 'Vila Industrial', half: H, ground: 'asfalto', boxes, detail, spawns,
-    teamSpawns: [null, [[-50, -30], [-50, 30], [-50, 0], [-44, 46], [-44, -50], [-50, 12]],
-                       [[49, -30], [49, 30], [49, 0], [44, 46], [44, -50], [49, -14]]],
-    flags: [{ name: 'A', x: -35, y: 0, z: 0 }, { name: 'B', x: 0, y: 0, z: 0 }, { name: 'C', x: 34, y: 0, z: -2 }],
+    id: 'vila', name: 'Cais da Garoupa', half: 42, cais: true, ground: 'asfalto', piso: 'cais', sky: 'tarde', boxes, detail, spawns,
+    teamSpawns: [null, [[-38, -36], [-38, -22], [-38.5, -8], [-38.5, 8], [-38, 17], [-38, 30]], [[38, -36], [38, -22], [38.5, -8], [38.5, 8], [38, 17], [38, 30]]],
+    flags: [{ name: 'A', x: -14.6, y: 0, z: -22.6 }, { name: 'B', x: 0, y: CONV, z: 0 }, { name: 'C', x: 11.8, y: 0, z: 27.6 }],
     waypoints: wp,
   };
 }
 
 const MAP_BUILDERS = { vila: buildVila, arena: buildArena };
-export const MAP_LIST = [{ id: 'vila', name: 'Vila Industrial' }, { id: 'arena', name: 'Feira do Caju' }];
+export const MAP_LIST = [{ id: 'vila', name: 'Cais da Garoupa' }, { id: 'arena', name: 'Feira do Caju' }];
 
 // Mapa ativo (mutável). Os campos são trocados por setMap; sempre leia WORLD.x na hora de usar.
 export const WORLD = { id: '', name: '', half: 40, ground: 'terra', sky: 'dia', boxes: [], spawns: [], teamSpawns: [],
                        flags: [], waypoints: [], cover: [], detail: [] };
 export function setMap(id) {
   const m = (MAP_BUILDERS[id] || MAP_BUILDERS.arena)();
-  Object.assign(WORLD, { detail: [] }, m);
+  Object.assign(WORLD, { detail: [], cais: false, piso: '' }, m);
   WORLD.cover = computeCover(m.boxes);
   return WORLD;
 }
