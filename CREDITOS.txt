@@ -8,13 +8,10 @@ Assets de terceiros, todos em domínio público (CC0 1.0 Universal):
   - Soldado e animações: "Universal Animation Library [Standard]" por Quaternius
     https://quaternius.itch.io/universal-animation-library  (CC0)
     (só o esqueleto e as animações, reduzidos; o corpo do soldado é modelado por código)
-  - Armas: "Ultimate Gun Pack" (50 Lowpoly Guns) por Quaternius
-    https://quaternius.itch.io/50-lowpoly-guns  (CC0)
-    Usados, repintados: SubmachineGun_3, Shotgun_1, SniperRifle_4, SniperRifle_2, Pistol_1
   Créditos não são obrigatórios em CC0, mas ficam aqui por gratidão aos autores.
 
-  - Cenário, fuzil AR-7 "Carcará" com acessórios, luvas, uniformes e equipamentos:
-    modelados por código (public/js/forma.js, cenario.js, armas3d.js, facas.js, viewmodel.js, characters.js, efeitos.js, skins.js).
+  - Cenário, as dez armas com acessórios, as três facas, luvas, uniformes e equipamentos:
+    modelados por código (public/js/forma.js, cenario.js, armas3d.js, arsenal.js, facas.js, viewmodel.js, characters.js, efeitos.js, skins.js).
   - Estampas das skins e todas as texturas: desenhadas por código (public/js/skins.js, cenario.js).
   - Sons (tiros, passos, recarga, explosões, ambiente): sintetizados por código
     com a Web Audio API, sem nenhum arquivo de áudio.

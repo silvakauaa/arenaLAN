@@ -1,10 +1,9 @@
 // Armas em 3D. Referencial único: metros, cano para -Z, cima +Y, origem na empunhadura (onde a mão direita segura).
-// O fuzil é modelado por código, com acessórios; as demais ainda usam os modelos CC0, repintados na mesma paleta.
+// O fuzil e os acessórios estão aqui; as outras armas, em arsenal.js; as facas, em facas.js.
 import * as THREE from 'three';
-import { A } from './assets.js';
-import { GUN_SPECS } from './gunspecs.js';
 import { Peca, caixa, perfil, cano, torno } from './forma.js';
 import { matPintado, estampa } from './skins.js';
+import { ARSENAL } from './arsenal.js';
 import { montaFaca } from './facas.js';
 import { CAMOS } from '../shared/weapons.js';
 
@@ -115,6 +114,10 @@ const geos = new Map();
 const geo = (k, fn) => { if (!geos.has(k)) geos.set(k, fn()); return geos.get(k); };
 const pontoTex = (() => { let t; return () => { if (t) return t; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 30); r.addColorStop(0, '#ff4a3c'); r.addColorStop(0.3, '#ff2a20'); r.addColorStop(0.42, 'rgba(255,40,30,.5)'); r.addColorStop(1, 'rgba(255,40,30,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return (t = new THREE.CanvasTexture(c)); }; })();
 
+function poePonto(raiz, s, p) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: pontoTex(), transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
+  sp.scale.setScalar(s.luneta ? 0.0046 : 0.0058); sp.position.set(p[0], p[1], p[2] - 0.012); sp.renderOrder = 9; raiz.add(sp); raiz.userData.ponto = sp;
+}
 function montaFuzil(camo, at) {
   const cor = { pat: 'solido', cols: [CORPO.fuzil] };
   const m = matPintado(camo?.color != null ? camo : cor, PAL_PADRAO, { aspereza: 0.5 });
@@ -126,43 +129,35 @@ function montaFuzil(camo, at) {
   const f = por(geo('ferrolho', ferrolho)), pente = por(geo('pente' + pe, () => fuzilPente(pe)), -0.028, -0.104);
   pente.rotation.x = -0.06;
   if (s.ponto || s.luneta) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: pontoTex(), transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
-    sp.scale.setScalar(s.luneta ? 0.0046 : 0.0058); sp.position.set(s.mira[0], s.mira[1], s.mira[2] - 0.012); sp.renderOrder = 9; raiz.add(sp); raiz.userData.ponto = sp;
+    poePonto(raiz, s, s.mira);
   }
   raiz.userData.pts = { fore: [0, 0.026, -0.285], muzzle: c.boca, sight: s.mira, mag: [0, -0.03, -0.104], port: [0.034, 0.076, -0.07] };
-  Object.assign(raiz.userData, { ferrolho: f, pente, abafado: ca === 2, luneta: !!s.luneta, mats: [m], len: 0.86 });
+  Object.assign(raiz.userData, { ferrolho: f, pente, penteBase: [0, -0.028, -0.104], abafado: ca === 2, luneta: !!s.luneta, mats: [m], len: 0.86 });
   return raiz;
 }
 
-// ---------- Modelos CC0 repintados: os tons escuros viram ardósia e o corpo fica claro
-const claro = new THREE.Color(0xe9dfc9), ardosia = new THREE.Color(0x4d6179), ambar = new THREE.Color(0xffb52e);
-function montaGlb(id, camo) {
-  const sp = GUN_SPECS[id], src = A.guns[id], raiz = new THREE.Group(), modelo = src.clone(true), mats = [];
-  const s = sp.len / (src.userData.comp ||= (() => { const b = new THREE.Box3().setFromObject(src); return b.max.x - b.min.x; })());
-  modelo.traverse(o => {
-    if (!o.isMesh) return;
-    o.material = [].concat(o.material).map(m => {
-      const c = m.clone(), n = (m.name || '').toLowerCase(), L = m.color.getHSL({}).l;
-      if (n.includes('glass')) c.color.set(0x2b4a5e);
-      else if (/metal|main|grey|gray/.test(n) && !n.startsWith('black') && !/dark/.test(n)) {
-        if (camo?.color != null) { c.color.set(camo.color); if (camo.metal) { c.metalness = 0.85; c.roughness = 0.26; } } else c.color.copy(claro).multiplyScalar(0.85 + L * 0.4);
-      } else if (/wood|tan|brown/.test(n)) c.color.copy(ambar).multiplyScalar(0.8); else c.color.copy(ardosia).multiplyScalar(0.8 + L * 0.8);
-      c.metalness = Math.min(c.metalness, camo?.metal ? 0.85 : 0.15); mats.push(c); return c;
-    });
-    if (o.material.length === 1) o.material = o.material[0];
-  });
-  modelo.scale.setScalar(s); modelo.rotation.y = Math.PI / 2;   // +X do modelo -> -Z
-  modelo.position.set(-sp.grip[2] * s, -sp.grip[1] * s, sp.grip[0] * s);
-  raiz.add(modelo);
-  const P = k => [sp[k][2] * s, sp[k][1] * s, -sp[k][0] * s];
-  raiz.userData.pts = { fore: P('fore'), muzzle: P('muzzle'), sight: P('sight'), mag: P('mag'), port: [0.03, P('sight')[1] * 0.75, -0.04] };
-  Object.assign(raiz.userData, { mats, len: sp.len, pistola: !!sp.pistol });
+// ---------- As outras nove (arsenal.js), com as mesmas miras, canos e pentes encaixados no trilho de cada uma
+function montaArsenal(id, camo, [mi, ca, pe]) {
+  const D = ARSENAL[id], m = matPintado(camo?.color != null ? camo : { pat: 'solido', cols: [D.cor], metal: id === 'revolver' ? 0.6 : 0 }, PAL_PADRAO, { aspereza: 0.5 });
+  const raiz = new THREE.Group(), u = raiz.userData, por = (g, p = [0, 0, 0]) => { const o = new THREE.Mesh(g, m); o.position.set(...p); raiz.add(o); return o; };
+  por(geo(id, D.corpo));
+  const [yb, fb] = D.boca; let boca = [0, yb, -fb];
+  if (!D.pistola) { const c = geo('cano' + ca, () => fuzilCano(ca)), d = [0, yb - 0.07, 0.51 - fb]; por(c.g, d); boca = c.boca.map((v, i) => v + d[i]); }
+  const optica = mi > 0 && D.trilho, s = optica ? geo('mira' + mi, () => fuzilMira(mi)) : geo('mira_' + id, D.mira), dy = optica ? D.trilho - 0.113 : 0;
+  if (s.g) por(s.g, [0, dy, 0]);
+  const mira = [s.mira[0], s.mira[1] + dy, s.mira[2]];
+  if (s.ponto || s.luneta) poePonto(raiz, s, mira);
+  if (D.ferrolho) u.ferrolho = por(geo('fer_' + id, D.ferrolho)); u.curso = D.curso || 0.048;
+  if (D.pente) { u.pente = por(geo('pente_' + id + pe, () => D.pente(pe)), D.pos); u.pente.rotation.x = D.incl || 0; u.penteBase = D.pos; }
+  for (const k of ['telha', 'trinco', 'tampa', 'tambor', 'cao']) if (D[k]) { const p = D['pos' + k[0].toUpperCase() + k.slice(1)]; (u[k] = por(geo(k + '_' + id, D[k]), p)).userData.p0 = p; }
+  u.pts = { fore: D.fore, muzzle: boca, sight: mira, mag: D.mag || D.pos || [0, 0, 0], port: D.port };
+  Object.assign(u, { cartucho: !!D.cartucho, vertical: !!D.vertical, abafado: ca === 2 && !D.pistola, luneta: !!s.luneta, mats: [m], len: D.len, pistola: !!D.pistola });
   return raiz;
 }
 // id da arma, índice da skin (na faca, o da pintura da faca), acessórios [mira, cano, pente], modelo da faca
 export function montaArma(id, cm = 0, at = [0, 0, 0], f = 0) {
   const camo = CAMOS[cm] || CAMOS[0], a = [0, 1, 2].map(i => at?.[i] | 0);
-  const g = id === 'fuzil' ? montaFuzil(camo, a) : id === 'faca' ? montaFaca(cm, f) : montaGlb(id, camo);
+  const g = id === 'fuzil' ? montaFuzil(camo, a) : id === 'faca' ? montaFaca(cm, f) : montaArsenal(ARSENAL[id] ? id : 'smg', camo, a);
   g.userData.id = id;
   for (const [k, p] of Object.entries(g.userData.pts)) { const o = new THREE.Object3D(); o.position.set(...p); g.add(o); g.userData[k] = o; }
   return g;
