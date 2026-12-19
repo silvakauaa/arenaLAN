@@ -383,10 +383,10 @@ function buildLaje() {
     caixote(s * 6.1, s * 7.5, 0.95, 1.0); peca('sofa', s * 9.2, s * 9.2, 1.9, 0.8, 0.9, 'madeira', { s });
     // laje de cima: mureta baixa dos lados, caixa d'água e engradados
     bx(s * 12.8, LAJE, s * z0, s * 13, LAJE + 0.85, s * 10.2, MUR, 'tijolo', 'reboco'); bx(s * 7.4, LAJE, s * 12.8, s * 13, LAJE + 0.85, s * 13, MUR, 'tijolo', 'reboco');
-    peca('tanque', s * 8.1, s * 10.4, 1.5, 1.25, 1.5, 'metal', { y: LAJE, c: 0x7fb0c4 }); caixote(s * 11.6, s * 11.8, 1.0, 1.0, LAJE, 'laranja');
-    // subidas: escada a oeste, engradados a leste
+    peca('tanque', s * 8.1, s * 10.4, 1.5, 1.25, 1.5, 'metal', { y: LAJE, c: 0x7fb0c4 }); caixote(s * 11.6, s * 9.4, 1.0, 1.0, LAJE, 'laranja');
+    // subidas: uma escada para o miolo, outra para a base
     escada(s * 5, s * 11.5, [-s, 0], 1.8, 0, LAJE, 0xd5c7ab, 'pedra', 0.375, 0.48);
-    caixote(s * 13.7, s * 11.9, 1.3, 1.4);
+    escada(s * 13, s * 11.6, [s, 0], 1.6, 0, LAJE, 0xd5c7ab, 'pedra', 0.375, 0.48);
     // --- passarela de tábuas até a casa da caixa d'água, com escada na outra ponta
     bx(s * 9.8, LAJE - 0.22, s * 6.4, s * 11.6, LAJE, s * -5.4, MAD, 'madeira', 'madeira');
     for (const z of [2.6, -2.2]) { bx(s * 9.8, LAJE, s * (z + 1.5), s * 9.92, LAJE + 0.9, s * (z - 1.5), FER, 'metal', 'grade'); bx(s * 11.48, LAJE, s * (z + 1.1), s * 11.6, LAJE + 0.9, s * (z - 2.1), FER, 'metal', 'grade'); }
@@ -403,7 +403,7 @@ function buildLaje() {
     peca('toto', s * 7.1, s * 1.2, 1.6, 1.0, 0.95, 'madeira', { s }); peca('tijolos', s * 7.6, s * -4.6, 1.5, 1.25, 1.1, 'tijolo'); caixote(s * 13, s * -0.6, 1.1, 1.2);
     peca('tanque', s * 1.2, s * 7.6, 1.5, 1.25, 1.5, 'metal', { c: 0x7fb0c4 }); peca('tijolos', s * 2.6, s * 14.6, 1.1, 1.25, 1.6, 'tijolo'); barril(s * -1.4, s * 10.6, 0xc7a04a);
     peca('tijolos', s * 2.4, s * -10.4, 1.5, 1.25, 1.1, 'tijolo'); caixote(s * 9, s * 16.6, 1.2, 1.25, 0, 'limao'); caixote(s * 10.2, s * 16.8, 0.95, 0.95); canteiro(s * 17.6, s * 17.4, 1.6, false);
-    barraca(s * 3.2, s * -16.4, true, s > 0 ? 1 : 2, s > 0 ? 'caju' : 'limao'); caixote(s * 16.4, s * 10.2, 1.2, 1.25); canteiro(s * 17.6, s * -7.2, 1.6, false);
+    barraca(s * 3.2, s * -16.4, true, s > 0 ? 1 : 2, s > 0 ? 'caju' : 'limao'); caixote(s * 16, s * 8.4, 1.2, 1.25); canteiro(s * 17.6, s * -7.2, 1.6, false);
     // varais, lâmpadas e bandeirinhas
     detail.push({ t: 'varal', a: [s * 5.2, LAJE + 2.1, s * 12.6], b: [s * 12.6, LAJE + 2.1, s * 12.6], poste: LAJE, s }, { t: 'varal', a: [s * 15, 3.5, s * -2.4], b: [s * 18.8, 3.5, s * -2.4], poste: 0, s },
       { t: 'lampadas', a: [s * 4.8, CE + 0.2, s * 3.8], b: [s * 5.1, LAJE + 0.1, s * 6.5] }, { t: 'lampadas', a: [s * -4.8, CE + 0.1, s * 3.8], b: [s * -9.8, LAJE + 1.1, s * 5.4] },
@@ -411,11 +411,11 @@ function buildLaje() {
   });
 
   const spawns = [], wp = [], par = (l, ...p) => { for (const q of p) l.push([...q], q.length > 2 ? [-q[0], q[1], -q[2]] : [-q[0], -q[1]]); };
-  const base = [[17, 12], [17, 7.4], [17, 3.6], [17, -0.4], [17, -5], [17, -13]];
+  const base = [[17.6, 12.2], [17, 7.4], [17, 3.6], [17, -0.4], [17, -5], [17, -13]];
   par(spawns, ...base, [5.4, -17.6], [0.6, 12.6], [7, 15]);
-  par(wp, [7.4, 5.2], [7.4, 8], [10.3, 14.4], [10.3, 11.8], [3.8, 9], [6.2, 9], [14.2, 9.5], [11.6, 9.7], [0.6, 11.5], [5.8, LAJE, 11.5], [10.7, LAJE, 8], [10.7, LAJE, 4.6], [10.7, LAJE, -4.6], [10.7, CX, -9.8], [2.6, -12.2], [7.1, CX, -12.4], [15, -10], [12.2, CX, -10],
+  par(wp, [7.4, 5.2], [7.4, 8], [10.3, 14.4], [10.3, 11.8], [3.8, 9], [6.2, 9], [14.2, 9.5], [17.3, 11.6], [11.9, LAJE, 11.6], [11.6, 9.7], [0.6, 11.5], [5.8, LAJE, 11.5], [10.7, LAJE, 8], [10.7, LAJE, 4.6], [10.7, LAJE, -4.6], [10.7, CX, -9.8], [2.6, -12.2], [7.1, CX, -12.4], [15, -10], [12.2, CX, -10],
     [5.8, 0], [3, CH, 0], [0, 5.2], [0, CH, 2.2]);
-  par(wp, [4.5, -5.75], [11.25, 2], [16, -16], [-7, 16.25], [5.75, 3, 6.5], [14, 15.25], [0, 16.25], [2.75, 1.5, 12.25], [11, -2.25], [-15.75, 0.25], [12.25, -15.5], [-5.75, -16], [8.25, -6.75], [-16.25, 4.75], [-16.25, -4], [-14.5, 1.4, -11.25], [6.5, 1.5, -8.5], [1.75, -8.5], [-13, 6.75]);
+  par(wp, [4.5, -5.75], [11.25, 2], [16, -16], [-7, 16.25], [5.75, 3, 6.5], [14, 15.25], [0, 16.25], [2.75, 1.5, 12.25], [11, -2.25], [-15.75, 0.25], [12.25, -15.5], [-5.75, -16], [8.25, -6.75], [-16.25, 4.75], [-16.25, -4], [6.5, 1.5, -8.5], [1.75, -8.5], [-13, 6.75]);
   return {
     id: 'laje', name: 'Laje das Pipas', half: 19, ground: 'concreto', piso: 'laje', sky: 'tarde', boxes, detail, spawns,
     teamSpawns: [null, base.map(([x, z]) => [-x, -z]), base],
