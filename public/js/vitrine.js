@@ -147,6 +147,7 @@ export function montaPodio(top) {   // top: [{ name, feito, eu, sk, cm, a, f, fm
     CH.setKnife?.(m, p.f, p.fm);
     const faca = p.w === KNIFE || (i === 0 && !!CH.exibeFaca);   // o campeão mostra a faca
     CH.setGun(m, faca ? KNIFE : p.w); if (!faca) CH.setAttachments?.(m, [p.a % 10, Math.floor(p.a / 10) % 10, Math.floor(p.a / 100)]);
+    CH.poseia?.(m, i ? 'relaxa' : 'vence');
     podio.gente.push({ m, b, frente, faca, st: { x: L.x, y: L.h, z: 0, yaw: Math.PI + [0.35, 0.55, -0.1][i], pitch: 0, ps: 0, lean: 0, alive: true } });
   });
 }
