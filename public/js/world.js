@@ -191,7 +191,7 @@ renderer.info.autoReset = false;
 const info = { calls: 0, triangles: 0, points: 0, lines: 0 };
 export function render(dt, time) {
   Object.assign(info, renderer.info.render); renderer.info.reset();
-  TEMPO.value = time % 1000;
+  TEMPO.value = performance.now() / 1000 % 1000;
   if (!sombraPronta) assaSombra();
   if (shadowsOn) { marcaTrechos(); renderer.shadowMap.needsUpdate = true; }
   scene.userData.antes?.();   // gancho dos testes: reposiciona a câmera para as fotos
@@ -208,5 +208,6 @@ export function render(dt, time) {
     veuMat.uniforms.dano.value = post.damage; veuMat.uniforms.clarao.value = post.flash;
     renderer.autoClear = false; renderer.render(veu, veuCam);
   }
+  renderer.autoClear = true;   // o menu desenha com o mesmo renderer e precisa da tela limpa
 }
 export function stats() { return info; }

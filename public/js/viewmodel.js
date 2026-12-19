@@ -2,10 +2,11 @@
 // Tudo vive no espaço da câmera da arma (vmScene). Ponto importante: o recuo nunca tira a mira do centro da tela.
 import * as THREE from 'three';
 import { vmScene, vmCamera, camera } from './world.js';
-import { WEAPONS, SKINS } from '../shared/weapons.js';
+import { WEAPONS, SKINS, CAMOS } from '../shared/weapons.js';
 import { clamp, damp, lerp, rand } from './state.js';
 import { Peca, caixa, osso, tubo } from './forma.js';
 import { matPintado } from './skins.js';
+import { efeitoArma, arruma } from './efeitos.js';
 import { montaArma } from './armas3d.js';
 
 export const VM = { root: new THREE.Group(), guns: new Map(), cur: -1, flash: null, flashT: 0 };
@@ -257,6 +258,7 @@ export function updateViewmodel(dt, s, time) {
     if (pente.t <= 0) { VM.root.remove(pente.o); pente.o = null; }
   }
   VM.root.updateMatrixWorld(true);
+  arruma(); if (VM.root.visible) efeitoArma(vmScene, g, CAMOS[faca ? FP.facaCm : FP.camo], dt, ads);
   poeBraco(FP.bracoD, FP.dir, PUNHO_D, _p.x + 0.12 + c * 0.05, _p.y - 0.2, _p.z + 0.46);
   if (FP.esq.visible) poeBraco(FP.bracoE, FP.esq, PUNHO_E, -0.24 + _p.x * 0.4, -0.42 + ads * 0.02, -0.06);
   vmCamera.fov = lerp(61, W.scope ? 38 : u.luneta ? 46 : 45, ads);

@@ -14,7 +14,7 @@ Assets de terceiros, todos em domínio público (CC0 1.0 Universal):
   Créditos não são obrigatórios em CC0, mas ficam aqui por gratidão aos autores.
 
   - Cenário, fuzil AR-7 "Carcará" com acessórios, luvas, uniformes e equipamentos:
-    modelados por código (public/js/forma.js, cenario.js, armas3d.js, viewmodel.js, characters.js).
+    modelados por código (public/js/forma.js, cenario.js, armas3d.js, facas.js, viewmodel.js, characters.js, efeitos.js, skins.js).
   - Estampas das skins e todas as texturas: desenhadas por código (public/js/skins.js, cenario.js).
   - Sons (tiros, passos, recarga, explosões, ambiente): sintetizados por código
     com a Web Audio API, sem nenhum arquivo de áudio.

@@ -8,8 +8,9 @@ import { A } from './assets.js';
 import * as R from './rig.js';
 import { novoAnim, anima } from './passada.js';
 import { Peca, caixa, torno, tubo, osso, esfera, normaisSuaves } from './forma.js';
-import { matPintado, matContorno } from './skins.js';
+import { matPintado, matContorno, TEMPO } from './skins.js';
 import { montaArma } from './armas3d.js';
+import { efeitoSoldado } from './efeitos.js';
 import { iniciaTombo, passoTombo, poseTombo } from './boneco.js';
 
 export const COR_INIMIGO = 0xff5a4d, COR_ALIADO = 0x2f8cff;
@@ -130,6 +131,8 @@ export function setGun(m, w) {
   m.gun = { g: m.rig.gun, tip: m.rig.gun.userData.muzzle, modelo: g };
   m.gunId = w;
 }
+// poses de vitrine e pódio: 'vence' (arma erguida e punho no ar), 'relaxa' (arma baixa, atravessada) ou null
+export function poseia(m, qual) { m.pose = qual; m.an.pose = qual; }
 // modelo e pintura da faca
 export function setKnife(m, f, fm) {
   f |= 0; fm |= 0; if (f === m.faca && fm === m.facaCm) return;
@@ -188,10 +191,11 @@ const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _esf = new THREE.Sph
 // st: {x,y,z,yaw,pitch,ps,lean,alive}, speed em m/s
 export function animateSoldier(m, st, speed, dt) {
   const rig = m.rig, u = m.mat.userData.u;
-  m.flash = Math.max(0, m.flash - dt * 11); u.clarao.value = m.flash * 0.75;
+  TEMPO.value = performance.now() / 1000 % 1000;   // no menu ninguém mais move o relógio das estampas
+  m.flash = Math.max(0, m.flash - dt * 11); u.clarao.value = Math.max(m.flash * 0.75, m.protegido ? 0.16 + 0.14 * Math.sin(performance.now() * 0.012) : 0);   // protegido ao renascer: pulsa claro, sem mexer no contorno
   if (!st.alive) return cai(m, st, dt);
   if (m.deadT > 0) {   // renasceu: devolve a arma e a pose
-    m.deadT = 0; m.tombo = m.golpe = m.prevPos = null; m.an = novoAnim(); for (const n in rig.lower) rig.lower[n].reset().play(); rig.base = null; soltaArma(m);
+    m.deadT = 0; m.tombo = m.golpe = m.prevPos = null; m.an = novoAnim(); m.an.pose = m.pose; for (const n in rig.lower) rig.lower[n].reset().play(); rig.base = null; soltaArma(m);
     const w = m.gunId; m.gunId = -1; if (w >= 0) setGun(m, w);
     m.label.visible = !!m.ally; if (rig.meshes[1]) rig.meshes[1].visible = true; u.aroForca.value = m.ally === null ? 0 : 0.85;
   }
@@ -207,6 +211,7 @@ export function animateSoldier(m, st, speed, dt) {
   m.prevPos = { x: st.x, y: st.y, z: st.z };
   if (m.saque < 1) { m.saque = Math.min(1, m.saque + step / 0.8); if (m.an.golpe > 0) m.saque = 1; m.gun?.modelo.userData.posa?.(m.saque, 'saca'); }
   anima(m.an, rig, m.root, m.body, A.soldier, st, step, chaoEm);
+  efeitoSoldado(m, step);
 }
 function cai(m, st, dt) {
   const u = m.mat.userData.u;
