@@ -19,6 +19,14 @@ PASSO A PASSO (5 minutos)
      ou do Edge. Pronto. Quem já estiver com o jogo aberto em outra sala pode
      usar o campo "Código do amigo" no menu.
 
+CELULAR TAMBÉM JOGA
+  Quem não tiver PC abre o mesmo endereço no Chrome do celular, deitado.
+  Controles: dedo na esquerda da tela = andar (empurre até o fim para correr);
+  arrastar na direita = mirar; botão vermelho grande = atirar (arraste o dedo
+  em cima dele para mirar enquanto atira); ◎ mira; ⤒ pula; ⤓ agacha;
+  R recarrega; G granada; V golpe; ⇄ troca a arma; ☰ abre o menu.
+  O celular começa no gráfico Baixo para não esquentar.
+
 SE NINGUÉM CONSEGUIR ENTRAR (o mais comum em empresa)
   a) Firewall bloqueado e sem permissão de administrador: peça para a TI
      liberar a porta TCP 3000 de entrada no PC que hospeda (e UDP 41234, que só

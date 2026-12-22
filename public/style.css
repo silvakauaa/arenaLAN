@@ -994,3 +994,37 @@ ol.trilha { list-style: none; display: flex; gap: .45rem; overflow-x: auto; padd
 #menu .filtros .f-anime { filter: saturate(1.5) brightness(1.06); }
 #menu .filtros .f-retro { filter: saturate(.7) sepia(.35) contrast(.92); box-shadow: inset 0 0 16px rgba(0,0,0,.6); }
 #menu .filtros .f-noite { filter: saturate(1.3) contrast(1.12) hue-rotate(18deg); box-shadow: inset 0 0 14px rgba(20,0,40,.6); }
+
+/* ---------- controle por toque (celular) */
+#toque { position: fixed; inset: 0; z-index: 6; touch-action: none; user-select: none; -webkit-user-select: none; }
+#toque.hide { display: none; }
+#toque .zona-olhar { position: absolute; inset: 0; }
+#toque .stick { position: absolute; width: 0; height: 0; left: 18%; top: 72%; opacity: .45; transition: opacity .15s; pointer-events: none; }
+#toque .stick.on { opacity: 1; }
+#toque .stick .base { position: absolute; left: -62px; top: -62px; width: 124px; height: 124px; border-radius: 50%;
+  border: 2px solid rgba(255, 250, 240, .55); background: radial-gradient(rgba(20, 24, 30, .15), rgba(20, 24, 30, .4)); }
+#toque .stick .pino { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%;
+  background: rgba(255, 250, 240, .85); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+#toque button { position: absolute; border-radius: 50%; border: 2px solid rgba(255, 250, 240, .6); background: rgba(22, 26, 32, .42);
+  color: #fffaf0; font: 800 18px/1 system-ui, sans-serif; width: 54px; height: 54px; padding: 0; display: grid; place-items: center;
+  -webkit-tap-highlight-color: transparent; touch-action: none; }
+#toque button.on { background: rgba(255, 194, 31, .75); border-color: #ffc21f; color: #1b1d20; transform: scale(.94); }
+#toque .b-tiro { right: 8%; bottom: 30%; width: 84px; height: 84px; font-size: 30px; background: rgba(230, 70, 55, .5); }
+#toque .b-tiro2 { left: 4%; top: 40%; width: 62px; height: 62px; font-size: 22px; background: rgba(230, 70, 55, .4); }
+#toque .b-mira { right: calc(8% + 96px); bottom: calc(30% + 40px); }
+#toque .b-pula { right: 3%; bottom: 10%; width: 64px; height: 64px; }
+#toque .b-agacha { right: calc(3% + 76px); bottom: 6%; }
+#toque .b-rec { right: calc(8% + 22px); bottom: calc(30% + 98px); }
+#toque .b-gra { right: calc(8% + 160px); bottom: calc(30% + 92px); width: 46px; height: 46px; font-size: 15px; }
+#toque .b-troca { right: 2%; top: 32%; width: 46px; height: 46px; }
+#toque .b-golpe { right: calc(3% + 150px); bottom: 6%; width: 46px; height: 46px; font-size: 15px; }
+#toque .b-menu { left: 50%; top: 8px; transform: translateX(-50%); width: 40px; height: 40px; border-radius: 10px; font-size: 18px; }
+#toque .b-menu.on { transform: translateX(-50%) scale(.94); }
+html.toque #hud [class*="dica"], html.toque #hud .dicas { display: none !important; }
+html.toque body { touch-action: none; overscroll-behavior: none; }
+/* no celular a munição sobe para o canto de cima, longe dos botões, e o placar desce um pouco para o botão de menu */
+html.toque #bottomRight { top: 4.6rem; bottom: auto; right: .6rem; transform: scale(.62); transform-origin: top right; }
+html.toque #bottomRight #armas, html.toque #bottomRight #wName { display: none; }
+html.toque #hpBox { transform: scale(.75); transform-origin: bottom left; }
+html.toque #hint { display: none !important; }
+#toque .b-menu { top: auto; bottom: 8px; }

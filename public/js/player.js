@@ -14,6 +14,7 @@ import { criaFiltro } from './mouse.js';
 
 const me = G.me;
 export const keys = {};
+export const toque = { f: 0, s: 0 };   // joystick do celular (analógico, -1 a 1)
 export const W = {
   slots: [], cur: 0, nextShot: 0, reloadStart: 0, reloadEnd: 0, reloadSlot: -1, reloadEmpty: false, reloadSfx: 0,
   switchStart: -9, switchDur: 0.4, inspectStart: -9, trigger: false, aimHeld: false, adsK: 0, burst: 0, lastFire: -9,
@@ -89,6 +90,21 @@ addEventListener('mousemove', e => {
   me.pitch = clamp(me.pitch - my * k * (S.invertY ? -1 : 1), -1.5, 1.5);
   W.lookDX += mx; W.lookDY += my;
 });
+// ações para o controle de toque (toque.js)
+export function olhaToque(dx, dy) {
+  if (!me.alive || G.killcam) return;
+  const zoom = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(baseVFov()) / 2);
+  const k = 0.0042 * S.sens * lerp(1, S.adsSens * zoom, W.adsK);
+  me.yaw -= dx * k; me.pitch = clamp(me.pitch - dy * k, -1.5, 1.5);
+}
+export const acao = {
+  atira(v) { if (v && active()) { W.trigger = true; W.semiReady = true; W.clique = t(); tryFire(); } else if (!v) { W.trigger = false; W.semiReady = true; if (!W.rajada) W.burst = 0; } },
+  mira() { if (!active()) return; if (naFaca()) melee(true); else W.aimHeld = !W.aimHeld; },
+  pula() { puloEm = t(); }, agacha() { if (active()) onCrouch(); }, recarrega() { if (active()) reload(); },
+  granada() { if (active()) throwNade(); }, golpe() { if (active()) melee(); },
+  troca() { if (active() && W.slots.length) switchTo((W.cur + 1) % W.slots.length); },
+  corre(v) { keys[S.keys.correr] = v; },
+};
 // liberação do pointer lock zera as teclas
 document.addEventListener('pointerlockchange', () => { filtro.prende(performance.now()); if (!document.pointerLockElement) { for (const k in keys) keys[k] = false; W.trigger = false; W.aimHeld = false; } });
 
@@ -289,11 +305,11 @@ export function updatePlayer(dt) {
   post.damage = damp(post.damage, me.alive ? clamp((50 - me.hp) / 50, 0, 1) * 0.7 : 0, 3, dt);
 
   // --- intenção de movimento
-  const f = act ? (keys[S.keys.frente] ? 1 : 0) - (keys[S.keys.tras] ? 1 : 0) : 0;
-  const s = act ? (keys[S.keys.direita] ? 1 : 0) - (keys[S.keys.esquerda] ? 1 : 0) : 0;
+  const f = act ? clamp((keys[S.keys.frente] ? 1 : 0) - (keys[S.keys.tras] ? 1 : 0) + toque.f, -1, 1) : 0;
+  const s = act ? clamp((keys[S.keys.direita] ? 1 : 0) - (keys[S.keys.esquerda] ? 1 : 0) + toque.s, -1, 1) : 0;
   const sy = Math.sin(me.yaw), cy = Math.cos(me.yaw);
   let wx = -sy * f + cy * s, wz = -cy * f - sy * s;
-  const L = Math.hypot(wx, wz); if (L > 0) { wx /= L; wz /= L; }
+  const L = Math.hypot(wx, wz); if (L > 1) { wx /= L; wz /= L; }
   // impulso: arrancada curta para onde as teclas apontam (ou para a frente), uma vez a cada 3,5 s; também vale no ar
   if (now - querImpulso < 0.12 && act && me.alive && !me.mantle && me.ps !== 2 && now >= (me.impulsoCool || 0)) {
     querImpulso = -9; me.impulso = 0.17; me.impulsoCool = now + 3.5; me.impulsoDir = L > 0 ? { x: wx, z: wz } : { x: -sy, z: -cy };

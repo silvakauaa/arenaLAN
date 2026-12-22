@@ -18,6 +18,7 @@ import { passoRetratos } from './retratos.js';
 import { updateObjectives } from './objectives.js';
 import { updateKillcam } from './killcam.js';
 import { showMenu, hideMenu, currentLoadout, menuOpen } from './menu.js';
+import { ehToque, iniciaToque } from './toque.js';
 import { VM } from './viewmodel.js';
 import './progression.js';
 import './passe.js';
@@ -42,8 +43,14 @@ function applyMap(m) {
 }
 function lock() {
   if (G.test) return;
+  if (ehToque) {   // celular: sem pointer lock; tela cheia deitada e o controle de toque assume
+    G.locked = true;
+    try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch { /* navegador sem tela cheia */ }
+    return;
+  }
   prendePonteiro(renderer.domElement);
 }
+iniciaToque({ abreMenu: () => { G.locked = false; showMenu(true); } });
 
 on('play', () => {
   AU.initAudio();
