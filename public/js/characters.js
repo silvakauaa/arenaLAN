@@ -89,6 +89,8 @@ export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   corpo(!vitrine, skin);   // a outra versão já fica pronta: aproximar-se de alguém não engasga
   const aura = comAura ? rig.meshes.at(-1) : null, contorno = vitrine ? null : rig.meshes[1]; if (aura) aura.renderOrder = 4;
   rig.meshes[0].castShadow = rig.meshes[0].receiveShadow = true;
+  // proporção de personagem: cabeça um pouco maior e luvas menos quadradas (o esqueleto não anima escala)
+  if (!skin.anime) { rig.bones.Head?.scale.setScalar(1.12); for (const s of ['hand_l', 'hand_r']) rig.bones[s]?.scale.setScalar(0.88); }
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body); body.add(rig.root);
   const label = nameSprite(name || '', team ? (ally ? 0x9cc9ff : TEAM_COLORS[team]) : PLAYER_COLORS[colorIdx] ?? 0xffffff); label.visible = !!ally; root.add(label);

@@ -1,0 +1,46 @@
+ARENA LAN - Como jogar na empresa
+=================================
+
+O QUE LEVAR
+  A pasta dist inteira (ArenaLAN.exe, LEIA-ME.txt, CREDITOS.txt) num pendrive
+  ou no Drive. Só UM computador precisa do .exe: o que vai hospedar.
+  Os outros jogam pelo navegador (Chrome ou Edge), sem instalar nada.
+
+PASSO A PASSO (5 minutos)
+  1. No PC que hospeda (de preferência ligado no cabo, o mais forte da sala):
+     dois cliques em ArenaLAN.exe.
+     - Se aparecer "O Windows protegeu o computador": Mais informações >
+       Executar assim mesmo.
+     - Se o Firewall perguntar: marque "Redes privadas" (e "Redes públicas" se a
+       rede da empresa for marcada como pública) e clique em Permitir.
+  2. A janela preta mostra "Amigos na LAN: http://10.x.x.x:3000" e o código da
+     sala. Deixe a janela aberta o tempo todo.
+  3. Os outros digitam esse endereço (http://10.x.x.x:3000) na barra do Chrome
+     ou do Edge. Pronto. Quem já estiver com o jogo aberto em outra sala pode
+     usar o campo "Código do amigo" no menu.
+
+SE NINGUÉM CONSEGUIR ENTRAR (o mais comum em empresa)
+  a) Firewall bloqueado e sem permissão de administrador: peça para a TI
+     liberar a porta TCP 3000 de entrada no PC que hospeda (e UDP 41234, que só
+     serve para a sala aparecer sozinha na lista; sem ela o endereço funciona).
+  b) Wi-Fi de visitante ou corporativo com "isolamento de clientes" (os
+     computadores não se enxergam): a saída mais rápida é uma rede só de vocês.
+     - No notebook que hospeda: Configurações > Rede e Internet > Hotspot móvel
+       > Ligar. Todo mundo conecta nesse Wi-Fi e abre o endereço novo que a
+       janela preta mostrar (feche e abra o ArenaLAN.exe depois de ligar o
+       hotspot). O Windows aceita até 8 aparelhos no hotspot.
+     - Ou o roteador do celular: todos no mesmo hotspot, o mesmo esquema.
+  c) Antivírus da empresa apagou o .exe: peça para a TI liberar o arquivo, ou
+     hospede de um notebook pessoal ligado no hotspot do item b.
+  d) Para testar antes: no PC que hospeda abra http://localhost:3000; num
+     segundo PC abra http://IP-DO-HOST:3000. Se o segundo não abrir, é o item a
+     ou b.
+
+DICAS PARA A PARTIDA
+  - Quem tiver notebook fraco: Esc > Ajustes > Imagem > Baixo ou Médio.
+  - Primeira partida: modo Treino ou Todos contra todos na Laje das Pipas, para
+    todo mundo pegar os controles. Depois Mata-mata em equipe ou Infectado.
+  - Dá para completar a sala com bots no menu, se faltar gente.
+  - O progresso (skins, níveis) fica salvo no navegador de cada um.
+  - Controles principais: WASD anda, Shift corre, Espaço pula, C agacha,
+    botão direito mira, R recarrega, G granada, 3 faca, Tab placar, Esc menu.

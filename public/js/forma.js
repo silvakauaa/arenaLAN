@@ -56,8 +56,11 @@ export function almofada(w, h, d, r = 0.02, afina = [1, 1], seg = 2) {
 export function perfil(pts, largura, chanfro = 0.004, furos = []) {
   const sh = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
   for (const f of furos) sh.holes.push(new THREE.Path(f.map(p => new THREE.Vector2(p[0], p[1]))));
+  // peças grossas ganham quina arredondada (3 faixas) e um chanfro maior: tira a cara de chapa recortada
+  const grossa = largura >= 0.012 && chanfro > 0;
+  if (grossa) chanfro = Math.min(chanfro * 1.6, largura * 0.36);
   const g = new THREE.ExtrudeGeometry(sh, { depth: Math.max(1e-4, largura - 2 * chanfro), bevelEnabled: chanfro > 0, bevelThickness: chanfro,
-    bevelSize: chanfro, bevelOffset: -chanfro, bevelSegments: 1, steps: 1, curveSegments: 6 });
+    bevelSize: chanfro, bevelOffset: -chanfro, bevelSegments: grossa ? 3 : 1, steps: 1, curveSegments: 6 });
   g.translate(0, 0, -(largura - 2 * chanfro) / 2);
   g.rotateY(Math.PI / 2);
   g.deleteAttribute('uv');

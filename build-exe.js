@@ -76,6 +76,6 @@ fs.writeFileSync(path.join(DIST, 'arena-config.json'), JSON.stringify({
   porta: 3000, bots: 6, dificuldade: 'normal', modo: 'rotacao', mapa: 'rotacao',
   tempoPartida: 0, limiteAbates: 25, limiteEquipe: 75, abrirNavegador: true, anunciarNaRede: true, tickHz: 30,
 }, null, 2));
-for (const f of ['LEIA-ME.txt', 'CREDITOS.txt']) if (fs.existsSync(path.join(ROOT, f))) fs.copyFileSync(path.join(ROOT, f), path.join(DIST, f));
+for (const f of ['LEIA-ME.txt', 'CREDITOS.txt', 'JOGAR-NA-EMPRESA.txt']) if (fs.existsSync(path.join(ROOT, f))) fs.copyFileSync(path.join(ROOT, f), path.join(DIST, f));
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\nPronto: ${exe} (${(fs.statSync(exe).size / 1048576).toFixed(0)} MB)`);

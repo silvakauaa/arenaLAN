@@ -24,10 +24,19 @@ MODOS (rodam em sequência; dá para fixar um no arena-config.json)
                         por segundo para o time dono. 200 pontos vencem.
   Confirmação           cada abate derruba uma plaqueta: pegue as dos
                         inimigos para pontuar e as dos aliados para negar.
+  Infectado             quem morre vira zumbi de faca; sobreviva até o tempo acabar.
+  Só Faca               todo mundo na faca, 20 abates vencem.
+  Treino                alvos que andam e não atiram de volta, com painel de precisão.
+
 MAPAS
   Cais da Garoupa (porto: farol, balsa com passadiço, armazéns e guindaste)
   Feira do Caju (largo com coreto, torre e barracas)
   Laje das Pipas (terraço pequeno e frenético, bom para 4 a 8 jogadores)
+  Pátio dos Contêineres (corredor de contêineres, pontes de tábua e guindastes)
+  Ladeira do Pelô (sobrados coloridos e a igrejinha no meio)
+
+JOGAR NA EMPRESA OU EM QUALQUER REDE
+  Veja o arquivo JOGAR-NA-EMPRESA.txt.
 
 CONTROLES (todos podem ser trocados em Ajustes > Teclas)
   WASD mover · Shift correr (toque 2x correndo: corrida tática)
