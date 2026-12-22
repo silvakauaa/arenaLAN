@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, camera } from './world.js';
 import { PLAYER_COLORS, TEAM_COLORS, WORLD } from '../shared/map.js';
 import { WEAPONS, SKINS } from '../shared/weapons.js';
-import { hex } from './state.js';
+import { hex, G } from './state.js';
 import { A } from './assets.js';
 import * as R from './rig.js';
 import { novoAnim, anima } from './passada.js';
@@ -73,13 +73,15 @@ export function bonecoParado(sk) {
   const skin = SKINS[sk] || SKINS[0];
   return new THREE.Mesh(corpo(true, skin), roupa(skin, skin.cols[2] ?? skin.cols[1] ?? 0xffb52e, true));
 }
+const COR_ZUMBI = 0x6dff3a, AURA_ZUMBI = [0xe2ff8a, 0x2fd94f];
 // ally: true = aliado (azul), false = inimigo (coral), null = vitrine do menu (sem contorno nem nome)
 export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   const skin = SKINS[sk] || SKINS[0], vitrine = ally === null;
-  const lado = vitrine ? skin.cols[2] ?? skin.cols[1] ?? 0xffb52e : ally ? COR_ALIADO : COR_INIMIGO;
+  const zumbi = !vitrine && G.mode === 'inf' && team === 2;   // Infectado: zumbi brilha verde, com aura de gosma, qualquer que seja a skin
+  const lado = vitrine ? skin.cols[2] ?? skin.cols[1] ?? 0xffb52e : zumbi ? COR_ZUMBI : ally ? COR_ALIADO : COR_INIMIGO;
   const mat = roupa(skin, lado, vitrine);
-  const comAura = skin.aura && preset().particles > 0.5;   // no Baixo não há aura
-  const rig = R.createRig(A.soldier, corpo(vitrine, skin), [mat, ...(vitrine ? [] : [matContorno(lado)]), ...(comAura ? [matAura(skin.aura)] : [])]);
+  const auraCor = zumbi ? AURA_ZUMBI : skin.aura, comAura = auraCor && preset().particles > 0.5;   // no Baixo não há aura
+  const rig = R.createRig(A.soldier, corpo(vitrine, skin), [mat, ...(vitrine ? [] : [matContorno(lado)]), ...(comAura ? [matAura(auraCor, zumbi ? 'gosma' : skin.estiloAura)] : [])]);
   corpo(!vitrine, skin);   // a outra versão já fica pronta: aproximar-se de alguém não engasga
   const aura = comAura ? rig.meshes.at(-1) : null, contorno = vitrine ? null : rig.meshes[1]; if (aura) aura.renderOrder = 4;
   rig.meshes[0].castShadow = rig.meshes[0].receiveShadow = true;

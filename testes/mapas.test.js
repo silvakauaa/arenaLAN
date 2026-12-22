@@ -75,6 +75,11 @@ for (const { id, name } of M.MAP_LIST) {
       assert.deepEqual(fora, [], `${txt} ${fora.join(' ')}`);
     }
   });
+  test(`${name}: as escadas sobem de verdade, sem prender no último degrau`, () => {
+    const nos = usa().waypoints.map(ponto), perto = (a, b) => b.y - a.y > 1 && Math.hypot(a.x - b.x, a.z - b.z) < 14;
+    const tops = nos.filter(b => b.y > 2.2 && nos.some(a => perto(a, b) && anda(a, b)));
+    assert.ok(tops.length >= 6, `só ${tops.length} lugares altos alcançados direto de baixo`);
+  });
   test(`${name}: nenhum time nasce na mira do outro`, () => {
     const w = usa(), ruins = [];
     for (const a of w.teamSpawns[1].map(ponto)) for (const b of w.teamSpawns[2].map(ponto))

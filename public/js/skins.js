@@ -358,32 +358,67 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
   m.customProgramCacheKey = () => 'pintado';
   return m;
 }
-// Aura das lendárias: uma casca fina em volta do corpo com chamas de ruído subindo. Respeita a profundidade: não aparece através de parede.
+// Aura das lendárias: uma casca fina em volta do corpo, com o desenho de cada estilo. Respeita a profundidade (não aparece através de parede).
+// estilos: chama (sobe em labaredas) | raio (faíscas elétricas que piscam) | gosma (escorre para baixo) | aneis (faixas de luz subindo)
+//          galaxia (poeira de estrelas que cintila) | fumaca (névoa densa que gira) | cristal (facetas que brilham com o olhar)
+// grossura e escala: o corpo usa 4,5 cm e ruído em metros; as luvas da 1ª pessoa usam uma casca de milímetros e ruído mais fino.
+export const ESTILOS_AURA = ['chama', 'raio', 'gosma', 'aneis', 'galaxia', 'fumaca', 'cristal'];
 const auras = new Map();
-export function matAura([dentro, fora]) {
-  const k = dentro + '|' + fora; if (auras.has(k)) return auras.get(k);
+export function matAura([dentro, fora], estilo = 'chama', grossura = 0.045, escala = 1) {
+  const k = dentro + '|' + fora + '|' + estilo + '|' + grossura; if (auras.has(k)) return auras.get(k);
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending,
-    uniforms: { tempo: TEMPO, dentro: { value: new THREE.Color(dentro) }, fora: { value: new THREE.Color(fora) } },
-    vertexShader: `attribute vec3 suave; varying vec3 vN, vV, vM;
+    uniforms: { tempo: TEMPO, dentro: { value: new THREE.Color(dentro) }, fora: { value: new THREE.Color(fora) }, grossura: { value: grossura }, escala: { value: escala },
+      estilo: { value: Math.max(0, ESTILOS_AURA.indexOf(estilo)) } },
+    vertexShader: `attribute vec3 suave; uniform float grossura, escala; varying vec3 vN, vV, vM;
       #include <common>
       #include <skinning_pars_vertex>
       void main(){
         #include <skinbase_vertex>
-        vec3 transformed = position + suave * 0.045; vec3 objectNormal = suave;
+        vec3 transformed = position + suave * grossura; vec3 objectNormal = suave;
         #include <skinnormal_vertex>
         #include <skinning_vertex>
-        vec4 mv = modelViewMatrix * vec4(transformed, 1.0); vM = position; vN = normalize(normalMatrix * objectNormal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv;
+        vec4 mv = modelViewMatrix * vec4(transformed, 1.0); vM = position * escala; vN = normalize(normalMatrix * objectNormal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `uniform float tempo; uniform vec3 dentro, fora; varying vec3 vN, vV, vM;
+    fragmentShader: `uniform float tempo, estilo; uniform vec3 dentro, fora; varying vec3 vN, vV, vM;
       ${RUIDO}
       void main(){
         float d = max(0.0, dot(normalize(vN), normalize(vV)));
-        float n = snoise(vec3(vM.x * 5.0, vM.y * 3.2 - tempo * 1.5, vM.z * 5.0)) * 0.65 + snoise(vec3(vM.x * 11.0, vM.y * 7.0 - tempo * 2.6, vM.z * 11.0)) * 0.35;
         float borda = smoothstep(0.02, 0.32, d) * (1.0 - smoothstep(0.32, 0.85, d));
-        float a = borda * smoothstep(-0.25, 0.75, n);
+        int e = int(estilo + 0.5); float a = 0.0, quente = 0.0;
+        if (e == 1) {          // raio: linhas finas onde o ruído cruza zero, sorteadas a cada instante
+          float q = floor(tempo * 14.0);
+          float n = snoise(vec3(vM.x * 6.0 + q * 1.7, vM.y * 6.0, vM.z * 6.0 - q));
+          float linha = 1.0 - smoothstep(0.0, 0.09, abs(n));
+          float pisca = step(0.35, fract(sin(q * 12.9898) * 43758.55));
+          a = borda * linha * (0.35 + pisca) + borda * 0.12; quente = linha;
+        } else if (e == 2) {   // gosma: bolhas grossas que escorrem devagar
+          float n = snoise(vec3(vM.x * 4.0, vM.y * 2.2 + tempo * 0.7, vM.z * 4.0)) * 0.7 + snoise(vec3(vM.x * 9.0, vM.y * 5.0 + tempo * 1.3, vM.z * 9.0)) * 0.3;
+          a = smoothstep(0.0, 0.45, d) * (1.0 - smoothstep(0.55, 0.95, d)) * smoothstep(0.05, 0.4, n); quente = smoothstep(0.3, 0.7, n);
+        } else if (e == 3) {   // anéis: faixas horizontais subindo pelo corpo
+          float f = fract(vM.y * 2.4 - tempo * 0.55 + snoise(vec3(vM.xz * 2.0, tempo * 0.2)) * 0.08);
+          float faixa = smoothstep(0.0, 0.08, f) * (1.0 - smoothstep(0.12, 0.3, f));
+          a = borda * (faixa * 1.2 + 0.1); quente = faixa;
+        } else if (e == 4) {   // galáxia: névoa fraca e pontos que cintilam
+          float neb = snoise(vec3(vM * 3.0 + vec3(0.0, tempo * 0.15, 0.0))) * 0.5 + 0.5;
+          vec3 c = floor(vM * 26.0); float h = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.55);
+          float est = step(0.93, h) * (0.5 + 0.5 * sin(tempo * (3.0 + h * 6.0) + h * 40.0));
+          a = borda * (neb * 0.35 + est * 1.6); quente = est;
+        } else if (e == 5) {   // fumaça: névoa grossa que gira em volta do corpo
+          float ang = atan(vM.z, vM.x);
+          float n = snoise(vec3(cos(ang + tempo * 0.4) * 2.0, vM.y * 2.5 - tempo * 0.35, sin(ang + tempo * 0.4) * 2.0)) * 0.6 + snoise(vec3(vM * 6.0 + tempo * 0.2)) * 0.4;
+          a = smoothstep(0.0, 0.5, d) * (1.0 - smoothstep(0.5, 1.0, d)) * smoothstep(-0.3, 0.6, n) * 0.75; quente = smoothstep(0.4, 0.9, n) * 0.5;
+        } else if (e == 6) {   // cristal: células que acendem conforme o ângulo de quem olha
+          vec3 c = floor(vM * 9.0); float h = fract(sin(dot(c, vec3(7.1, 113.3, 41.7))) * 9831.7);
+          float brilho = pow(0.5 + 0.5 * sin(h * 30.0 + d * 12.0 + tempo * 1.2), 6.0);
+          a = borda * (brilho * 1.4 + 0.12); quente = brilho;
+        } else {               // chama
+          float n = snoise(vec3(vM.x * 5.0, vM.y * 3.2 - tempo * 1.5, vM.z * 5.0)) * 0.65 + snoise(vec3(vM.x * 11.0, vM.y * 7.0 - tempo * 2.6, vM.z * 11.0)) * 0.35;
+          a = borda * smoothstep(-0.25, 0.75, n); quente = smoothstep(0.35, 0.9, a);
+        }
+        a = clamp(a, 0.0, 1.0);
         if (a < 0.01) discard;
-        gl_FragColor = vec4(mix(fora, dentro, smoothstep(0.35, 0.9, a)) * a * 0.95, a);
+        gl_FragColor = vec4(mix(fora, dentro, clamp(quente, 0.0, 1.0)) * a * 0.95, a);
         #include <colorspace_fragment>
       }`,
   });

@@ -374,11 +374,12 @@ function buildLaje() {
   gira(s => {
     // --- puxadinho: cômodo com três portas, janela e laje em cima
     const x0 = 5, x1 = 13, z0 = 6.4, z1 = 13, e = 0.35, c = s > 0 ? 0xe3b9a0 : 0xa9c9b8, H = LAJE - 0.22, p = (a, b, h0, h1) => [s * a, s * b, h0, h1];
+    // a laje vem antes das paredes: senão o último degrau da escada prende no topo delas
+    bx(s * x0, H, s * z0, s * x1, LAJE, s * z1, 0xd8ccb2, 'concreto', 'concreto');
     parede('x', s * x0, s * x1, s * z0, s * (z0 + e), 0, H, [p(6.4, 8.4, 0, 2.3), p(10.2, 12, 1.0, 2.0)], c);
     parede('x', s * x0, s * x1, s * (z1 - e), s * z1, 0, H, [p(9.4, 11.2, 0, 2.3), p(6, 7.6, 1.0, 2.0)], c);
     parede('z', s * (z0 + e), s * (z1 - e), s * x0, s * (x0 + e), 0, H, [p(8.2, 9.9, 0, 2.3)], c);
     parede('z', s * (z0 + e), s * (z1 - e), s * (x1 - e), s * x1, 0, H, [p(8.6, 10.4, 0, 2.3)], c);
-    bx(s * x0, H, s * z0, s * x1, LAJE, s * z1, 0xd8ccb2, 'concreto', 'concreto');
     detail.push({ t: 'puxadinho', s, x0, x1, z0, z1, h: H, c, portas: [['x', 6.4, 8.4, z0, -1], ['x', 9.4, 11.2, z1, 1], ['z', 8.2, 9.9, x0, -1], ['z', 8.6, 10.4, x1, 1]] });
     caixote(s * 6.1, s * 7.5, 0.95, 1.0); peca('sofa', s * 9.2, s * 9.2, 1.9, 0.8, 0.9, 'madeira', { s });
     // laje de cima: mureta baixa dos lados, caixa d'água e engradados

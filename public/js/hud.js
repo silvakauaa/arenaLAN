@@ -127,15 +127,23 @@ on('hm', m => {
   const h = $('hit');
   h.className = m.k ? 'kill show' : m.p === 'head' ? 'head show' : 'show';
   hitT = G.nowS + (m.k ? 0.16 : 0);
-  hitSfx(m.k ? 'kill' : m.p === 'head' ? 'head' : 'body');
-  if (S.dmgNumbers) {
-    const d = document.createElement('div');
-    d.className = 'dmgnum' + (m.p === 'head' ? ' head' : '');
-    d.textContent = m.d;
-    d.style.left = `calc(50% + ${26 + Math.random() * 30}px)`; d.style.top = `calc(50% - ${26 + Math.random() * 25}px)`;
-    $('hud').appendChild(d); setTimeout(() => d.remove(), 700);
-  }
+  hitSfx(m.k ? 'kill' : m.p === 'head' ? 'head' : 'body', m.k ? 1 + Math.min(4, G.nowS - abateEm < 4.5 ? seguidos : 0) * 0.07 : 1);   // abates seguidos sobem o tom
+  if (m.k) { const p = $('killPulse'); p.className = m.p === 'head' ? 'head' : ''; replay(p); }
+  if (S.dmgNumbers) somaDano(m);
 });
+// números de dano: os acertos seguidos no mesmo alvo viram um número só, que cresce e pula a cada acerto
+let danoAlvo = null;
+function somaDano(m) {
+  const agora = G.nowS;
+  if (!danoAlvo || danoAlvo.v !== m.v || agora - danoAlvo.t > 0.9 || !danoAlvo.el.isConnected) {
+    const d = document.createElement('div');
+    d.style.left = `calc(50% + ${30 + Math.random() * 26}px)`; d.style.top = `calc(50% - ${30 + Math.random() * 20}px)`;
+    $('hud').appendChild(d); danoAlvo = { v: m.v, soma: 0, el: d, cab: false };
+  }
+  const a = danoAlvo; a.soma += m.d; a.t = agora; a.cab ||= m.p === 'head';
+  a.el.textContent = a.soma; a.el.className = 'dmgnum' + (a.cab ? ' head' : '') + (m.k ? ' kill' : '') + (a.soma >= 100 ? ' grande' : '');
+  replay(a.el); clearTimeout(a.fim); a.fim = setTimeout(() => a.el.remove(), 900);
+}
 // XP: uma soma só, que cresce enquanto os pontos chegam juntos
 let xpSum = 0, xpAt = -9;
 on('xp', m => {
@@ -165,7 +173,7 @@ on('levelup', m => sticker(`Nível ${m.lvl}`, m.items.length ? 'Liberou ' + m.it
 on('missao', m => sticker('Missão cumprida', `${m.name}, +${m.xp} XP`, true));
 on('maestria', m => sticker(`Maestria ${m.lvl}`, `${m.W.name}${m.camo ? `: pintura ${m.camo.name}` : ''}, +${m.xp} XP`, true));
 // Ao começar, diz em uma linha o que fazer para vencer
-const OBJETIVO = { ffa: n => `Primeiro a ${n} abates vence`, tdm: n => `Primeira equipe a ${n} abates vence`, dom: n => `Fique nas bandeiras A, B e C até somar ${n}`, kc: n => `Pegue a plaqueta de quem cair, até somar ${n}`, gg: () => 'Cada abate troca a sua arma' };
+const OBJETIVO = { ffa: n => `Primeiro a ${n} abates vence`, tdm: n => `Primeira equipe a ${n} abates vence`, dom: n => `Fique nas bandeiras A, B e C até somar ${n}`, kc: n => `Pegue a plaqueta de quem cair, até somar ${n}`, gg: () => 'Cada abate troca a sua arma', inf: () => (G.team === 2 ? 'Você é zumbi: pegue todo mundo na faca' : 'Sobreviva até o tempo acabar. Zumbi pega na faca!'), faca: n => `Só faca. Primeiro a ${n} abates vence. Botão direito: golpe forte` };
 on('mapready', () => { queue.length = 0; stickerEnd = 0; if (G.joined) sticker(G.modeName, OBJETIVO[G.mode]?.(G.lim) || '', true); });
 
 export function feed(html, cls = '') {
@@ -183,6 +191,7 @@ function nameTag(id) {
 }
 let killerId = 0, killedAt = 0, seguidos = 0, abateEm = -9, sequencia = 0, hpAntes = 100, recIni = 0, recFim = 0;
 on('kill', m => {
+  if (m.pz) { if (m.v === G.myId) { killerId = 0; killedAt = G.nowS; $('deathby').innerHTML = '<span><small>Infectado!</small> Você é o paciente zero</span>'; } return; }
   const self = m.k === m.v, gun = gunSvg(killIconId(m.w, WEAPONS, rosterEntry(m.k)?.[24]));
   feed(`${self ? '' : nameTag(m.k)}${gun}${m.hd ? icon('mira', 'hs') : ''}${nameTag(m.v)}`, m.k === G.myId || m.v === G.myId ? 'me' : '');
   if (m.k === G.myId && !self) {
@@ -238,7 +247,7 @@ export function renderBoard(title) {
     `<tr class="${r[0] === G.myId ? 'me' : ''} ${r[8] || G.endInfo ? '' : 'dead'}"><td>${G.teams ? '' : `<span class="dot" style="--c:${hex(PLAYER_COLORS[r[2]])}"></span>`}${foto(r[19], 'mini', G.teams ? teamCol(r[14]) : hex(PLAYER_COLORS[r[2]]))}${esc(r[1])}</td>` +
     `${gg ? `<td>${Math.min(r[22] + 1, GUNGAME.length)}/${GUNGAME.length}</td>` : ''}<td>${r[17]}</td><td>${r[10]}</td><td>${r[11]}</td><td>${r[12] ? 'bot' : r[21] | 0}</td></tr>`).join('')}</table>`;
   const my = G.team || 1;
-  put('boardBody', G.teams ? [my, 3 - my].map(tm => `<div class="teamcol"><h3 style="--c:${teamCol(tm)}"><span>${TEAM_NAMES[tm]}</span><span>${G.teamScore[tm]}</span></h3>${table(rows.filter(r => r[14] === tm))}</div>`).join('')
+  put('boardBody', G.teams ? [my, 3 - my].map(tm => `<div class="teamcol"><h3 style="--c:${teamCol(tm)}"><span>${(G.tn || TEAM_NAMES)[tm]}</span><span>${G.teamScore[tm]}</span></h3>${table(rows.filter(r => r[14] === tm))}</div>`).join('')
     : `<div class="teamcol">${table(rows)}</div>`);
 }
 
@@ -363,7 +372,7 @@ export function updateHud(dt) {
   // placar com Tab / fim de partida
   const board = $('board'), tab = !!keys[S.keys.placar];
   board.classList.toggle('hide', !(G.endInfo || tab));
-  if (!G.endInfo && tab) { board.className = ''; renderBoard(`<h2>${esc(G.modeName)}</h2><p>${esc(WORLD.name)}, ${G.mode === 'gg' ? 'passe por todas as armas' : `até ${G.lim}`}</p>`); }
+  if (!G.endInfo && tab) { board.className = ''; renderBoard(`<h2>${esc(G.modeName)}</h2><p>${esc(WORLD.name)}, ${G.mode === 'gg' ? 'passe por todas as armas' : G.mode === 'inf' ? 'sobreviva até o tempo acabar' : `até ${G.lim}`}</p>`); }
   $('net').classList.toggle('hide', G.ping < 90); put('net', `Ping alto: ${G.ping} ms`);
   // F3
   $('fps').classList.toggle('hide', !S.showFps);

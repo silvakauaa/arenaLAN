@@ -48,10 +48,14 @@ const MODES = {
   dom: { name: 'Dominação', teams: true, limit: 200, time: 540 },
   kc: { name: 'Confirmação', teams: true, limit: 50, time: 480 },
   gg: { name: 'Corrida Armada', teams: false, limit: GUNGAME.length, time: 480 },
+  inf: { name: 'Infectado', teams: true, limit: 999, time: 240, nomes: ['', 'Sobreviventes', 'Infectados'] },   // quem morre para um zumbi vira zumbi
+  faca: { name: 'Só Faca', teams: false, limit: Number(argVal('limite') || 20), time: 300 },
 };
+const SO_FACA = p => mode === 'faca' || (mode === 'inf' && p.team === 2);   // zumbis e o modo Só Faca: faca e mais nada
+const nomeTime = t => (MODES[mode].nomes || TEAM_NAMES)[t];
 const modeList = (() => {
   const m = String(argVal('modo') || cfg.modo || 'rotacao');
-  return m === 'rotacao' ? ['tdm', 'gg', 'dom', 'ffa', 'kc'] : m.split(',').filter(x => MODES[x]);
+  return m === 'rotacao' ? ['tdm', 'gg', 'inf', 'dom', 'ffa', 'faca', 'kc'] : m.split(',').filter(x => MODES[x]);
 })();
 const mapList = (() => {
   const m = String(argVal('mapa') || cfg.mapa || 'rotacao');
@@ -189,7 +193,7 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 let nivel = DIFF;                 // dificuldade dos bots; quem joga sozinho pode trocar no menu
 let rot = 0, mode = modeList[0], state = 'play', matchEnd = 0, endAt = 0, firstBlood = false;
 let teamScore = [0, 0, 0], flags = [], tags = [], nades = [], smokes = [], mortars = [], reveals = [], fxLog = [];
-let domTick = 0;
+let domTick = 0, inicioPartida = 0;
 let vote = null;                  // votação da próxima partida: { opts: [{ mode, map }], by: Map(id -> opção) }
 const limbo = new Map();          // token -> placar de quem caiu, para devolver na reconexão
 const BOT_NAMES = ['Recapagem', 'Alinhamento', 'Balanceamento', 'Calibragem', 'Rodízio', 'Válvula', 'Banda', 'Carcaça',
@@ -238,7 +242,7 @@ function makeGun(p, w) {
 }
 // Armas do momento: primária, secundária e faca; na Corrida Armada, só a do passo atual e a faca.
 function loadGuns(p) {
-  const list = mode === 'gg' ? [GUNGAME[Math.min(p.step, GUNGAME.length - 1)]] : [p.lo.p, p.lo.s];
+  const list = SO_FACA(p) ? [] : mode === 'gg' ? [GUNGAME[Math.min(p.step, GUNGAME.length - 1)]] : [p.lo.p, p.lo.s];
   if (!list.includes(KNIFE)) list.push(KNIFE);
   p.guns = list.map(w => makeGun(p, w));
   p.cur = 0;
@@ -246,7 +250,7 @@ function loadGuns(p) {
 function equip(p) {
   if (p.nextLo) { p.lo = p.nextLo; p.nextLo = null; }
   loadGuns(p);
-  p.nadeCount = mode === 'gg' ? 0 : GRENADES[p.lo.g].count;
+  p.nadeCount = mode === 'gg' || SO_FACA(p) ? 0 : GRENADES[p.lo.g].count;
 }
 const gunList = p => p.guns.map(g => [g.w, g.mag, g.res]);
 function gunOf(p, w) { return p.guns.find(g => g.w === w); }
@@ -263,6 +267,8 @@ function setStep(p, step) {
 // ---------- Times
 function assignTeam(p) {
   if (!MODES[mode].teams) { p.team = 0; return; }
+  if (mode === 'inf') { p.team = now() - inicioPartida > 25 ? 2 : 1; contaInfectados(); return; }   // chegou tarde: entra como zumbi
+  if (escolhaTime(p)) { p.team = escolhaTime(p); return; }
   const n = [0, 0, 0];
   for (const o of players.values()) if (o !== p && o.team) n[o.team]++;
   p.team = n[1] <= n[2] ? 1 : 2;
@@ -271,10 +277,44 @@ function balanceTeams() {
   const list = [...players.values()];
   if (!MODES[mode].teams) { for (const p of list) p.team = 0; return; }
   // humanos primeiro, alternando; depois bots completam
+  if (mode === 'inf') {   // todos começam sobreviventes; um sorteado é o paciente zero
+    for (const p of list) p.team = 1;
+    const z = pick(list); if (z) z.team = 2;
+    contaInfectados(); return;
+  }
   let i = 0;
-  for (const p of list.filter(q => !q.bot)) p.team = (i++ % 2) + 1;
+  for (const p of list.filter(q => !q.bot)) p.team = escolhaTime(p) || (i++ % 2) + 1;
   for (const p of list.filter(q => q.bot)) { p.team = 0; assignTeam(p); }
 }
+
+// Infectado: o placar é a contagem de cada lado; acabou quando não sobra sobrevivente
+function contaInfectados() {
+  if (mode !== 'inf') return;
+  teamScore = [0, 0, 0];
+  for (const p of players.values()) teamScore[p.team === 2 ? 2 : 1]++;
+  if (state === 'play' && players.size > 1 && teamScore[1] === 0 && now() - inicioPartida > 3) endMatch();
+}
+// Lobby da sala: quem está, time escolhido e quem marcou "pronto". Com 2+ pessoas e todas prontas, começa uma partida nova.
+const lobby = () => ({ l: [...players.values()].filter(p => !p.bot).map(p => [p.id, p.name, p.querTime || 0, p.pronto ? 1 : 0, p.team]) });
+function confereProntos() {
+  const h = [...players.values()].filter(p => !p.bot);
+  if (h.length < 2 || !h.every(p => p.pronto)) return;
+  for (const p of h) p.pronto = false;
+  broadcast({ t: 'msg', m: 'Todo mundo pronto: nova partida!' });
+  startMatch(false, pedido || { mode, map: WORLD.id });
+  broadcast({ t: 'lob', ...lobby() });
+}
+// Infectado sem zumbi (começo da partida ou o último zumbi saiu): 5 s depois sorteia o paciente zero, que renasce já de faca
+function pacienteZero(t) {
+  if (t - inicioPartida < 5 || players.size < 2) return;
+  for (const p of players.values()) if (p.team === 2) return;
+  const z = pick([...players.values()]);
+  z.team = 2; contaInfectados();
+  if (z.alive) { z.alive = false; z.respawnAt = t + 0.6; broadcast({ t: 'kill', k: z.id, v: z.id, w: KNIFE, hd: 0, pz: 1 }); }
+  broadcast({ t: 'msg', m: `${z.name} é o paciente zero! Fujam!` });
+}
+// time escolhido no menu da sala (0 = tanto faz); os bots completam o outro lado
+const escolhaTime = p => (MODES[mode].teams && mode !== 'inf' && (p.querTime === 1 || p.querTime === 2) ? p.querTime : 0);
 
 // ---------- Spawn
 // Olhar inicial: o lado mais aberto, de preferência para o centro. Ninguém nasce de cara para a parede.
@@ -295,6 +335,7 @@ function exposed(p, s) {
 }
 function spawn(p) {
   const t = now();
+  if (escolhaTime(p)) p.team = escolhaTime(p);   // trocou de time no menu: vale no próximo renascimento
   const teams = MODES[mode].teams;
   const pool = teams && WORLD.teamSpawns[p.team] ? [...WORLD.teamSpawns[p.team], ...(Math.random() < 0.3 ? WORLD.spawns : [])] : WORLD.spawns;
   let best = pool[0], bs = -1e9;
@@ -325,6 +366,7 @@ function damage(v, a, dmg, w, part, opt = {}) {
   if (v !== a && !isEnemy(a, v)) return;   // sem fogo amigo
   if (v !== a && now() < v.safeUntil) return;   // acabou de renascer
   if (opt.explosive && perkId(v) === 'colete') dmg *= 0.65;
+  if (mode === 'inf' && v.team === 2) dmg *= 0.6;   // zumbi aguenta mais tiro
   dmg = Math.round(dmg);
   v.hp = Math.max(0, v.hp - dmg);
   const t = now();
@@ -333,7 +375,7 @@ function damage(v, a, dmg, w, part, opt = {}) {
   if (v.bot && a !== v) { v.errM += 0.015; if (v.target !== a) { v.look = null; botNotice(v, a.x, a.z, t); } }
   v.conn?.send({ t: 'dmg', hp: v.hp, fx: r2(a.x), fz: r2(a.z), ex: opt.explosive ? 1 : 0 });
   const dead = v.hp <= 0;
-  if (a !== v) a.conn?.send({ t: 'hm', p: part, d: dmg, k: dead ? 1 : 0 });
+  if (a !== v) a.conn?.send({ t: 'hm', p: part, d: dmg, k: dead ? 1 : 0, v: v.id });
   if (dead) onKill(v, a, w, part === 'head', opt);
 }
 function onKill(v, a, w, head, opt) {
@@ -345,6 +387,7 @@ function onKill(v, a, w, head, opt) {
     a.k++; a.streak++;
     giveXp(a, 100, 'Abate');
     if (head) giveXp(a, 50, 'Tiro na cabeça', true);
+    if (opt.forte) giveXp(a, 50, 'Estocada', true);
     a.recentKills = a.recentKills.filter(k => t - k < 3.5); a.recentKills.push(t);
     const mk = a.recentKills.length;
     if (mk === 2) giveXp(a, 50, 'Abate duplo', true);
@@ -355,7 +398,11 @@ function onKill(v, a, w, head, opt) {
     if (opt.dist > 50) giveXp(a, 50, 'Longa distância', true);
     if (a.streak === 5) giveXp(a, 100, 'Sequência de 5', true);
     if (a.streak === 10) giveXp(a, 250, 'Imparável', true);
-    if (mode !== 'gg') for (const S of STREAKS) if (a.streak === S.kills) { a.avail.add(S.id); a.conn?.send({ t: 'stk', i: S.id, on: 1 }); }
+    if (mode === 'inf' && a.team === 2 && v.team === 1) {
+      v.team = 2; giveXp(a, 50, 'Infectou', true);
+      broadcast({ t: 'msg', m: `${v.name} virou zumbi` });
+    }
+    if (mode !== 'gg' && !SO_FACA(a)) for (const S of STREAKS) if (a.streak === S.kills) { a.avail.add(S.id); a.conn?.send({ t: 'stk', i: S.id, on: 1 }); }
     for (const [id, rec] of v.dmgBy) {
       const o = players.get(id);
       if (o && o !== a && t - rec.t < 8 && rec.amt >= 20) { o.score += 50; o.conn?.send({ t: 'xp', a: 50, r: 'Assistência' }); }
@@ -370,15 +417,18 @@ function onKill(v, a, w, head, opt) {
   }
   v.lastKiller = a !== v ? a.id : v.lastKiller;
   if (mode === 'kc') tags.push({ id: nextObj++, x: r2(v.x), y: r2(v.y + 0.6), z: r2(v.z), team: v.team, until: t + 30 });
-  broadcast({ t: 'kill', k: a.id, v: v.id, w, hd: head ? 1 : 0 });
+  broadcast({ t: 'kill', k: a.id, v: v.id, w, hd: head ? 1 : 0, ...(opt.forte ? { fo: 1 } : {}) });
+  contaInfectados();
   if (v.conn && a !== v) sendKillcam(v, a, t);
   checkLimit();
 }
 function checkLimit() {
   const md = MODES[mode];
   if (state !== 'play') return;
-  if (md.teams) { if (teamScore[1] >= md.limit || teamScore[2] >= md.limit) endMatch(); }
-  else for (const p of players.values()) if ((mode === 'gg' ? p.step : p.k) >= md.limit) { endMatch(); break; }
+  if (mode === 'inf') return;   // Infectado termina pela contagem ou pelo tempo
+  const L = limiteAtual();
+  if (md.teams) { if (teamScore[1] >= L || teamScore[2] >= L) endMatch(); }
+  else for (const p of players.values()) if ((mode === 'gg' ? p.step : p.k) >= L) { endMatch(); break; }
 }
 function sendKillcam(v, a, t) {
   const from = t - 3.5, pl = {};
@@ -595,15 +645,15 @@ function onReloadCancel(p, m) {
 function onMelee(p, m) {
   const t = now();
   if (state !== 'play' || !p.alive || t < p.nextMelee - 0.08) return;
-  const gun = p.guns[p.cur], knife = gun?.w === KNIFE;
-  p.nextMelee = t + (knife ? WEAPONS[KNIFE].rate : MELEE.rate);
+  const gun = p.guns[p.cur], knife = gun?.w === KNIFE, forte = knife && !!m.f;   // forte: estocada lenta, mata de frente com dois acertos e pelas costas com um
+  p.nextMelee = t + (forte ? MELEE.forteRate : knife ? WEAPONS[KNIFE].rate : MELEE.rate);
   if (gun) { finishReload(gun, t); gun.reloadEnd = 0; }
   p.safeUntil = 0;
-  broadcast({ t: 'ml', i: p.id, k: knife ? 1 : 0 }, p);
+  broadcast({ t: 'ml', i: p.id, k: knife ? 1 : 0, ...(forte ? { f: 1 } : {}) }, p);
   const rt = Math.min(t, Math.max(t - MAX_REWIND, Number.isFinite(m.rt) ? m.rt : t));
   const eye = [p.x, p.y + POSTURES[p.ps].eye, p.z];
   const look = [-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch)];
-  let best = null, bd = MELEE.range;
+  let best = null, bd = forte ? MELEE.forteRange : MELEE.range;
   for (const v of players.values()) {
     if (!v.alive || !isEnemy(p, v)) continue;
     const s = posAt(v, rt);
@@ -619,7 +669,7 @@ function onMelee(p, m) {
   if (!best) return;
   const { v, s } = best, dx = s.x - p.x, dz = s.z - p.z, L = Math.hypot(dx, dz);
   const behind = L > 0.2 && (dx * -Math.sin(s.yaw) + dz * -Math.cos(s.yaw)) / L > 0.5;   // olhando para o mesmo lado do golpe
-  damage(v, p, behind ? MELEE.back : knife ? WEAPONS[KNIFE].dmg[0] : MELEE.dmg, knife ? KNIFE : 102, 'torso', { dist: L });
+  damage(v, p, behind ? MELEE.back : forte ? MELEE.forte : knife ? WEAPONS[KNIFE].dmg[0] : MELEE.dmg, knife ? KNIFE : 102, 'torso', { dist: L, forte });
 }
 
 // ---------- Navegação dos bots (grafo de waypoints testado com a própria física)
@@ -747,12 +797,20 @@ function botGoal(b) {
   let best = null, bs = -1e9;
   for (let i = 0; i < 9; i++) {
     const n = pick(high.length ? high : nav.nodes);
-    let sc = Math.random() * 10 - crowd(b, n.x, n.z) * 6 - Math.hypot(n.x - b.x, n.z - b.z) * 0.15;
+    let sc = Math.random() * 10 - crowd(b, n.x, n.z) * 6 - Math.hypot(n.x - b.x, n.z - b.z) * (high.length ? 0.6 : 0.15);
     if (Math.hypot(n.x - b.x, n.z - b.z) < 5) sc -= 20;
     if (foe) sc -= Math.abs(Math.hypot(n.x - foe.x, n.z - foe.z) - keep) * 0.7;
     if (sc > bs) { bs = sc; best = n; }
   }
   return { x: best.x, y: best.y, z: best.z };
+}
+// Passa ao ponto seguinte do caminho. Perto de escada chega mais junto, para não cortar a quina e cair dela.
+function advance(b) {
+  for (let p; (p = b.path[0]);) {
+    const next = b.path[1] || b.goal || p, stairs = Math.abs(next.y - p.y) > 0.6 || Math.abs(p.y - b.y) > 0.6;
+    if (Math.hypot(p.x - b.x, p.z - b.z) > (stairs ? 0.5 : 1.2)) return;
+    b.path.shift();
+  }
 }
 function setGoal(b, g, t) {
   b.goal = g; b.path = g ? findPath(b, g.x, g.y, g.z) : []; b.pathAt = t;
@@ -805,7 +863,7 @@ function botThink(b, g, eye, t) {
   if (best) {
     b.lastSeen = { id: best.id, x: best.x, y: best.y, z: best.z, t };
     if (b.state !== 'cover') b.state = 'combat';
-  } else if (b.state === 'combat') b.state = 'search';
+  } else if (b.state === 'combat') b.state = b.goal?.y > 2.2 && b.y < b.goal.y - 0.3 ? 'patrol' : 'search';   // perdeu de vista: termina a subida ou vai atrás
 
   // escolhe a arma: pente vazio e inimigo perto saca a pistola; sem munição nenhuma, faca
   const dry = k => b.guns[k] && b.guns[k].mag === 0 && b.guns[k].res === 0 && !b.guns[k].T.melee;
@@ -904,12 +962,17 @@ function updateBot(b, dt, t) {
     if (fwd < 0 && !free(b.x - ux * 0.9, b.y + 0.6, b.z - uz * 0.9, 1.1)) fwd = 0;
     mx = ux * fwd - uz * b.strafe * side; mz = uz * fwd + ux * b.strafe * side;
     speed *= W.melee ? 1.3 : W.scope && d > 15 ? 0.45 : 0.8;
+    // do alto não se joga para a frente; e, se já ia subir, termina a subida atirando
+    if (fwd > 0 && b.y > 2.2 && !W.melee && free(b.x + ux * 0.9, b.y - 0.7, b.z + uz * 0.9, 0.5)) { mx -= ux * fwd; mz -= uz * fwd; }
+    advance(b);
+    const step = !W.melee && b.goal?.y > 2.2 && b.y < b.goal.y - 0.3 && d > 5 && (b.path[0] || b.goal);
+    if (step) { const sx = step.x - b.x, sz = step.z - b.z, sl = Math.hypot(sx, sz) || 1; mx = sx / sl; mz = sz / sl; speed = BOT_SPEED * W.mobility * 0.9; b.low = false; }
     if (b.low && !back) { b.ps = 1; speed *= 0.5; }
     if (d < MELEE.range * 0.85 && t >= b.reactAt && t >= b.nextMelee && Math.random() < BL.melee * (W.melee ? 3 : 1) * dt) onMelee(b, {});
     else if (!W.melee && t >= b.reactAt && t >= b.nextShot && t >= b.nextMelee && !g.reloadEnd && g.mag > 0 && off < Math.max(0.05, 0.7 / d)) botShoot(b, d, t, dt, W, g);
   } else {
     // ---- deslocamento
-    while (b.path.length && Math.hypot(b.path[0].x - b.x, b.path[0].z - b.z) < 1.2) b.path.shift();
+    advance(b);
     const n = b.path[0] || b.goal, hold = b.state === 'search' && t < b.holdUntil;
     if (n && !hold) {
       const dx = n.x - b.x, dz = n.z - b.z, d = Math.hypot(dx, dz);
@@ -1038,7 +1101,7 @@ function startMatch(first, escolha = null) {
   const mapId = chosen ? chosen.map : mapList[rot % mapList.length];
   setMap(mapId);
   buildNav();
-  state = 'play'; matchEnd = t + matchTime(mode); firstBlood = false;
+  state = 'play'; matchEnd = t + matchTime(mode) * (curta ? 0.55 : 1); firstBlood = false; inicioPartida = t;
   teamScore = [0, 0, 0]; tags = []; nades = []; smokes = []; mortars = []; reveals = []; fxLog = []; domTick = 0;
   flags = WORLD.flags.map(() => ({ owner: 0, cap: 0, prog: 0, contested: false }));
   balanceTeams();
@@ -1062,8 +1125,12 @@ function openVote() {
 // Partida escolhida no menu. Sozinho na sala, troca na hora; com mais gente, vira a primeira opção da próxima votação.
 let pedido = null, trocaEm = -9;
 const humanos = () => [...players.values()].filter(p => !p.bot).length;
+// partida curta: ~55% do tempo e 60% do limite de abates (a Corrida Armada continua com todas as armas)
+let curta = false;
+const limiteAtual = () => (curta && mode !== 'gg' ? Math.max(5, Math.round(MODES[mode].limit * 0.6)) : MODES[mode].limit);
 function escolhePartida(p, m) {
   if (!m || typeof m !== 'object') return;
+  if (m.dur === 'curta' || m.dur === 'normal') { const c = m.dur === 'curta'; if (c !== curta && humanos() <= 1 && state === 'play') { curta = c; broadcast(welcomeInfo()); matchEnd = inicioPartida + matchTime(mode) * (curta ? 0.55 : 1); } else curta = c; }
   const e = { mode: Object.hasOwn(MODES, m.mode) ? m.mode : mode, map: MAP_LIST.some(x => x.id === m.map) ? m.map : WORLD.id };
   const so = humanos() <= 1;
   if (so && Object.hasOwn(BOT_LEVELS, m.bots)) { nivel = m.bots; BL = BOT_LEVELS[nivel]; }
@@ -1098,8 +1165,8 @@ function endMatch() {
   const mvp = list[0];
   const first = mode === 'gg' ? [...list].sort((a, b) => b.step - a.step || b.k - a.k)[0] : [...list].sort((a, b) => b.k - a.k)[0];   // quem vence sem times
   let winTeam = 0;
-  if (MODES[mode].teams) winTeam = teamScore[1] > teamScore[2] ? 1 : teamScore[2] > teamScore[1] ? 2 : 0;
-  const winner = MODES[mode].teams ? (winTeam ? TEAM_NAMES[winTeam] : 'Empate') : (first?.name || '-');
+  if (MODES[mode].teams) winTeam = mode === 'inf' ? (teamScore[1] > 0 ? 1 : 2) : teamScore[1] > teamScore[2] ? 1 : teamScore[2] > teamScore[1] ? 2 : 0;
+  const winner = MODES[mode].teams ? (winTeam ? nomeTime(winTeam) : 'Empate') : (first?.name || '-');
   for (const p of players.values()) {
     const won = MODES[mode].teams ? winTeam && p.team === winTeam : p === first;
     if (won) giveXp(p, 500, 'Vitória');
@@ -1113,7 +1180,7 @@ function endMatch() {
               next: { mode: MODES[modeList[(rot + 1) % modeList.length]].name, map: MAP_LIST.find(m => m.id === mapList[(rot + 1) % mapList.length])?.name } });
 }
 function welcomeInfo() {
-  return { t: 'map', bots: nivel, map: WORLD.id, mode, modeName: MODES[mode].name, teams: MODES[mode].teams, lim: MODES[mode].limit };
+  return { t: 'map', bots: nivel, map: WORLD.id, mode, modeName: MODES[mode].name, teams: MODES[mode].teams, lim: limiteAtual(), curta: curta ? 1 : 0, tn: MODES[mode].nomes || null };
 }
 
 // ---------- Rede
@@ -1164,8 +1231,9 @@ function handleConn(rawConn) {
       if (m.v !== PROTO) { conn.send({ t: 'err', m: 'Versão do jogo diferente da do servidor. Recarregue a página (Ctrl+F5).' }); return; }
       const name = cleanName(m.name, 16) || 'Jogador';
       const color = Math.abs(m.color | 0) % PLAYER_COLORS.length;
-      if (!humanos() && m.sala && !m.tk) escolhePartida({ name }, { mode: fixo('modo') ? null : m.sala.mode, map: fixo('mapa') ? null : m.sala.map, bots: m.sala.bots });   // primeiro a chegar já entra na partida que escolheu
+      if (!humanos() && m.sala && !m.tk) escolhePartida({ name }, { mode: fixo('modo') ? null : m.sala.mode, map: fixo('mapa') ? null : m.sala.map, bots: m.sala.bots, dur: m.sala.dur });   // primeiro a chegar já entra na partida que escolheu
       me = newPlayer(name, color, conn, false, m.lo);
+      me.querTime = [1, 2].includes(m.time) ? m.time : 0;
       const back = reclaim(m.tk);
       if (back && MODES[mode].teams && back.team) me.team = back.team; else assignTeam(me);
       if (!back && mode === 'gg' && players.size > 1) me.step = Math.min(...[...players.values()].filter(p => p !== me).map(p => p.step));   // quem chega depois parte do último colocado
@@ -1173,6 +1241,7 @@ function handleConn(rawConn) {
       me.token = crypto.randomBytes(12).toString('hex');
       conn.send({ ...welcomeInfo(), t: 'w', id: me.id, team: me.team, tk: me.token, back: back ? 1 : 0 });
       for (const s of me.avail) conn.send({ t: 'stk', i: s, on: 1 });
+      broadcast({ t: 'lob', ...lobby() });
       broadcast({ t: 'msg', m: back ? `${name} reconectou` : `${name} entrou na partida` });
       console.log(`[+] ${name} entrou (${players.size} na sala)`);
       return;
@@ -1198,6 +1267,8 @@ function handleConn(rawConn) {
       case 'rc': onReloadCancel(me, m); break;
       case 'ml': onMelee(me, m); break;
       case 'vt': onVote(me, m.i); break;
+      case 'time': me.querTime = [1, 2].includes(m.v) ? m.v : 0; if (!me.alive && escolhaTime(me)) me.team = escolhaTime(me); broadcast({ t: 'lob', ...lobby() }); break;
+      case 'pronto': me.pronto = !!m.v; broadcast({ t: 'lob', ...lobby() }); confereProntos(); break;
       case 'sala': escolhePartida(me, m); break;
       case 'gr': onGrenade(me, m); break;
       case 'ks': useStreak(me, String(m.i), m); break;
@@ -1221,7 +1292,7 @@ function handleConn(rawConn) {
     for (const p of players.values()) { if (p.target === me) p.target = null; if (p.lastHurtBy === me) p.lastHurtBy = null; }
     broadcast({ t: 'msg', m: `${me.name} saiu` });
     console.log(`[-] ${me.name} saiu (${players.size} na sala)`);
-    rebalanceBots();
+    rebalanceBots(); contaInfectados(); confereProntos();
   };
 }
 // Devolve o placar de quem caiu. Se a conexão antiga ainda parece viva, encerra-a antes (o cliente percebeu a queda primeiro).
@@ -1336,6 +1407,7 @@ function tick() {
     }
     updateProjectiles(dt, t);
     updateObjectives(dt, t);
+    if (mode === 'inf') pacienteZero(t);
     if (t >= matchEnd) endMatch();
   } else if (t >= endAt) startMatch(false); else prepareNav();
   recordHistory(t);

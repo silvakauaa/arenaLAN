@@ -11,11 +11,11 @@ export const PRESETS = {
 export const DEFAULT_KEYS = {
   frente: 'KeyW', tras: 'KeyS', esquerda: 'KeyA', direita: 'KeyD', pular: 'Space', correr: 'ShiftLeft',
   agachar: 'KeyC', deitar: 'KeyZ', recarregar: 'KeyR', granada: 'KeyG', coronhada: 'KeyV', inclinarE: 'KeyQ', inclinarD: 'KeyE',
-  inspecionar: 'KeyI', placar: 'Tab', chat: 'KeyT', chatEquipe: 'KeyY', radar: 'Digit4', morteiro: 'Digit5', drone: 'Digit6',
+  inspecionar: 'KeyI', impulso: 'KeyF', placar: 'Tab', chat: 'KeyT', chatEquipe: 'KeyY', radar: 'Digit4', morteiro: 'Digit5', drone: 'Digit6',
 };
 export const KEY_LABELS = {
   frente: 'Andar para frente', tras: 'Andar para trás', esquerda: 'Andar para a esquerda', direita: 'Andar para a direita',
-  pular: 'Pular / escalar', correr: 'Correr (2x: corrida tática)', agachar: 'Agachar (correndo: deslizar)', deitar: 'Deitar',
+  pular: 'Pular / escalar', impulso: 'Impulso (recarrega em 3,5 s)', correr: 'Correr (2x: corrida tática)', agachar: 'Agachar (correndo: deslizar)', deitar: 'Deitar',
   recarregar: 'Recarregar', granada: 'Arremessar granada', coronhada: 'Coronhada / facada', inclinarE: 'Inclinar à esquerda', inclinarD: 'Inclinar à direita',
   inspecionar: 'Inspecionar arma', placar: 'Placar', chat: 'Chat geral', chatEquipe: 'Chat da equipe',
   radar: 'Sequência: radar', morteiro: 'Sequência: morteiro', drone: 'Sequência: drone',

@@ -17,13 +17,13 @@ export const servidor = () => destino || location.host;
 export const salaRemota = () => !!destino;
 export function setServidor(h) { destino = h && h !== location.host ? h : ''; try { destino ? sessionStorage.setItem('arenaDestino', destino) : sessionStorage.removeItem('arenaDestino'); } catch { /* */ } }
 
-export function connect(name, color, lo, sala) {
+export function connect(name, color, lo, sala, time = 0) {
   if (ws && ws.readyState <= 1) return;
-  joinArgs = [name, color, lo, sala];
+  joinArgs = [name, color, lo, sala, time];
   clearTimeout(retryTimer);
   const sock = ws = new WebSocket(`ws://${servidor()}`);
   lastRx = performance.now();
-  ws.onopen = () => send({ t: 'join', v: PROTO, name, color, lo, sala: sala || undefined, tk: token || undefined });
+  ws.onopen = () => send({ t: 'join', v: PROTO, name, color, lo, sala: sala || undefined, time: time || undefined, tk: token || undefined });
   ws.onmessage = e => {
     if (ws !== sock) return;
     lastRx = performance.now();

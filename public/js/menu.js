@@ -44,25 +44,26 @@ export function sendLoadout() { if (G.joined) send({ t: 'lo', lo: currentLoadout
 
 let tab = 'jogar', paused = false, slot = 'p', skinTab = 'skin';
 // Partida escolhida no menu: mapa, modo e bots. Só vale a partir de um clique, para a pausa não desfazer a rotação do servidor.
-const MODOS = [['tdm', 'Mata-mata', 'dois times, 75 abates'], ['ffa', 'Todos contra todos', 'cada um por si, 25 abates'], ['dom', 'Dominação', 'segure as três bandeiras'], ['kc', 'Confirmação', 'pegue a plaqueta do abatido'], ['gg', 'Corrida Armada', 'uma arma nova a cada abate']];
+const MODOS = [['tdm', 'Mata-mata', 'dois times, 75 abates'], ['ffa', 'Todos contra todos', 'cada um por si, 25 abates'], ['dom', 'Dominação', 'segure as três bandeiras'], ['kc', 'Confirmação', 'pegue a plaqueta do abatido'], ['gg', 'Corrida Armada', 'uma arma nova a cada abate'], ['inf', 'Infectado', 'quem morre vira zumbi de faca'], ['faca', 'Só Faca', 'todo mundo na faca, 20 abates']];
 const BOTS = [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']];
 let salaMudou = false;
-for (const ev of ['w', 'map']) on(ev, m => { salaMudou = false; S.sala = { map: m.map, mode: m.mode, bots: m.bots || S.sala.bots }; });
+for (const ev of ['w', 'map']) on(ev, m => { salaMudou = false; S.sala = { map: m.map, mode: m.mode, bots: m.bots || S.sala.bots, dur: m.curta ? 'curta' : 'normal' }; });
 function salaHtml() {
   const s = S.sala, mp = MAP_LIST.find(m => m.id === s.map) || MAP_LIST[0], md = MODOS.find(m => m[0] === s.mode) || MODOS[0];
   return `<section class="sala" aria-label="Partida"><div class="foto" style="background-image:url(/assets/mapas/${mp.id}.jpg)"><b>${esc(mp.name)}</b><span>${md[1]}: ${md[2]}</span></div>
     <div class="mapas">${MAP_LIST.map(m => `<button data-mapa="${m.id}" class="${m.id === mp.id ? 'on' : ''}" aria-pressed="${m.id === mp.id}" aria-label="${esc(m.name)}" title="${esc(m.name)}" style="background-image:url(/assets/mapas/${m.id}.jpg)"></button>`).join('')}</div>
     <div class="modos">${MODOS.map(([id, n]) => `<button data-modo="${id}" class="${id === s.mode ? 'on' : ''}" aria-pressed="${id === s.mode}">${n}</button>`).join('')}</div>
-    <div class="bots"><span>Bots</span>${BOTS.map(([id, n]) => `<button data-bots="${id}" class="${id === s.bots ? 'on' : ''}" aria-pressed="${id === s.bots}">${n}</button>`).join('')}</div></section>`;
+    <div class="bots"><span>Bots</span>${BOTS.map(([id, n]) => `<button data-bots="${id}" class="${id === s.bots ? 'on' : ''}" aria-pressed="${id === s.bots}">${n}</button>`).join('')}</div>
+    <div class="bots"><span>Duração</span>${[['curta', 'Curta'], ['normal', 'Normal']].map(([id, n]) => `<button data-dur="${id}" class="${id === (s.dur || 'normal') ? 'on' : ''}" aria-pressed="${id === (s.dur || 'normal')}">${n}</button>`).join('')}</div></section>`;
 }
 function ligaSala() {
-  for (const [k, at] of [['map', 'mapa'], ['mode', 'modo'], ['bots', 'bots']]) for (const b of $('side').querySelectorAll(`[data-${at}]`))
+  for (const [k, at] of [['map', 'mapa'], ['mode', 'modo'], ['bots', 'bots'], ['dur', 'dur']]) for (const b of $('side').querySelectorAll(`[data-${at}]`))
     b.onclick = () => { S.sala = { ...S.sala, [k]: b.dataset[at] }; salaMudou = true; saveSettings(); uiSfx('escolhe'); render(); };
 }
 let trial = {};   // item bloqueado que está só sendo provado na vitrine: { p, s, a, sk, cm, f, fm }
 export function showMenu(pause) {
   paused = !!pause; trial = {};
-  $('menu').classList.remove('hide');
+  $('menu').classList.remove('hide'); $('menu').classList.toggle('pausa', paused);
   $('play').firstElementChild.textContent = paused ? 'VOLTAR' : 'JOGAR';
   $('leave').classList.toggle('hide', !paused);
   open(paused ? tab : 'jogar');
@@ -335,9 +336,10 @@ function renderRooms() {
   $('rooms').innerHTML = `<div class="convite">
       <p class="rot">${remota ? 'Você vai jogar na' : 'Código da sua sala'}</p>
       ${remota ? `<b class="nomeSala">${esc(minha?.nome || servidor())}</b>` : ''}
-      <div class="cod"><b>${cod ? esc(mostra(cod)) : '----'}</b>${cod ? `<button class="copia" title="Copiar o código">Copiar</button>` : ''}</div>
+      <div class="cod"><b class="${cod && cod.length > 5 ? 'longo' : ''}">${cod ? esc(mostra(cod)) : '----'}</b>${cod ? `<button class="copia" title="Copiar o código">Copiar</button>` : ''}</div>
       ${paused ? '' : remota ? `<button class="volta">Voltar para a minha sala</button>` : `<form class="entra"><input name="c" maxlength="13" placeholder="Código do amigo" autocomplete="off" spellcheck="false" aria-label="Código da sala do amigo"><button ${entrando ? 'disabled' : ''}>${entrando ? '...' : 'Entrar'}</button></form>`}
       ${erroSala ? `<p class="erro" role="alert">${esc(erroSala)}</p>` : ''}
+      ${lobbyHtml()}
     </div>${paused ? '' : `
     <button class="outras" aria-expanded="${roomsOpen}">${icon('sala')}${n ? `${n} ${n > 1 ? 'outras salas' : 'outra sala'} na rede` : 'Nenhuma outra sala achada na rede'}</button>`}` +
     (roomsOpen && !paused ? `<div class="list">${n ? rooms.map((r, i) => `<a href="#" data-i="${i}"><b>${esc(r.nome)}</b><span>${esc(r.modo)}, ${esc(r.mapa)}, ${r.jogadores | 0} ${r.jogadores === 1 ? 'jogador' : 'jogadores'} · código ${esc(mostra(r.codigo))}</span></a>`).join('') : `<p>Passe o código acima para quem está na mesma rede (mesmo Wi-Fi ou cabo). Se o amigo não conseguir entrar, libere o Arena LAN no Firewall do Windows quando ele perguntar.</p>`}</div>` : '');
@@ -345,9 +347,22 @@ function renderRooms() {
   R.querySelector('.outras')?.addEventListener('click', () => { roomsOpen = !roomsOpen; renderRooms(); });
   R.querySelector('.copia')?.addEventListener('click', e => { navigator.clipboard?.writeText(mostra(cod)).then(() => { e.target.textContent = 'Copiado'; uiSfx('confirma'); }, () => {}); });
   R.querySelector('.volta')?.addEventListener('click', () => trocaSala(''));
+  for (const b of R.querySelectorAll('[data-time]')) b.onclick = () => { S.time = +b.dataset.time; saveSettings(); uiSfx('escolhe'); if (G.joined) send({ t: 'time', v: S.time }); renderRooms(); };
+  R.querySelector('.pronto')?.addEventListener('click', () => { const eu = G.lobby?.find(r => r[0] === G.myId); send({ t: 'pronto', v: eu?.[3] ? 0 : 1 }); uiSfx('confirma'); });
   R.querySelector('.entra')?.addEventListener('submit', e => { e.preventDefault(); entraPorCodigo(e.target.c.value); });
   for (const a of R.querySelectorAll('.list a[data-i]')) a.onclick = e => { e.preventDefault(); const r = rooms[a.dataset.i]; if (r) entraPorCodigo(r.codigo); };
 }
+// lobby: quem está na sala, time preferido e "pronto" (todos prontos = partida nova)
+const NOMES_T = ['Tanto faz', 'Falcões', 'Lobos'];
+function lobbyHtml() {
+  const l = G.lobby || [], eu = l.find(r => r[0] === G.myId), times = G.joined ? G.teams && G.mode !== 'inf' : true;
+  return `<div class="lobby">
+    ${times ? `<div class="times"><span>Time</span>${NOMES_T.map((n, i) => `<button data-time="${i}" class="${(S.time | 0) === i ? 'on' : ''}" aria-pressed="${(S.time | 0) === i}">${n}</button>`).join('')}</div>` : ''}
+    ${G.joined && l.length ? `<ul>${l.map(r => `<li><i style="--c:${r[4] === 1 ? '#3f8bff' : r[4] === 2 ? '#ff5a4f' : '#999'}"></i>${esc(r[1])}${r[0] === G.myId ? ' (você)' : ''}<b class="${r[3] ? 'ok' : ''}">${r[3] ? 'pronto' : '...'}</b></li>`).join('')}</ul>
+      <button class="pronto ${eu?.[3] ? 'on' : ''}">${eu?.[3] ? 'Esperando os outros' : 'Estou pronto'}</button><p class="dica">Com 2 ou mais pessoas e todas prontas, começa uma partida nova.</p>` : ''}
+  </div>`;
+}
+on('lob', m => { G.lobby = m.l; if (menuOpen()) renderRooms(); });
 const comPrazo = (url, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(url, { signal: c.signal, cache: 'no-store' }).finally(() => clearTimeout(t)); };
 async function entraPorCodigo(txt) {
   const alvo = leCodigo(txt);

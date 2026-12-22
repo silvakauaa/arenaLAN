@@ -30,7 +30,8 @@ function arma(w) {
 }
 const weapon = () => arma(slot()?.w ?? 0);
 const naFaca = () => slot()?.w === KNIFE;
-const ritmoGolpe = () => (naFaca() ? WEAPONS[KNIFE].rate : MELEE.rate);
+const ritmoGolpe = () => (naFaca() ? (W.forte ? MELEE.forteRate : WEAPONS[KNIFE].rate) : MELEE.rate);
+const duraGolpe = () => (W.forte ? 0.72 : 0.42);
 const tremor = () => S.tremor ?? 1;
 const perk = () => PERKS[me.lo.k]?.id;
 const t = () => G.nowS;
@@ -40,7 +41,7 @@ const bind = code => Object.keys(S.keys).find(k => S.keys[k] === code);
 buildViewmodels();
 
 // ---------- Entrada
-let lastShiftTap = -9, puloEm = -9, noChaoEm = -9, deslizouEm = -9, querDeslizar = -9, degrau = 0;
+let querImpulso = -9, lastShiftTap = -9, puloEm = -9, noChaoEm = -9, deslizouEm = -9, querDeslizar = -9, degrau = 0;
 addEventListener('keydown', e => {
   if (!G.joined || G.typing) return;
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
@@ -55,6 +56,7 @@ addEventListener('keydown', e => {
     case 'agachar': onCrouch(); break;
     case 'deitar': onProne(); break;
     case 'pular': puloEm = t(); break;
+    case 'impulso': querImpulso = t(); break;
     case 'correr':
       if (me.sprint && t() - lastShiftTap < 0.35 && me.tacCool <= 0) { me.tac = 1.8; me.tacCool = 6; }
       lastShiftTap = t(); break;
@@ -71,7 +73,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; W.trigge
 addEventListener('mousedown', e => {
   if (!active()) return;
   if (e.button === 0) { W.trigger = true; W.semiReady = true; W.clique = t(); tryFire(); }
-  if (e.button === 2) W.aimHeld = true;
+  if (e.button === 2) { if (naFaca()) melee(true); else W.aimHeld = true; }   // na faca o botão direito é o golpe forte
 });
 addEventListener('mouseup', e => { if (e.button === 0) { W.trigger = false; W.semiReady = true; if (!W.rajada) W.burst = 0; } if (e.button === 2) W.aimHeld = false; });
 addEventListener('contextmenu', e => e.preventDefault());
@@ -131,11 +133,11 @@ function cancelReload() {
   W.reloadEnd = 0;
   send({ t: 'rc', w: W.slots[W.reloadSlot].w });
 }
-function melee() {
+function melee(forte = false) {
   if (!me.alive || W.nadeAt || me.mantle || t() < W.meleeStart + ritmoGolpe()) return;
   cancelReload();
-  W.meleeStart = t(); W.meleeHit = false; W.inspectStart = -9; W.burst = W.rajada = 0;
-  if (naFaca()) AU.facaSfx('corte'); else AU.meleeSfx(null);
+  W.meleeStart = t(); W.meleeHit = false; W.inspectStart = -9; W.burst = W.rajada = 0; W.forte = forte && naFaca();
+  if (naFaca()) AU.facaSfx(W.forte ? 'saca' : 'corte'); else AU.meleeSfx(null);
 }
 function switchTo(i) {
   if (i === W.cur || !W.slots[i] || !me.alive || W.nadeAt) return;
@@ -291,6 +293,11 @@ export function updatePlayer(dt) {
   const sy = Math.sin(me.yaw), cy = Math.cos(me.yaw);
   let wx = -sy * f + cy * s, wz = -cy * f - sy * s;
   const L = Math.hypot(wx, wz); if (L > 0) { wx /= L; wz /= L; }
+  // impulso: arrancada curta para onde as teclas apontam (ou para a frente), uma vez a cada 3,5 s; também vale no ar
+  if (now - querImpulso < 0.12 && act && me.alive && !me.mantle && me.ps !== 2 && now >= (me.impulsoCool || 0)) {
+    querImpulso = -9; me.impulso = 0.17; me.impulsoCool = now + 3.5; me.impulsoDir = L > 0 ? { x: wx, z: wz } : { x: -sy, z: -cy };
+    me.slide = 0; if (me.ps === 1 && canHeight(POSTURES[0].h)) me.ps = 0; AU.slideSfx(); W.shake = Math.max(W.shake, 0.04);
+  }
   W.adsK = damp(W.adsK, act && W.aimHeld && !Wd.melee && !me.sprint && !busyHard() && now >= W.meleeStart + MELEE.rate ? 1 : 0, 1 / Math.max(0.05, Wd.ads) * 2.3, dt);
   const wantSprint = act && keys[S.keys.correr] && f > 0 && me.ps !== 2 && !W.aimHeld && !me.slide && now >= W.sprintBlock && !(W.trigger && slot()?.mag > 0);
   if (wantSprint && me.ps === 1 && canHeight(POSTURES[0].h)) me.ps = 0;
@@ -300,6 +307,7 @@ export function updatePlayer(dt) {
   me.sprintK = damp(me.sprintK || 0, me.sprint ? 1 : 0, me.sprint ? 10 : 24, dt);   // entra macio, sai rápido: pronto para atirar em ~40 ms
   let speed = 6.2 * Wd.mobility;
   if (me.sprint) speed = me.tac > 0 ? 10.4 : 8.8;
+  if (G.mode === 'inf' && G.team === 2) speed *= 1.12;   // zumbi corre um pouco mais
   if (me.ps === 1) speed = 3.4; if (me.ps === 2) speed = now < (me.proneLock || 0) ? 0 : 1.1;
   speed *= lerp(1, Wd.adsMove, W.adsK);
 
@@ -325,6 +333,9 @@ export function updatePlayer(dt) {
     me.vel.x = me.vel.z = me.vel.y = 0;
     if (k >= 1) { me.mantle = null; me.ground = true; }
   } else {
+    if (me.impulso > 0) {   // arrancada: velocidade cheia por um instante; depois o embalo do ar ou o atrito do chão cuidam do resto
+      me.impulso -= dt; me.vel.x = me.impulsoDir.x * 12.4; me.vel.z = me.impulsoDir.z * 12.4; if (me.vel.y < 0 && !me.ground) me.vel.y *= 0.5;
+    } else
     // --- deslizar
     if (me.slide > 0) {
       me.slide -= dt;
@@ -378,9 +389,10 @@ export function updatePlayer(dt) {
     }
   }
   // o golpe conecta um instante depois da tecla; quem decide o acerto é o servidor
-  if (!W.meleeHit && now - W.meleeStart >= MELEE.hitAt && now - W.meleeStart < 1) {
+  if (!W.meleeHit && now - W.meleeStart >= (W.forte ? MELEE.forteHitAt : MELEE.hitAt) && now - W.meleeStart < 1.2) {
     W.meleeHit = true;
-    if (me.alive) send({ t: 'ml', rt: +renderTime().toFixed(4) });
+    if (me.alive) send({ t: 'ml', rt: +renderTime().toFixed(4), ...(W.forte ? { f: 1 } : {}) });
+    if (W.forte) AU.facaSfx('corte');
   }
   if (W.nadeAt && now >= W.nadeAt) {
     W.nadeAt = 0;
@@ -414,14 +426,14 @@ export function updatePlayer(dt) {
   me.rolaSlide = damp(me.rolaSlide || 0, me.slide > 0 ? 0.035 * tremor() : 0, 10, dt);
   const zoom = lerp(1, 75 / Wd.fov, W.adsK);
   const vf = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(baseVFov()) / 2) / zoom));
-  camera.fov = damp(camera.fov, vf * (1 + me.sprintK * (me.tac > 0 ? 0.09 : 0.045) + (me.slide > 0 ? 0.06 : 0)), 18, dt);
+  camera.fov = damp(camera.fov, vf * (1 + me.sprintK * (me.tac > 0 ? 0.09 : 0.045) + (me.slide > 0 ? 0.06 : 0) + (me.impulso > 0 ? 0.09 : 0)), 18, dt);
   const fov0 = camera.fov; camera.fov = fov0 * (1 + W.zoomTiro * tremor() * (1 - W.adsK * 0.6)); camera.updateProjectionMatrix();
 
   updateViewmodel(dt, {
     ads: W.adsK, sprint: me.sprintK, speed: hs, ground: me.ground, lookDX: W.lookDX, lookDY: W.lookDY,
     reload: W.reloadEnd ? clamp((now - W.reloadStart) / (W.reloadEnd - W.reloadStart), 0, 1) : -1, reloadEmpty: W.reloadEmpty,
     switching: now < W.switchStart + W.switchDur ? Math.max(0.001, (now - W.switchStart) / W.switchDur) : 0,
-    baixa: W.nadeAt || me.mantle, slide: me.slide > 0, melee: now - W.meleeStart < 0.42 ? (now - W.meleeStart) / 0.42 : 0,
+    baixa: W.nadeAt || me.mantle, slide: me.slide > 0, melee: now - W.meleeStart < duraGolpe() ? (now - W.meleeStart) / duraGolpe() : 0, forte: W.forte,
     inspect: now - W.inspectStart < 2.4 ? (now - W.inspectStart) / 2.4 : -1, land: caiu,
     strafe: me.vel.x * Math.cos(me.yaw) - me.vel.z * Math.sin(me.yaw), vy: me.vel.y,
     lean: me.lean, crouch: me.ps, scoped: scoped && W.adsK > 0.92, visible: me.alive && !G.killcam,

@@ -213,7 +213,10 @@ export function bounce(pos) { play(BUF.bounce, { pos, gain: 0.5, rate: rand(0.8,
 export function slideSfx() { play(BUF.desliza, { gain: 0.55, rate: rand(0.95, 1.08) }); }
 export function impactSfx(mat, pos) { play(mat === 'metal' ? BUF.bounce : BUF.lasca?.[Math.floor(Math.random() * 3)], { pos, gain: mat === 'metal' ? 0.4 : 0.55, rate: rand(0.8, 1.2) * (mat === 'madeira' ? 0.7 : 1), ref: 3, occl: false }); }
 export function reloadSfx(kind) { play(BUF[kind] || BUF.tick, { gain: 0.6, rate: rand(0.95, 1.05) }); }
-export function hitSfx(kind) { play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.7 : 0.85, rate: kind === 'body' ? rand(0.97, 1.04) : 1 }); }
+export function hitSfx(kind, tom = 1) {
+  play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.7 : 0.85, rate: (kind === 'body' ? rand(0.97, 1.04) : 1) * tom });
+  if (kind === 'kill' && tom > 1.01) play(BUF.head, { busName: 'ui', gain: 0.35, rate: tom * 0.9 });   // sequência: um "ting" a mais por cima
+}
 export function uiSfx(kind, rate = 1) { play(BUF[kind] || BUF.tick, { busName: 'ui', gain: kind === 'roleta' ? 0.35 : 0.5, rate }); }
 export function hurtSfx() { play(BUF.hurt, { gain: 0.8 }); }
 // faca: corte no ar, saque e o estalo de cada volta da manobra; coronhada continua no pano

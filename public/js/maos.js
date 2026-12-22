@@ -2,7 +2,7 @@
 // Referencial da mão direita (o mesmo das armas): origem na empunhadura, frente -Z, dedos fecham para -X, polegar do lado -X.
 // A mão esquerda é a mesma malha espelhada (scale.x = -1); as poses valem para as duas.
 import * as THREE from 'three';
-import { Peca, caixa, osso, tubo } from './forma.js';
+import { Peca, caixa, osso, tubo, normaisSuaves } from './forma.js';
 
 const D = Math.PI / 180;
 // dedos: [nó (x, y, z), comprimentos das 3 falanges, raio na base, raio na ponta]
@@ -47,7 +47,7 @@ function monta() {
   cadeia(POLEGAR, qBasePolegar, 13);
   // protetor dos nós por cima das bases dos dedos (fica na palma: os nós quase não se mexem)
   for (const [y, z] of [[0.003, 0.034], [-0.0215, 0.036], [-0.0435, 0.04], [-0.0635, 0.047]]) p.add(caixa(0.008, 0.0135, 0.016, 0.0035), 3, [0.0425, y, z], [0.2, 0, 0], 0);
-  const g = p.junta(true);
+  const g = normaisSuaves(p.junta(true));   // "suave" serve para a casca da aura
   return { g, ossos };
 }
 

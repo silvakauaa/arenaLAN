@@ -4,8 +4,10 @@ import * as THREE from 'three';
 import { vmScene, vmCamera, camera } from './world.js';
 import { WEAPONS, SKINS, CAMOS } from '../shared/weapons.js';
 import { clamp, damp, lerp, rand } from './state.js';
-import { Peca, caixa, osso, tubo, torno } from './forma.js';
-import { matPintado } from './skins.js';
+import { Peca, caixa, osso, tubo, torno, normaisSuaves } from './forma.js';
+import { matPintado, matAura } from './skins.js';
+import { preset } from './settings.js';
+import { G } from './state.js';
 import { efeitoArma, arruma } from './efeitos.js';
 import { montaArma } from './armas3d.js';
 import { Mao } from './maos.js';
@@ -24,7 +26,7 @@ function antebraco() {
   p.add(tubo([an(0.006, 0.0305, 0.92), an(0.01, 0.0325, 0.92), an(0.03, 0.0345, 0.93), an(0.034, 0.0325, 0.93)], 16), 3);
   p.add(tubo([an(0.0165, 0.0338, 0.925), an(0.018, 0.0348, 0.925), an(0.0225, 0.0353, 0.925), an(0.024, 0.0343, 0.925)], 16), 2);
   p.add(tubo([an(0.04, 0.034, 0.95), an(0.046, 0.0395, 0.95), an(0.058, 0.0405, 0.95), an(0.064, 0.038, 0.95), an(0.1, 0.0405), an(0.19, 0.047), an(0.3, 0.053), an(0.46, 0.058)], 16), 0);
-  return p.junta();
+  return normaisSuaves(p.junta());
 }
 const geos = {};
 const geo = (k, fn) => (geos[k] ||= fn());
@@ -49,6 +51,19 @@ function vesteBracos(sk) {
   const m = matPintado(skin, [[luva, 0.72], [vivo === skin.cols[0] ? 0xffb52e : vivo, 0.5], [luva.clone().multiplyScalar(0.55), 0.6], [0x2c343e, 0.85]], { aspereza: 0.82 });
   FP.matBraco?.dispose(); FP.matBraco = m; FP.skin = sk;
   for (const k of ['dir', 'esq', 'bracoD', 'bracoE']) if (FP[k]) FP[k].material = m;
+  veAura(skin);
+}
+// aura da skin (ou de zumbi, no Infectado) também nas luvas e nas mangas: casca de milímetros com ruído fino
+function veAura(skin) {
+  for (const a of FP.auras || []) a.parent?.remove(a);
+  FP.auras = []; FP.zumbi = G.mode === 'inf' && G.team === 2;
+  const cor = FP.zumbi ? [0xe2ff8a, 0x2fd94f] : skin.aura, estilo = FP.zumbi ? 'gosma' : skin.estiloAura;
+  if (!cor || !FP.dir || preset().particles <= 0.5) return;
+  for (const mao of [maoD, maoE]) {
+    const a = new THREE.SkinnedMesh(mao.malha.geometry, matAura(cor, estilo, 0.0045, 11));
+    a.bind(mao.malha.skeleton, mao.malha.bindMatrix); a.frustumCulled = false; a.renderOrder = 5; mao.malha.add(a); FP.auras.push(a);
+  }
+  for (const b of [FP.bracoD, FP.bracoE]) { const a = new THREE.Mesh(b.geometry, matAura(cor, estilo, 0.006, 7)); a.frustumCulled = false; a.renderOrder = 5; b.add(a); FP.auras.push(a); }
 }
 const malha = g => { const m = new THREE.Mesh(g); m.frustumCulled = false; return m; };
 export function buildViewmodels() {
@@ -123,6 +138,12 @@ const POSE_VAZIA = [...POSE_TATICA.slice(0, 7), [0.72, -0.02, 0.02, 0.03, 0.12, 
 const MAO_TATICA = [[0, 0, 0, 0, 0], [0.085, 1, 0, 0, 0], [0.13, 1, 0.06, 0, 0], [0.28, 1, 1, 0, 0], [0.4, 1, 1, 0, 0], [0.56, 1, 0.12, 0, 0], [0.6, 1, 0, 0, 0], [0.66, 1, 0, 0, 0], [0.84, 0, 0, 0, 0], [1, 0, 0, 0, 0]];
 const MAO_VAZIA = [...MAO_TATICA.slice(0, 8), [0.79, 0, 0, 1, 0], [0.81, 0, 0, 1, 0], [0.85, 0, 0, 1, 1], [0.88, 0, 0, 0.9, 0.9], [0.98, 0, 0, 0, 0], [1, 0, 0, 0, 0]];
 const INSPECAO = [[0, 0, 0, 0, 0, 0, 0], [0.16, -0.03, 0.03, 0.02, 0.12, 0.62, -0.42], [0.42, -0.03, 0.035, 0.02, 0.16, 0.74, -0.5], [0.58, -0.07, 0.04, 0.01, 0.25, -0.62, 0.5], [0.84, -0.07, 0.045, 0.01, 0.3, -0.72, 0.56], [1, 0, 0, 0, 0, 0, 0]];
+// inspeções por tipo: as leves giram de lado e dão um tranco para cima; as pesadas sobem para o ombro e mostram o cano
+const INSP_LEVE = [[0, 0, 0, 0, 0, 0, 0], [0.12, -0.04, 0.035, 0.02, 0.1, 0.5, -0.9], [0.34, -0.045, 0.04, 0.01, 0.16, 0.6, -1.05], [0.42, -0.03, 0.07, 0.0, 0.55, 0.2, -0.5],
+  [0.5, -0.03, 0.05, 0.0, 0.1, -0.1, 0.1], [0.62, -0.06, 0.035, 0.01, 0.2, -0.75, 0.8], [0.84, -0.06, 0.04, 0.01, 0.24, -0.8, 0.9], [1, 0, 0, 0, 0, 0, 0]];
+const INSP_PESADA = [[0, 0, 0, 0, 0, 0, 0], [0.16, -0.02, 0.06, 0.04, 0.32, 0.25, -0.22], [0.45, -0.025, 0.07, 0.035, 0.36, 0.3, -0.3], [0.58, -0.05, 0.02, 0.02, -0.05, -0.45, 0.62],
+  [0.84, -0.055, 0.025, 0.02, -0.02, -0.52, 0.7], [1, 0, 0, 0, 0, 0, 0]];
+const INSPECOES = { pistola: INSP_LEVE, smg: INSP_LEVE, compacta: INSP_LEVE, escopeta: INSP_PESADA, metralhadora: INSP_PESADA, sniper: INSP_PESADA, dmr: INSP_PESADA };
 // recargas próprias. Escopeta: três idas ao bolso, um cartucho por vez. Revólver: abre o tambor, despeja e fecha no tranco.
 const POSE_CART = [[0, 0, 0, 0, 0, 0, 0], [0.08, -0.05, 0.05, 0.03, 0.26, 0.3, -0.62], [0.14, -0.05, 0.062, 0.03, 0.3, 0.3, -0.66], [0.36, -0.05, 0.05, 0.03, 0.26, 0.3, -0.64], [0.41, -0.05, 0.064, 0.03, 0.3, 0.3, -0.68], [0.6, -0.05, 0.05, 0.03, 0.26, 0.3, -0.64], [0.65, -0.05, 0.064, 0.03, 0.3, 0.3, -0.68], [0.84, -0.01, 0.01, 0, 0.04, 0.04, -0.1], [1, 0, 0, 0, 0, 0, 0]];
 const MAO_CART = [[0, 0, 0, 0, 0], [0.08, 1, 1, 0, 0], [0.14, 1, 0.02, 0, 0], [0.18, 1, 0.1, 0, 0], [0.29, 1, 1, 0, 0], [0.41, 1, 0.02, 0, 0], [0.45, 1, 0.1, 0, 0], [0.54, 1, 1, 0, 0], [0.65, 1, 0.02, 0, 0], [0.7, 1, 0.08, 0, 0], [0.82, 0, 0, 0, 0], [1, 0, 0, 0, 0]];
@@ -198,6 +219,7 @@ const PUNHO_D = V(0.03, -0.05, 0.1), PUNHO_E = V(-0.037, -0.031, 0.082);
 // s: { ads, sprint, speed, ground, lookDX, lookDY, reload (0..1 ou -1), reloadEmpty, switching (0..1 ou 0), baixa (0/1), inspect, land, lean, crouch, slide, melee, scoped, visible }
 export function updateViewmodel(dt, s, time) {
   const g = FP.arma; if (!g) return;
+  if ((G.mode === 'inf' && G.team === 2) !== !!FP.zumbi) veAura(SKINS[FP.skin] || SKINS[0]);   // virou zumbi (ou a partida mudou)
   if (globalThis.__arena?.forca) Object.assign(s, globalThis.__arena.forca);   // modo de teste: congela estados para as fotos
   const u = g.userData, W = WEAPONS[VM.cur], ads = suave(clamp(s.ads, 0, 1)), hip = 1 - ads;
   VM.root.visible = s.visible && !s.scoped;
@@ -212,16 +234,20 @@ export function updateViewmodel(dt, s, time) {
   E.corre = damp(E.corre, s.sprint, 13, dt); E.inc = damp(E.inc, s.lean, 10, dt); E.desliza = damp(E.desliza, s.slide ? 1 : 0, 11, dt); E.baixa = damp(E.baixa, s.baixa ? 1 : 0, 14, dt);
   if (s.land) M.chao.v -= s.land * 9;
   const kz = M.z.passo(dt), krx = M.rx.passo(dt), kry = M.ry.passo(dt), krz = M.rz.passo(dt), ky = M.y.passo(dt), ch = M.chao.passo(dt);
-  const rec = s.reload >= 0; const propria = RECARGA[W.id]; VMid = W.id; chave(rec ? (propria ? propria[0] : s.reloadEmpty ? POSE_VAZIA : POSE_TATICA) : s.inspect >= 0 ? INSPECAO : POSE_TATICA, rec ? s.reload : s.inspect >= 0 ? s.inspect : 0, pose);
+  const rec = s.reload >= 0; const propria = RECARGA[W.id]; VMid = W.id; chave(rec ? (propria ? propria[0] : s.reloadEmpty ? POSE_VAZIA : POSE_TATICA) : s.inspect >= 0 ? INSPECOES[W.id] || INSPECAO : POSE_TATICA, rec ? s.reload : s.inspect >= 0 ? s.inspect : 0, pose);
   const rk = rec ? 1 - ads * 0.5 : hip;
   // saque: a arma nova sobe de baixo com um leve estalo
   const sq = s.switching > 0 ? 1 - Math.min(1, s.switching) : 0, baixo = Math.max(sq * sq * sq, E.baixa), estalo = s.switching > 0 ? Math.sin(Math.min(1, s.switching) * Math.PI) * 0.09 : 0;
-  const ml = s.melee > 0 ? golpe(s.melee) : 0, faca = W.id === 'faca', c = E.corre * hip, b1 = Math.sin(E.bob), b2 = Math.cos(E.bob * 2);
+  const ml = s.melee > 0 && !s.forte ? golpe(s.melee) : 0,
+    // golpe forte: arma o braço para trás e para cima, estoca para a frente e volta
+    armaF = s.forte && s.melee > 0 ? suave(faixa(s.melee, 0, 0.4)) * (1 - suave(faixa(s.melee, 0.4, 0.52))) : 0,
+    estoca = s.forte && s.melee > 0 ? suave(faixa(s.melee, 0.4, 0.52)) * (1 - suave(faixa(s.melee, 0.66, 1))) : 0, faca = W.id === 'faca', c = E.corre * hip, b1 = Math.sin(E.bob), b2 = Math.cos(E.bob * 2);
   let rx = krx * (0.2 + 0.8 * hip) - E.sy * 1.1 * hip - c * 0.34 + pose[3] * rk - baixo * 0.95 + estalo + (b2 * 0.008 + 0.0) * E.amp;
   let ry = kry * (0.15 + 0.85 * hip) + E.sx * 1.5 * hip + c * 0.5 + pose[4] * rk + 0.035 * hip + b1 * 0.012 * E.amp;
   rx += noAr * 0.07 * (0.3 + 0.7 * hip);   // subindo: a arma fica para trás; caindo: levanta o cano
   let rz = krz * (0.3 + 0.7 * hip) - lado * 0.09 * (0.25 + 0.75 * hip) + c * 0.3 + pose[5] * rk - E.inc * 0.12 * hip + E.desliza * 0.3 * hip + E.sx * 0.9 * hip + baixo * 0.35 + b1 * 0.02 * E.amp;
   if (ml) { if (faca) { ry += ml * 1.15 - 0.35 * (s.melee < 0.1 ? 1 : 0); rx += ml * 0.15; rz += ml * 0.9; } else { ry += ml * 1.0; rx += ml * 0.3; rz -= ml * 0.5; } }
+  rx += armaF * 0.55 - estoca * 0.4; ry += armaF * 0.3 - estoca * 0.25; rz += armaF * 0.7 - estoca * 0.2;
   let gx = 0, gz = 0, mostra = 0;
   if (faca) {
     if (ml && !E.ml0) { E.lado = -(E.lado || -1); E.saque = 1; } E.ml0 = ml;
@@ -234,7 +260,7 @@ export function updateViewmodel(dt, s, time) {
     if (ml && u.faca === 2) { ry -= ml * 1.1; rx -= ml * 0.35; rz += ml * (E.lado > 0 ? -0.7 : 0.5); gz = -ml * 0.1; }
     // karambit: o indicador fica na argola e solta os outros dedos na manobra; as outras abrem a mão quando a faca sai do punho
     if (u.faca === 1) maoD.pose({ anel: 1 - u.solta, gira: u.solta }); else maoD.pose({ punho: 1 - u.solta * 0.8, aberta: u.solta * 0.8 });
-    if (ml) for (let i = 0; i < 4; i++) maoD.extra(i, 2, ml * 6);   // aperta o cabo no golpe
+    if (ml || estoca) for (let i = 0; i < 4; i++) maoD.extra(i, 2, (ml + estoca) * 7);   // aperta o cabo no golpe
   } else {
     const puxa = clamp(E.fer / 0.07, 0, 1), dedoFora = Math.max(E.corre * hip, rec ? 0.85 : 0, s.inspect >= 0 ? 1 : 0, s.switching > 0 ? 0.6 : 0);
     maoD.pose({ gatilho: (1 - puxa) * (1 - dedoFora), puxa: puxa * (1 - dedoFora), seguro: dedoFora });
@@ -252,7 +278,7 @@ export function updateViewmodel(dt, s, time) {
   _p.y += noAr * 0.018 * (0.2 + 0.8 * hip);
   _p.y += (b2 * 0.0065 * E.amp + Math.sin(time * 1.5) * 0.0016) * (0.1 + 0.9 * hip) + ky * hip * 0.5 + ch * 0.09 * (0.25 + hip * 0.75) - c * 0.06 + pose[1] * rk - baixo * 0.26 - (s.crouch ? 0.006 : 0) * hip;
   _p.z += kz * (0.55 + 0.45 * hip) + pose[2] * rk - ml * (faca ? 0.26 : 0.2) + c * 0.02;
-  if (faca) { _p.x += gx - mostra * 0.055; _p.y += mostra * 0.045; _p.z += gz; }
+  if (faca) { _p.x += gx - mostra * 0.055 - estoca * 0.06 + armaF * 0.02; _p.y += mostra * 0.045 + armaF * 0.06 - estoca * 0.02; _p.z += gz + armaF * 0.08 - estoca * 0.24; }
   FP.holder.position.copy(_p);
 
   // peças móveis: ferrolho recua no tiro e na alavanca, fica aberto com o pente vazio na recarga

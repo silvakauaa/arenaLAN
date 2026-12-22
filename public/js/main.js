@@ -31,7 +31,7 @@ showMenu(false);
 renderVitrine(0); $('loading').classList.add('hide');
 
 function applyMap(m) {
-  Object.assign(G, { mode: m.mode, modeName: m.modeName, teams: m.teams, lim: m.lim });
+  Object.assign(G, { mode: m.mode, modeName: m.modeName, teams: m.teams, lim: m.lim, tn: m.tn || null });
   if (G.mapId !== m.map) { setMap(m.map); buildMap(); G.mapId = m.map; }
   G.endInfo = null;
   emit('mapready', m);
@@ -43,7 +43,7 @@ function lock() {
 
 on('play', () => {
   AU.initAudio();
-  if (!G.joined) { $('err').textContent = ''; connect(S.name || 'Soldado', S.color, currentLoadout(), S.sala); }
+  if (!G.joined) { $('err').textContent = ''; connect(S.name || 'Soldado', S.color, currentLoadout(), S.sala, S.time | 0); }
   hideMenu(); lock();
 });
 on('leave', () => { disconnect(); setTimeout(() => location.reload(), 100); });
