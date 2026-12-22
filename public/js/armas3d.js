@@ -10,8 +10,9 @@ import { CAMOS } from '../shared/weapons.js';
 import { vesteVfx } from './vfx.js';
 
 // Zonas: 0 corpo (recebe a estampa) | 1 segunda cor | 2 detalhe vivo | 3 metal | 4 borracha | 5 ponto luminoso | 6 metal claro | 7 lente
-const PAL_PADRAO = [[0x4d6179, 0.6], [0xffb52e, 0.5], [0x8793a1, 0.36, 0.55], [0x36404d, 0.85], [0xff3b30, 0.4, 0, 2.2], [0xd6dde3, 0.3, 0.6], [0x2b4a5e, 0.12, 0.3]];
-const CORPO = { fuzil: 0xf1e7d0 };
+// zonas: 1 polímero escuro | 2 detalhe (aço mais claro) | 3 aço oxidado | 4 borracha | 5 ponto | 6 aço claro | 7 lente
+const PAL_PADRAO = [[0x2b2e33, 0.62, 0.05], [0x5f656d, 0.34, 0.7], [0x464b52, 0.32, 0.8], [0x1b1d20, 0.9], [0xff3b30, 0.4, 0, 2.2], [0xa9b1b9, 0.26, 0.85], [0x1d3a4a, 0.08, 0.3]];
+const CORPO = { fuzil: 0xb39b74 };   // terra (FDE), como fuzil de verdade
 const pino = (r, e = 0.004) => torno([[0, e], [r * 0.8, e], [r, e * 0.6], [r, 0]], 10).rotateZ(-Math.PI / 2);   // disco na lateral direita
 
 // ---------- Fuzil AR-7 "Carcará"

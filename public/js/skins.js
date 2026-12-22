@@ -391,7 +391,7 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
         if (vfx > 2.5) { float cint = snoise(vMolde * 38.0 + vec3(0.0, tempo * 1.7, tempo * 0.6)); fxL += cC * pow(max(0.0, cint), 10.0) * 6.0; }   // faíscas no metal
         outgoingLight += fxL;
       }
-      if (aroForca > 0.0) { float fr = 1.0 - saturate(dot(normal, normalize(vViewPosition))); outgoingLight = mix(outgoingLight, aro * 1.15, saturate(pow(fr, 2.2) * aroForca * mix(0.22, 1.0, longeT()))); }
+      if (aroForca > 0.0) { float fr = 1.0 - saturate(dot(normal, normalize(vViewPosition))); outgoingLight = mix(outgoingLight, aro * 1.15, saturate(pow(fr, 3.0) * aroForca * mix(0.07, 0.9, longeT()))); }
       outgoingLight = mix(outgoingLight, vec3(1.3, 1.25, 1.17), clarao);
       #include <opaque_fragment>`);
   };

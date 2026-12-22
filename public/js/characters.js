@@ -63,9 +63,12 @@ function markerSprite() {
   s.scale.set(0.45, 0.45, 1); s.position.y = 2.35; s.renderOrder = 999; s.visible = false;
   return s;
 }
+const PELES = [0xe2b08a, 0xc68b62, 0x9a6440, 0x6e4529, 0xf0c9a6];
 function roupa(skin, lado, vitrine) {
   const escuro = new THREE.Color(skin.joints).lerp(new THREE.Color(0x7d8896), 0.22), casco = new THREE.Color(skin.joints).lerp(new THREE.Color(skin.main), 0.35);
-  const paleta = [[escuro, 0.75], [0x3d4653, 0.8], [lado, 0.55, 0, vitrine ? 0 : 0.35], [0xd8c49c, 0.85], [0x6fc3df, 0.12, 0.2, 0.15], [casco, 0.5], [0x55606c, 0.85]];
+  // zona 7 (rosto e pescoço): pele, com tom variado por skin; antes era uma balaclava cinza e o boneco ficava sem rosto
+  const pele = skin.pele ?? PELES[[...skin.id].reduce((a, c) => a + c.charCodeAt(0), 0) % PELES.length];
+  const paleta = [[escuro, 0.75], [0x3d4653, 0.8], [lado, 0.55, 0, vitrine ? 0 : 0.2], [0xd8c49c, 0.85], [0x6fc3df, 0.12, 0.2, 0.15], [casco, 0.5], [pele, 0.62]];
   for (const z in skin.tom) paleta[z - 1][0] = skin.tom[z];   // cores próprias da skin por zona
   return matPintado(skin, paleta, { aspereza: 0.78, ruido: 9, aro: lado, aroForca: vitrine ? 0 : 0.85 });
 }
