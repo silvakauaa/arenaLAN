@@ -389,15 +389,18 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.1rem; heigh
 @keyframes carta { 0% { opacity: 0; transform: translateY(1.4rem) scale(1.12); } 9% { opacity: 1; transform: none; } 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(.6rem); } }
 
 /* mira, acerto e recarga */
-#cross { --gap: 8px; position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-#cross i { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .65); }
-#cross .t, #cross .b { width: 2px; height: 8px; left: -1px; }
-#cross .l, #cross .r { height: 2px; width: 8px; top: -1px; }
+#cross, .miraPrev .cruz { --gap: 8px; --cc: #fff; --cl: 8px; --cw: 2px; --co: rgba(0, 0, 0, .65); position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+#cross i, .miraPrev .cruz i { position: absolute; background: var(--cc); box-shadow: 0 0 0 1px var(--co); }
+#cross .t, #cross .b, .miraPrev .t, .miraPrev .b { width: var(--cw); height: var(--cl); left: calc(var(--cw) / -2); }
+#cross .l, #cross .r, .miraPrev .l, .miraPrev .r { height: var(--cw); width: var(--cl); top: calc(var(--cw) / -2); }
+.semPonto .c, .semLinhas .t, .semLinhas .b, .semLinhas .l, .semLinhas .r { display: none; }
+.miraPrev .t { bottom: var(--gap); } .miraPrev .b { top: var(--gap); } .miraPrev .l { right: var(--gap); } .miraPrev .r { left: var(--gap); }
+.miraPrev .c { width: var(--cw); height: var(--cw); left: calc(var(--cw) / -2); top: calc(var(--cw) / -2); }
 #cross .t { bottom: var(--gap); }
 #cross .b { top: var(--gap); }
 #cross .l { right: var(--gap); }
 #cross .r { left: var(--gap); }
-#cross .c { width: 2px; height: 2px; left: -1px; top: -1px; }
+#cross .c { width: var(--cw); height: var(--cw); left: calc(var(--cw) / -2); top: calc(var(--cw) / -2); }
 #recarga { position: absolute; left: 50%; top: 50%; width: 5.4rem; height: 5.4rem; margin: -2.7rem; border-radius: 50%; background: conic-gradient(#fffaf0 var(--k, 0%), rgba(20, 22, 27, .5) 0); -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 86%); mask: radial-gradient(closest-side, transparent 84%, #000 86%); opacity: 0; transition: opacity .12s; }
 #recarga.on { opacity: 1; }
 #hit { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; --hc: #fff; --r: 7px; --len: 9px; }
@@ -872,3 +875,108 @@ body:has(#menu:not(.hide)) #board { display: none; }
 #menu .ganhou.r-epica { border-color: var(--r-epica); box-shadow: inset 0 0 2.5rem rgba(194, 107, 255, .28); }
 #menu .ganhou.r-lendaria, #menu .ganhou.r-fichas { border-color: var(--r-lendaria); box-shadow: inset 0 0 2.5rem rgba(255, 194, 31, .3); }
 #menu .ganhou small { color: var(--nevoa); }
+
+/* ---------- Destaques: câmera lenta no abate final, jogada da partida, editor de mira */
+#hud.lento::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5;
+  background: radial-gradient(ellipse at center, transparent 35%, rgba(10, 8, 20, .72) 100%); animation: lentoIn .25s ease-out; }
+#hud.lento ~ canvas, body:has(#hud.lento) canvas { filter: saturate(.35) contrast(1.15); transition: filter .2s; }
+@keyframes lentoIn { from { opacity: 0; } }
+#abateFinal { position: absolute; left: 50%; top: 22%; transform: translateX(-50%) skewX(-11deg); z-index: 6; text-align: center; pointer-events: none; opacity: 0; }
+#abateFinal.show { animation: abateFinal 1.9s cubic-bezier(.2, .9, .3, 1) forwards; }
+#abateFinal small { display: block; font: 800 .95rem/1 'Sofia Sans', sans-serif; letter-spacing: .3em; color: #ffd84a; text-transform: uppercase; }
+#abateFinal b { display: block; font: 2.9rem/1.05 'Dela Gothic One', sans-serif; color: #fff; text-shadow: 0 4px 0 #b3123a, 0 0 28px rgba(255, 60, 90, .7); }
+#abateFinal span { font: 700 1rem 'Sofia Sans', sans-serif; color: #f2e9ff; }
+@keyframes abateFinal { 0% { opacity: 0; transform: translateX(-50%) skewX(-11deg) scale(2.2); } 12% { opacity: 1; transform: translateX(-50%) skewX(-11deg) scale(.95); }
+  20% { transform: translateX(-50%) skewX(-11deg) scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) skewX(-11deg) scale(1.04); } }
+#board .jogada { display: inline-flex; flex-direction: column; gap: .15rem; margin: .7rem auto 0; padding: .55rem 1.1rem .6rem; transform: skewX(-11deg);
+  background: linear-gradient(100deg, rgba(255, 216, 74, .2), rgba(255, 77, 90, .12)); border-left: 4px solid #ffd84a; text-align: left; }
+#board .jogada > * { transform: skewX(11deg); }
+#board .jogada small { font: 800 .72rem 'Sofia Sans', sans-serif; letter-spacing: .22em; text-transform: uppercase; color: #ffd84a; }
+#board .jogada b { font: 1.25rem 'Dela Gothic One', sans-serif; }
+#board .jogada.eu { border-color: #7dff6a; background: linear-gradient(100deg, rgba(125, 255, 106, .22), rgba(54, 226, 255, .1)); }
+#board .jogada.eu small { color: #7dff6a; }
+.miraEd { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 1.2rem; align-items: start; }
+.miraPrev { display: grid; grid-template-rows: 1fr 1fr; gap: .4rem; }
+.miraPrev .fundo { position: relative; height: 110px; clip-path: polygon(0 0, 100% 0, 100% 82%, 92% 100%, 0 100%); }
+.miraPrev .f1 { background: url(/assets/mapas/laje.jpg) center/cover; }
+.miraPrev .f2 { background: url(/assets/mapas/vila.jpg) 30% 70%/cover; filter: brightness(.55); }
+.miraEd .cores { display: flex; gap: .45rem; flex-wrap: wrap; margin-bottom: .8rem; }
+.miraEd .cores button, .miraEd .livre { width: 30px; height: 30px; background: var(--k, conic-gradient(red, yellow, lime, cyan, blue, magenta, red)); border: 2px solid rgba(255, 255, 255, .25); transform: skewX(-11deg); cursor: pointer; padding: 0; }
+.miraEd .cores button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--k); }
+.miraEd .livre input { opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+@media (max-width: 700px) { .miraEd { grid-template-columns: 1fr; } }
+
+/* ---------- Cartões de jogador (lobby, perfil) */
+.vagas li.comCartao::before { background: linear-gradient(90deg, rgba(18, 22, 40, .35), rgba(18, 22, 40, .1) 60%, rgba(18, 22, 40, .6)), var(--cartao) center/cover, var(--chapaM2); }
+#rooms .lobby .vagas li.comCartao b { text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+#rooms .lobby .vagas li.comCartao b small { color: #ffe08a; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
+.faixaCartao { position: relative; display: flex; flex-direction: column; justify-content: center; gap: .1rem; height: 5.6rem; padding: 0 1.4rem; background-size: cover; background-position: center;
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 96% 100%, 0 100%); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .15); }
+.faixaCartao b { font: 1.7rem/1.05 var(--titulo, 'Dela Gothic One'), sans-serif; color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, .8); }
+.faixaCartao small { font-weight: 900; font-size: .95rem; color: #ffe08a; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+.faixaCartao em { position: absolute; right: 1rem; top: .7rem; font-style: normal; font-weight: 900; font-size: .85rem; color: #fff; background: rgba(0, 0, 0, .55); padding: .15rem .5rem; transform: var(--inclina); }
+.perfilTopo { margin-bottom: .9rem; }
+.gradeCartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; }
+.gradeCartoes button, .gradeSprays button { position: relative; display: grid; gap: .25rem; padding: .35rem; background: var(--chapaM2); border: 2px solid transparent; color: var(--giz); font-weight: 800; text-align: left; cursor: pointer; }
+.gradeCartoes img { width: 100%; aspect-ratio: 3; object-fit: cover; display: block; }
+.gradeCartoes button.on, .gradeSprays button.on, .gradeTitulos button.on { border-color: var(--amarelo); box-shadow: 0 0 14px rgba(255, 216, 74, .35); }
+.gradeCartoes button.off img, .gradeSprays button.off img { filter: grayscale(1) brightness(.45); }
+.gradeCartoes button.r-lendaria:not(.off) { box-shadow: inset 0 0 0 1px var(--r-lendaria, #ffb340); }
+.gradeCartoes .need, .gradeSprays .need, .gradeTitulos .need { position: absolute; right: .4rem; top: .4rem; font-size: .75rem; }
+.gradeTitulos { display: flex; flex-wrap: wrap; gap: .45rem; }
+.gradeTitulos button { position: relative; padding: .55rem 1rem; background: var(--chapaM2); color: var(--giz); font-weight: 900; border: 2px solid transparent; transform: var(--inclina); cursor: pointer; }
+.gradeTitulos button.off { color: var(--nevoa); opacity: .6; padding-right: 5.6rem; }
+.gradeSprays { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .5rem; }
+.gradeSprays img { width: 100%; aspect-ratio: 1; display: block; }
+.gradeSprays span { font-size: .85rem; text-align: center; }
+table.porArma { width: 100%; border-collapse: collapse; margin: .3rem 0 1rem; }
+.porArma th { text-align: left; font-size: .8rem; color: var(--nevoa); font-weight: 800; padding: .2rem .4rem; }
+.porArma td { padding: .3rem .4rem; border-top: 1px solid rgba(255, 255, 255, .07); font-weight: 800; }
+.porArma td svg { width: 3.2rem; height: 1.2rem; vertical-align: middle; margin-right: .5rem; }
+ol.hist { list-style: none; padding: 0; margin: .3rem 0; display: grid; gap: .3rem; }
+.hist li { display: grid; grid-template-columns: 5.5rem 1fr auto auto; gap: .8rem; align-items: center; padding: .45rem .8rem; background: var(--chapaM2); box-shadow: inset .25rem 0 0 #ff4d5a; }
+.hist li.v { box-shadow: inset .25rem 0 0 #39d98a; }
+.hist b { font-weight: 900; } .hist li.v b { color: #39d98a; } .hist li.d b { color: #ff8a8f; }
+.hist em { font-style: normal; font-weight: 900; } .hist small { color: var(--nevoa); font-weight: 800; }
+
+/* ---------- Passe da Temporada */
+#tabs em.p { background: linear-gradient(135deg, #ffd84a, #ff8a3c); color: #1b1203; }
+.passeTopo { display: flex; gap: 1.2rem; align-items: center; margin-bottom: 1rem; }
+.passeTopo .nv { display: grid; place-items: center; min-width: 6rem; height: 6rem; font: 2.6rem/1 var(--titulo, 'Dela Gothic One'), sans-serif; color: #1b1203;
+  background: linear-gradient(135deg, #ffe58a, #ffb03a 55%, #ff6a3c); clip-path: polygon(18% 0, 100% 0, 82% 100%, 0 100%); }
+.passeTopo .nv small { font-size: .9rem; margin-top: -1.4rem; }
+.passeTopo > div { flex: 1; } .passeTopo h2 { margin: 0 0 .2rem; } .passeTopo p { margin: 0 0 .5rem; color: var(--nevoa); font-weight: 700; }
+ol.trilha { list-style: none; display: flex; gap: .45rem; overflow-x: auto; padding: .4rem .2rem 1rem; margin: 0 0 1rem; scroll-behavior: smooth; scrollbar-width: thin; }
+.trilha li { position: relative; flex: 0 0 9.5rem; min-height: 9.5rem; display: flex; flex-direction: column; gap: .35rem; padding: .5rem; background: var(--chapaM2); border-bottom: 4px solid rgba(255, 255, 255, .1); }
+.trilha li > b { font: 1.1rem var(--titulo, 'Dela Gothic One'), sans-serif; color: var(--nevoa); }
+.trilha li.ok { border-color: #39d98a; } .trilha li.ok > b { color: #39d98a; }
+.trilha li.ok > svg { position: absolute; right: .4rem; top: .45rem; width: 1.2rem; height: 1.2rem; color: #39d98a; }
+.trilha li.prox { border-color: var(--amarelo); box-shadow: 0 0 0 2px var(--amarelo), 0 0 22px rgba(255, 216, 74, .3); }
+.trilha li.marco { background: linear-gradient(160deg, rgba(255, 179, 64, .25), var(--chapaM2) 60%); }
+.trilha li:not(.ok) .pr img { filter: saturate(.5) brightness(.8); }
+.pr { display: grid; gap: .2rem; } .pr small { font-size: .78rem; font-weight: 800; color: var(--giz); line-height: 1.15; }
+.pr.cartao img { width: 100%; aspect-ratio: 3; object-fit: cover; display: block; }
+.pr.spray img { width: 4.2rem; height: 4.2rem; }
+.pr.titulo em { font-style: normal; font-weight: 900; color: #ffe08a; font-size: 1rem; transform: var(--inclina); display: inline-block; padding: .3rem .5rem; background: rgba(0, 0, 0, .35); }
+.pr.colecao i { display: block; height: 3.2rem; background: conic-gradient(from 30deg, #f5c542, #ff6a3c, #7b2cbf, #36e2ff, #f5c542); clip-path: polygon(10% 0, 100% 0, 90% 100%, 0 100%); }
+.pr.fichas i.f { display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: 50%; font-style: normal; font: 1.3rem var(--titulo, 'Dela Gothic One'), sans-serif; color: #1b1203;
+  background: radial-gradient(circle, #ffe58a 0 45%, #d99a1e 46% 52%, #ffd04a 53%); box-shadow: 0 0 0 3px rgba(0, 0, 0, .25); }
+
+/* ---------- Treino */
+#treino { position: absolute; right: 1rem; top: 32%; width: 13.5rem; padding: .7rem .8rem .6rem; background: rgba(14, 18, 34, .78); color: #f2f4ff; transform: skewX(-6deg); box-shadow: inset .25rem 0 0 #7dff6a; pointer-events: none; }
+#treino > * { transform: skewX(6deg); }
+#treino h3 { margin: 0 0 .4rem; font: 1rem 'Dela Gothic One', sans-serif; color: #7dff6a; }
+#treino .nums { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .6rem; }
+#treino .nums b { display: block; font: 1.25rem 'Dela Gothic One', sans-serif; }
+#treino .nums span { font-size: .72rem; font-weight: 800; color: #b9c0dd; }
+#treino canvas { display: block; margin: .5rem auto .2rem; width: 140px; height: 140px; background: rgba(0, 0, 0, .3); }
+#treino p { margin: 0; font-size: .72rem; font-weight: 700; color: #b9c0dd; text-align: center; }
+#rooms details.ajuda { margin-top: .5rem; font-size: .9rem; color: var(--nevoa); }
+#rooms details.ajuda summary { cursor: pointer; font-weight: 900; color: var(--amarelo); }
+#rooms details.ajuda ol { margin: .4rem 0 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
+#menu .sala .mapas { grid-template-columns: repeat(5, 1fr); gap: .3rem; }
+#menu .sala .mapas button { height: 2.5rem; }
+#menu .sala .foto { height: 5.4rem; }
+#board.cena .jogada { position: absolute; left: 3rem; top: 34%; margin: 0; max-width: 21rem; background: rgba(20, 24, 40, .88); color: #fff; font-size: 1rem; box-shadow: 0 .6rem 1.6rem rgba(0, 0, 0, .25); }
+#board.cena .jogada.eu { background: rgba(14, 40, 24, .9); }
+@media (max-width: 900px) { #board.cena .jogada { position: static; margin-top: .6rem; } }

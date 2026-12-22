@@ -14,7 +14,7 @@ const { execFile, exec } = require('node:child_process');
 /*INLINE*/ const SALA = require('./public/shared/sala.js');
 const { WORLD, setMap, MAP_LIST, POSTURES, PROTO, MAX_REWIND, MAX_SPEED, GRAVITY, PLAYER_COLORS, TEAM_NAMES,
         move, free, rayWorld, rayWorldHit, rayBox, playerBoxes, los, stepGrenade } = M;
-const { WEAPONS, PRIMARIES, SECONDARIES, KNIFE, KNIVES, GUNGAME, ATTACHMENTS, tuned, isQuiet, GRENADES, GRENADE_SPEED, MELEE, PERKS, STREAKS, SKINS, CAMOS, damageAt, partMult, reloadTime, reserveFor } = WP;
+const { WEAPONS, PRIMARIES, SECONDARIES, KNIFE, KNIVES, GUNGAME, ATTACHMENTS, tuned, isQuiet, GRENADES, GRENADE_SPEED, MELEE, PERKS, STREAKS, SKINS, CAMOS, CARTOES, TITULOS, SPRAYS, damageAt, partMult, reloadTime, reserveFor } = WP;
 
 // ---------- Configuração (argumentos: porta bots dificuldade) ou arena-config.json ao lado do exe
 let sea = null;
@@ -50,6 +50,8 @@ const MODES = {
   gg: { name: 'Corrida Armada', teams: false, limit: GUNGAME.length, time: 480 },
   inf: { name: 'Infectado', teams: true, limit: 999, time: 240, nomes: ['', 'Sobreviventes', 'Infectados'] },   // quem morre para um zumbi vira zumbi
   faca: { name: 'Só Faca', teams: false, limit: Number(argVal('limite') || 20), time: 300 },
+  treino: { name: 'Treino', teams: false, limit: 9999, time: 900 },   // bots-alvo que não atiram e voltam na hora
+
 };
 const SO_FACA = p => mode === 'faca' || (mode === 'inf' && p.team === 2);   // zumbis e o modo Só Faca: faca e mais nada
 const nomeTime = t => (MODES[mode].nomes || TEAM_NAMES)[t];
@@ -216,6 +218,9 @@ function sanitizeLoadout(lo) {
     f: KNIVES[lo.f | 0] ? lo.f | 0 : 0,      // modelo da faca
     fm: CAMOS[lo.fm | 0] ? lo.fm | 0 : 0,    // pintura da faca
     a: ATTACHMENTS.map((list, i) => (Array.isArray(lo.a) && list[lo.a[i] | 0] ? lo.a[i] | 0 : 0)),
+    cd: CARTOES[lo.cd | 0] ? lo.cd | 0 : 0,   // cartão do perfil
+    tt: TITULOS[lo.tt | 0] ? lo.tt | 0 : 0,   // título
+    sp: SPRAYS[lo.sp | 0] ? lo.sp | 0 : 0,    // spray
   };
 }
 function newPlayer(name, color, conn, bot, lo) {
@@ -295,7 +300,7 @@ function contaInfectados() {
   if (state === 'play' && players.size > 1 && teamScore[1] === 0 && now() - inicioPartida > 3) endMatch();
 }
 // Lobby da sala: quem está, time escolhido e quem marcou "pronto". Com 2+ pessoas e todas prontas, começa uma partida nova.
-const lobby = () => ({ l: [...players.values()].filter(p => !p.bot).map(p => [p.id, p.name, p.querTime || 0, p.pronto ? 1 : 0, p.team]) });
+const lobby = () => ({ l: [...players.values()].filter(p => !p.bot).map(p => [p.id, p.name, p.querTime || 0, p.pronto ? 1 : 0, p.team, p.lo.cd, p.lo.tt]) });
 function confereProntos() {
   const h = [...players.values()].filter(p => !p.bot);
   if (h.length < 2 || !h.every(p => p.pronto)) return;
@@ -381,7 +386,7 @@ function damage(v, a, dmg, w, part, opt = {}) {
 function onKill(v, a, w, head, opt) {
   const t = now();
   v.alive = false; v.d++; v.streak = 0; v.diedAt = t;
-  v.respawnAt = t + (v.conn && a !== v ? RESPAWN_TIME + 1.1 : RESPAWN_TIME);   // humanos: tempo para a killcam
+  v.respawnAt = t + (mode === 'treino' ? (v.conn ? 1 : 0.8) : v.conn && a !== v ? RESPAWN_TIME + 1.1 : RESPAWN_TIME);   // humanos: tempo para a killcam
   const md = MODES[mode];
   if (a !== v) {
     a.k++; a.streak++;
@@ -418,14 +423,15 @@ function onKill(v, a, w, head, opt) {
   v.lastKiller = a !== v ? a.id : v.lastKiller;
   if (mode === 'kc') tags.push({ id: nextObj++, x: r2(v.x), y: r2(v.y + 0.6), z: r2(v.z), team: v.team, until: t + 30 });
   broadcast({ t: 'kill', k: a.id, v: v.id, w, hd: head ? 1 : 0, ...(opt.forte ? { fo: 1 } : {}) });
+  relato.abates.push({ aos_s: Math.round(t - inicioPartida), quem: a.name, em: v.name, arma: WEAPONS[w]?.name || GRENADES[w - 100]?.name || (w === KNIFE ? 'Faca' : 'outro'), cabeca: !!head });
   contaInfectados();
-  if (v.conn && a !== v) sendKillcam(v, a, t);
+  if (v.conn && a !== v && mode !== 'treino') sendKillcam(v, a, t);
   checkLimit();
 }
 function checkLimit() {
   const md = MODES[mode];
   if (state !== 'play') return;
-  if (mode === 'inf') return;   // Infectado termina pela contagem ou pelo tempo
+  if (mode === 'inf' || mode === 'treino') return;   // Infectado termina pela contagem ou pelo tempo; o treino, só pelo tempo
   const L = limiteAtual();
   if (md.teams) { if (teamScore[1] >= L || teamScore[2] >= L) endMatch(); }
   else for (const p of players.values()) if ((mode === 'gg' ? p.step : p.k) >= L) { endMatch(); break; }
@@ -763,6 +769,16 @@ const BOT_LEVELS = {
   dificil: { react: [0.2, 0.38], turn: 8, err: 0.085, floor: 0.013, settle: 0.5, lag: 0.12, lead: 0.88, view: 0.25, pause: 0.6, cover: 0.85, nade: 0.45, melee: 4, dmg: 0.78 },
 };
 let BL = BOT_LEVELS[nivel] || (nivel = 'normal', BOT_LEVELS.normal);
+// Personalidades: cada bot tem um jeito de jogar, fixo pelo id. armas: preferidas; nade: vontade de granada; push: avançar;
+// alto: gosto por lugar alto; keep: distância que tenta manter; acampa: segura posição; flanco: chega pelo lado.
+const ESTILOS = {
+  agressivo: { armas: ['escopeta', 'smg', 'compacta'], nade: 2, care: 0.45, push: 0.85, alto: 0.1, keep: 3 },
+  sniper:    { armas: ['sniper', 'dmr'], nade: 0.6, care: 1.25, push: 0.03, alto: 0.95, keep: 28 },
+  campeiro:  { armas: ['fuzil', 'metralhadora', 'dmr', 'rajada'], nade: 1, care: 1.4, push: 0.08, alto: 0.6, keep: 15, acampa: true },
+  flanco:    { armas: ['smg', 'fuzil', 'rajada', 'compacta'], nade: 1.4, care: 0.8, push: 0.45, alto: 0.2, keep: 8, flanco: true },
+};
+const NOMES_ESTILO = ['flanco', 'agressivo', 'campeiro', 'sniper'];
+const estiloDe = b => ESTILOS[b.estilo] || ESTILOS.flanco;
 const between = (a, b) => a + Math.random() * (b - a);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const yawTo = (b, x, z) => Math.atan2(-(x - b.x), -(z - b.z));
@@ -791,18 +807,22 @@ function botGoal(b) {
   // sorteia pontos e fica com o melhor: perto da ação (com folga, para chegar pelo flanco), longe dos outros bots
   const foes = [...players.values()].filter(o => o.alive && isEnemy(b, o));
   const foe = foes.length ? foes.sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z))[Math.random() < 0.6 ? 0 : Math.floor(Math.random() * foes.length)] : null;
-  const keep = b.guns[0]?.T.melee ? 1 : 9;
-  // às vezes resolve dominar um lugar alto
-  const high = !b.guns[0]?.T.melee && Math.random() < (WORLD.half < 25 ? 0.7 : 0.4) ? nav.nodes.filter(n => n.y > 2.2 && Math.hypot(n.x - b.x, n.z - b.z) < 32) : [];
+  const E = estiloDe(b), keep = b.guns[0]?.T.melee ? 1 : E.keep;
+  // às vezes resolve dominar um lugar alto (o sniper quase sempre)
+  const high = !b.guns[0]?.T.melee && Math.random() < Math.min(0.95, E.alto * (WORLD.half < 25 ? 1.3 : 1)) ? nav.nodes.filter(n => n.y > 2.2 && Math.hypot(n.x - b.x, n.z - b.z) < 32) : [];
   let best = null, bs = -1e9;
   for (let i = 0; i < 9; i++) {
     const n = pick(high.length ? high : nav.nodes);
     let sc = Math.random() * 10 - crowd(b, n.x, n.z) * 6 - Math.hypot(n.x - b.x, n.z - b.z) * (high.length ? 0.6 : 0.15);
     if (Math.hypot(n.x - b.x, n.z - b.z) < 5) sc -= 20;
     if (foe) sc -= Math.abs(Math.hypot(n.x - foe.x, n.z - foe.z) - keep) * 0.7;
+    if (foe && E.flanco) {   // flanco: prefere chegar de lado, longe da linha reta entre ele e o inimigo
+      const lx = foe.x - b.x, lz = foe.z - b.z, L = Math.hypot(lx, lz) || 1;
+      sc += Math.min(12, Math.abs(((n.x - b.x) * lz - (n.z - b.z) * lx) / L)) * 0.9;
+    }
     if (sc > bs) { bs = sc; best = n; }
   }
-  return { x: best.x, y: best.y, z: best.z };
+  return { x: best.x, y: best.y, z: best.z, acampa: E.acampa && Math.random() < 0.75 };
 }
 // Passa ao ponto seguinte do caminho. Perto de escada chega mais junto, para não cortar a quina e cair dela.
 function advance(b) {
@@ -889,10 +909,12 @@ function botThink(b, g, eye, t) {
   if (empty || (!best && g.mag < g.T.mag * 0.6 && t - (b.lastSeen?.t ?? -9) > 1.5)) botReload(b, g, t);
 
   // granada no último ponto visto (inimigo atrás de cobertura)
-  if (!best && b.lastSeen && t - b.lastSeen.t < 4 && b.nadeCount > 0 && t > b.nextNade && GRENADES[b.lo.g].id === 'frag') {
-    const dx = b.lastSeen.x - b.x, dz = b.lastSeen.z - b.z, d = Math.hypot(dx, dz);
+  // ou em quem está parado atrás de cobertura, ou em dois inimigos juntos; fumaça para atravessar ou fugir
+  const alvoNade = !best && b.lastSeen && t - b.lastSeen.t < 4 ? b.lastSeen : best && bd > 9 && [...players.values()].filter(o => o.alive && isEnemy(b, o) && Math.hypot(o.x - best.x, o.z - best.z) < 4).length >= 2 ? best : null;
+  if (alvoNade && b.nadeCount > 0 && t > b.nextNade) {
+    const fumaca = GRENADES[b.lo.g].id === 'fumaca', dx = alvoNade.x - b.x, dz = alvoNade.z - b.z, d = Math.hypot(dx, dz);
     b.nextNade = t + 1.5;
-    if (d > 9 && d < 26 && Math.random() < BL.nade) {
+    if (fumaca ? weak && best && d < 20 && Math.random() < BL.nade * 2 : d > 8 && d < 28 && Math.random() < BL.nade * estiloDe(b).nade) {
       const ang = 0.6, sp = Math.min(GRENADE_SPEED, Math.sqrt(d * GRAVITY / Math.sin(2 * ang)) * between(0.82, 1.05));
       throwNade(b, b.lo.g, [b.x, b.y + 1.6, b.z], [dx / d * sp * Math.cos(ang), sp * Math.sin(ang), dz / d * sp * Math.cos(ang)]);
       b.nadeCount--; b.nextNade = t + 14;
@@ -904,7 +926,10 @@ function botThink(b, g, eye, t) {
     if (src && Math.hypot(src.x - b.x, src.z - b.z) > 2.5) { if (!b.goal || Math.hypot(b.goal.x - src.x, b.goal.z - src.z) > 4) setGoal(b, { x: src.x, y: src.y || 0, z: src.z }, t); }
     else { b.state = 'patrol'; b.goal = null; }
   } else if (b.state === 'patrol' && b.heard && t - b.heard.t < 2 && !(b.goal?.y > 2.2) && Math.random() < 0.12 * b.care + 0.05 && crowd(b, b.heard.x, b.heard.z) < 2) b.state = 'search';
-  if (b.state === 'patrol' && (!b.goal || (Math.hypot(b.goal.x - b.x, b.goal.z - b.z) < 2 && Math.abs(b.goal.y - b.y) < 1.5) || t - b.pathAt > 14)) setGoal(b, botGoal(b), t);
+  const chegou = b.goal && Math.hypot(b.goal.x - b.x, b.goal.z - b.z) < 2 && Math.abs(b.goal.y - b.y) < 1.5;
+  if (b.state === 'patrol' && chegou && b.goal.acampa && !b.acampaAte) b.acampaAte = t + between(9, 18);   // campeiro: segura o lugar
+  if (b.acampaAte && (t > b.acampaAte || b.state !== 'patrol')) { b.acampaAte = 0; if (b.goal) b.goal.acampa = false; }
+  if (b.state === 'patrol' && !b.acampaAte && (!b.goal || chegou || t - b.pathAt > 14)) setGoal(b, botGoal(b), t);
   if (b.avail.size && b.streak >= 3) for (const id of [...b.avail]) useStreak(b, id, b.lastSeen || {});
 }
 // Aponta para onde o bot acha que o alvo está: vê com atraso, antecipa parte do movimento e soma o erro da mão.
@@ -930,6 +955,7 @@ function updateBot(b, dt, t) {
   let g = b.guns[b.cur];
   finishReload(g, t);
   const eye = [b.x, b.y + POSTURES[b.ps].eye, b.z];
+  if (mode === 'treino') return botAlvo(b, dt, t);
   if (t >= b.nextThink) {
     b.nextThink = t + between(0.12, 0.26);
     botThink(b, g, eye, t);
@@ -946,12 +972,12 @@ function updateBot(b, dt, t) {
     // ---- combate
     const dx = T.x - b.x, dz = T.z - b.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
     const off = t >= b.reactAt - 0.12 ? botAim(b, T, W, eye, dt, t) : 1;
-    const ideal = W.melee ? 0 : W.pellets > 1 ? 6 : W.mobility > 1 ? 9 : W.scope ? 30 : 17;
+    const ideal = (W.melee ? 0 : W.pellets > 1 ? 6 : W.mobility > 1 ? 9 : W.scope ? 30 : 17) * (b.estilo === 'agressivo' ? 0.6 : 1);
     if (t > b.strafeAt) {   // troca de lado em tempos irregulares, às vezes fica parado para mirar melhor
       b.strafeAt = t + between(0.35, 1.2);
       b.strafe = d > 20 && Math.random() < 0.45 ? 0 : Math.random() < 0.5 ? -1 : 1;
-      b.low = d > 16 && Math.random() < 0.3 * b.care;
-      b.push = Math.random() < 0.3;
+      b.low = d > 16 && Math.random() < 0.3 * b.care * (b.estilo === 'campeiro' || b.estilo === 'sniper' ? 2 : 1);
+      b.push = Math.random() < estiloDe(b).push;
     }
     const back = g.reloadEnd || (b.hp < 35 && d < 18);
     let fwd = W.melee ? 1 : back ? -0.8 : d > ideal + 7 || (b.push && d > ideal) ? 0.9 : d < ideal - 5 ? -0.5 : 0;
@@ -978,7 +1004,10 @@ function updateBot(b, dt, t) {
       const dx = n.x - b.x, dz = n.z - b.z, d = Math.hypot(dx, dz);
       if (d > 0.4) { mx = dx / d; mz = dz / d; }
     }
-    if (b.state === 'cover' && b.goal && Math.hypot(b.goal.x - b.x, b.goal.z - b.z) < 1) {
+    if (b.acampaAte) {   // acampando: agachado, vigiando o meio do mapa e virando aos poucos
+      mx = mz = 0; b.ps = 1;
+      botTurn(b, yawTo(b, -b.x * 0.3, -b.z * 0.3) + Math.sin(t * 0.7 + b.id) * 0.6, 0, dt, 0.6);
+    } else if (b.state === 'cover' && b.goal && Math.hypot(b.goal.x - b.x, b.goal.z - b.z) < 1) {
       mx = mz = 0; b.ps = 1;
       botTurn(b, yawTo(b, b.coverFrom.x, b.coverFrom.z), 0, dt, 0.8);   // espera virado para a ameaça
     } else if (hold && b.lastSeen) botTurn(b, yawTo(b, b.lastSeen.x, b.lastSeen.z), Math.atan2(b.lastSeen.y - b.y, 12), dt, 0.8);
@@ -999,6 +1028,27 @@ function updateBot(b, dt, t) {
   if (b.jump && b.onGround) b.vy = 8.2;
   b.jump = false;
   b.vy -= GRAVITY * dt;
+  const p = { x: b.x, y: b.y, z: b.z }, v = { x: b.vx, y: b.vy, z: b.vz };
+  b.onGround = move(p, v, dt, POSTURES[b.ps].h);
+  b.x = p.x; b.y = p.y; b.z = p.z; b.vy = v.y;
+}
+// Treino: o bot vira alvo que anda de lado (ADAD), às vezes agacha ou pula, e passeia devagar pelo mapa
+function botAlvo(b, dt, t) {
+  b.target = null; b.state = 'patrol';
+  if (!b.goal || Math.hypot(b.goal.x - b.x, b.goal.z - b.z) < 2 || t - b.pathAt > 12) setGoal(b, botGoal(b), t);
+  advance(b);
+  const n = b.path[0] || b.goal; let mx = 0, mz = 0;
+  if (n) { const dx = n.x - b.x, dz = n.z - b.z, d = Math.hypot(dx, dz) || 1; mx = dx / d * 0.35; mz = dz / d * 0.35; }
+  if (t > b.strafeAt) { b.strafeAt = t + between(0.3, 0.9); b.strafe = Math.random() < 0.15 ? 0 : -b.strafe || 1; b.low = Math.random() < 0.15; if (Math.random() < 0.1) b.jump = true; }
+  const yaw = b.yaw, sx = Math.cos(yaw), sz = -Math.sin(yaw);
+  mx += sx * b.strafe; mz += sz * b.strafe;
+  if (b.strafe && !free(b.x + sx * b.strafe * 0.9, b.y + 0.6, b.z + sz * b.strafe * 0.9, 1.1)) b.strafe *= -1;
+  const L = Math.hypot(mx, mz), sp = BOT_SPEED * 0.75 * (b.low ? 0.5 : 1), k = Math.min(1, dt * 11);
+  b.ps = b.low ? 1 : 0; b.sprint = 0;
+  if (n) botTurn(b, yawTo(b, n.x, n.z), 0, dt, 0.5);
+  b.vx += ((L > 0.1 ? mx / L * sp : 0) - b.vx) * k; b.vz += ((L > 0.1 ? mz / L * sp : 0) - b.vz) * k;
+  if (b.jump && b.onGround) b.vy = 8.2;
+  b.jump = false; b.vy -= GRAVITY * dt;
   const p = { x: b.x, y: b.y, z: b.z }, v = { x: b.vx, y: b.vy, z: b.vz };
   b.onGround = move(p, v, dt, POSTURES[b.ps].h);
   b.x = p.x; b.y = p.y; b.z = p.z; b.vy = v.y;
@@ -1091,8 +1141,40 @@ function updateProjectiles(dt, t) {
 }
 
 // ---------- Ciclo da partida
+// ---------- Relatório da partida (para playtest): ping, quedas e quem eliminou quem. Fica em "relatorios" ao lado do jogo.
+let relato = { abates: [], quedas: [], ping: new Map() };
+function amostraPing(t) {
+  if (t - (relato.pingEm || 0) < 1) return;
+  relato.pingEm = t;
+  for (const p of players.values()) {
+    if (!p.conn) continue;
+    const r = relato.ping.get(p.name) || { soma: 0, n: 0, max: 0 }, v = p.conn.rtt | 0;
+    r.soma += v; r.n++; r.max = Math.max(r.max, v); relato.ping.set(p.name, r);
+  }
+}
+function escreveRelatorio() {
+  try {
+    const dir = path.join(BASE_DIR, 'relatorios'), d = new Date(), z = n => String(n).padStart(2, '0');
+    const nome = `partida-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
+    const gente = [...players.values()].map(p => ({ nome: p.name, bot: !!p.bot, abates: p.k, mortes: p.d, pontos: p.score, reconexoes: p.recon | 0,
+      ping: p.conn && relato.ping.get(p.name) ? { medio: Math.round(relato.ping.get(p.name).soma / relato.ping.get(p.name).n), max: relato.ping.get(p.name).max } : null }));
+    const porArma = {};
+    for (const a of relato.abates) porArma[a.arma] = (porArma[a.arma] || 0) + 1;
+    const r = { modo: MODES[mode].name, mapa: WORLD.name, duracao_s: Math.round(now() - inicioPartida), jogadores: gente, quedas: relato.quedas, abates_por_arma: porArma, abates: relato.abates };
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, nome + '.json'), JSON.stringify(r, null, 2));
+    const humanos = gente.filter(g => !g.bot);
+    const txt = [`${r.modo} em ${r.mapa}, ${Math.round(r.duracao_s / 60)} min`, '',
+      ...humanos.map(g => `${g.nome}: ${g.abates}/${g.mortes}, ping médio ${g.ping?.medio ?? '-'} ms (máx ${g.ping?.max ?? '-'}), reconexões ${g.reconexoes}`),
+      '', `Quedas: ${relato.quedas.length ? relato.quedas.map(q => `${q.nome} aos ${q.aos_s}s`).join(', ') : 'nenhuma'}`,
+      '', 'Abates (tempo, quem, arma, em quem):', ...relato.abates.map(a => `  ${a.aos_s}s  ${a.quem} [${a.arma}${a.cabeca ? ', cabeça' : ''}] ${a.em}`)].join('\r\n');
+    fs.writeFileSync(path.join(dir, nome + '.txt'), txt);
+    console.log(`Relatório da partida salvo em relatorios\\${nome}.txt`);
+  } catch (e) { console.log('Não deu para salvar o relatório da partida:', e.message); }
+}
 function startMatch(first, escolha = null) {
   const t = now();
+  relato = { abates: [], quedas: [], ping: new Map() };
   const chosen = escolha || (first ? null : pedido && !vote?.by.size ? pedido : voteResult());
   pedido = null;
   if (!first && !escolha) rot++;
@@ -1175,6 +1257,7 @@ function endMatch() {
     p.alive = false;
   }
   openVote();
+  escreveRelatorio();
   broadcast(snapshot(t));   // o placar final já com o último abate, antes de o cliente desenhar a tela de fim
   broadcast({ t: 'end', vote: vote ? vote.opts.map(o => ({ mode: MODES[o.mode].name, map: mapName(o.map) })) : null, win: winner, team: winTeam, wid: MODES[mode].teams ? 0 : first?.id ?? 0, mvp: mvp ? { id: mvp.id, name: mvp.name, k: mvp.k, d: mvp.d, s: mvp.score } : null,
               next: { mode: MODES[modeList[(rot + 1) % modeList.length]].name, map: MAP_LIST.find(m => m.id === mapList[(rot + 1) % mapList.length])?.name } });
@@ -1192,7 +1275,7 @@ function snapshot(t) {
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
             q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm, q.conn ? q.conn.rtt : 0,
             mode === 'gg' ? q.step : 0, attOf(q).reduce((n, i, k) => n + i * 10 ** k, 0),   // 22: passo na Corrida Armada; 23: acessórios (mira + 10·cano + 100·pente)
-            q.lo.f, q.lo.fm]);   // 24: modelo da faca; 25: pintura da faca
+            q.lo.f, q.lo.fm, q.lo.cd, q.lo.tt]);   // 24: modelo da faca; 25: pintura da faca; 26: cartão; 27: título
   }
   const snap = { t: 's', ts: +t.toFixed(4), st: state, tl, p, sc: teamScore };
   if (mode === 'dom') snap.fl = flags.map(f => [f.owner, f.cap, Math.round(f.prog * 100), f.contested ? 1 : 0]);
@@ -1237,7 +1320,7 @@ function handleConn(rawConn) {
       const back = reclaim(m.tk);
       if (back && MODES[mode].teams && back.team) me.team = back.team; else assignTeam(me);
       if (!back && mode === 'gg' && players.size > 1) me.step = Math.min(...[...players.values()].filter(p => p !== me).map(p => p.step));   // quem chega depois parte do último colocado
-      if (back) { Object.assign(me, { k: back.k, d: back.d, score: back.score, step: back.step }); for (const s of back.avail) me.avail.add(s); }
+      if (back) { Object.assign(me, { k: back.k, d: back.d, score: back.score, step: back.step, recon: (back.recon | 0) + 1 }); for (const s of back.avail) me.avail.add(s); }
       me.token = crypto.randomBytes(12).toString('hex');
       conn.send({ ...welcomeInfo(), t: 'w', id: me.id, team: me.team, tk: me.token, back: back ? 1 : 0 });
       for (const s of me.avail) conn.send({ t: 'stk', i: s, on: 1 });
@@ -1273,7 +1356,21 @@ function handleConn(rawConn) {
       case 'gr': onGrenade(me, m); break;
       case 'ks': useStreak(me, String(m.i), m); break;
       case 'rs': if (!me.alive) me.respawnAt = Math.min(me.respawnAt, Math.max(now(), me.diedAt + QUICK_RESPAWN)); break;   // pulou a repetição
-      case 'lo': me.nextLo = sanitizeLoadout(m.lo); if (!me.alive) { me.lo = me.nextLo; me.nextLo = null; } break;
+      case 'lo': {
+        me.nextLo = sanitizeLoadout(m.lo); if (!me.alive) { me.lo = me.nextLo; me.nextLo = null; }
+        const muda = me.lo.cd !== me.nextLo?.cd || me.lo.tt !== me.nextLo?.tt;   // cartão e título valem já, para o lobby
+        if (me.nextLo) { me.lo.cd = me.nextLo.cd; me.lo.tt = me.nextLo.tt; me.lo.sp = me.nextLo.sp; }
+        if (muda || !me.alive) broadcast({ t: 'lob', ...lobby() });
+        break;
+      }
+      case 'spr': {   // spray: um por vez, de perto, com intervalo
+        const t = now(), p = Array.isArray(m.p) ? m.p.map(Number) : [], n = Array.isArray(m.n) ? m.n.map(Number) : [];
+        if (!me.alive || t < (me.sprayAt || 0) || p.length !== 3 || n.length !== 3 || ![...p, ...n].every(Number.isFinite)) break;
+        if (Math.hypot(p[0] - me.x, p[1] - me.y - 1.5, p[2] - me.z) > 6 || Math.abs(Math.hypot(...n) - 1) > 0.05) break;
+        me.sprayAt = t + 4;
+        broadcast({ t: 'spr', id: me.id, i: me.lo.sp, p: p.map(r2), n: n.map(r2) });
+        break;
+      }
       case 'ch': {
         const msg = cleanName(m.m, 90);
         if (!msg) break;
@@ -1288,7 +1385,8 @@ function handleConn(rawConn) {
   rawConn.onclose = () => {
     if (!me) return;
     players.delete(me.id);
-    limbo.set(me.token, { k: me.k, d: me.d, score: me.score, step: me.step, team: me.team, avail: [...me.avail], until: now() + REJOIN_S });
+    limbo.set(me.token, { k: me.k, d: me.d, score: me.score, step: me.step, team: me.team, avail: [...me.avail], recon: me.recon | 0, until: now() + REJOIN_S });
+    if (state === 'play') relato.quedas.push({ nome: me.name, aos_s: Math.round(now() - inicioPartida) });
     for (const p of players.values()) { if (p.target === me) p.target = null; if (p.lastHurtBy === me) p.lastHurtBy = null; }
     broadcast({ t: 'msg', m: `${me.name} saiu` });
     console.log(`[-] ${me.name} saiu (${players.size} na sala)`);
@@ -1373,14 +1471,16 @@ server.on('upgrade', (req, socket) => {
 });
 
 function botLoadout(i) {
-  return { p: pick(PRIMARIES), s: pick(SECONDARIES), g: Math.random() < 0.8 ? 0 : 1, k: i % PERKS.length, sk: (i * 3) % SKINS.length, cm: (i * 7) % CAMOS.length,
-           f: i % KNIVES.length, fm: (i * 5 + 3) % CAMOS.length,
+  const E = ESTILOS[NOMES_ESTILO[i % NOMES_ESTILO.length]], pref = PRIMARIES.filter(k => E.armas.includes(WEAPONS[k].id));
+  return { p: Math.random() < 0.8 && pref.length ? pick(pref) : pick(PRIMARIES), s: pick(SECONDARIES), g: Math.random() < 0.8 ? 0 : 1, k: i % PERKS.length, sk: (i * 3) % SKINS.length, cm: (i * 7) % CAMOS.length,
+           f: i % KNIVES.length, fm: (i * 5 + 3) % CAMOS.length, cd: (i * 5) % CARTOES.length, tt: (i * 3 + 1) % TITULOS.length, sp: i % SPRAYS.length,
            a: ATTACHMENTS.map(l => (Math.random() < 0.5 ? 0 : Math.floor(Math.random() * l.length))) };
 }
 startMatch(true);
 for (let i = 0; i < NBOTS; i++) {
-  const b = newPlayer(`Bot ${BOT_NAMES[i % BOT_NAMES.length]}`, i % PLAYER_COLORS.length, null, true,
-                      botLoadout(i));
+  const b = newPlayer(`Bot ${BOT_NAMES[i % BOT_NAMES.length]}`, i % PLAYER_COLORS.length, null, true, {});
+  b.estilo = NOMES_ESTILO[b.id % NOMES_ESTILO.length]; b.lo = sanitizeLoadout(botLoadout(b.id));
+  b.care *= ESTILOS[b.estilo].care;
   assignTeam(b);
 }
 
@@ -1407,6 +1507,7 @@ function tick() {
     }
     updateProjectiles(dt, t);
     updateObjectives(dt, t);
+    amostraPing(t);
     if (mode === 'inf') pacienteZero(t);
     if (t >= matchEnd) endMatch();
   } else if (t >= endAt) startMatch(false); else prepareNav();
@@ -1464,6 +1565,11 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  Modos: ${modeList.map(m => MODES[m].name).join(' → ')}  |  Mapas: ${mapList.join(', ')}\n`);
   console.log(`  Neste PC:      http://localhost:${PORT}`);
   for (const ip of lanIps()) console.log(`  Amigos na LAN: http://${ip}:${PORT}   (código da sala: ${SALA.mostraCodigo(SALA.codigoSala(ip, PORT))})`);
+  console.log('\n  Amigo não conecta? 1) Os dois na mesma rede (mesmo Wi-Fi ou cabo, sem "rede de convidados").');
+  console.log('  2) Na primeira vez o Windows pergunta sobre o Firewall: marque "Redes privadas" e clique em Permitir.');
+  console.log('  3) Se já negou: Painel de Controle > Firewall do Windows > Permitir um aplicativo > marque ArenaLAN.');
+  console.log('  4) A rede do Windows precisa estar como "Privada" (Configurações > Rede > Propriedades).');
+  console.log('  Ao fim de cada partida um relatório (ping, quedas, abates) é salvo na pasta "relatorios".');
   console.log('\n  Feche esta janela para encerrar o servidor.\n');
   startBeacon();
   if (OPEN_BROWSER) openBrowser(`http://localhost:${PORT}`);

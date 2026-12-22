@@ -3,6 +3,8 @@ import { G, on, $, esc, ranking } from './state.js';
 import { RUN, RARITY } from './progression.js';
 import { currentLoadout, equipar, menuOpen } from './menu.js';
 import { KNIFE, KNIVES, SKINS, CAMOS, WEAPONS, PRIMARIES } from '../shared/weapons.js';
+import { depoisDoLento } from './destaques.js';
+import { S } from './settings.js';
 import { montaPodio, desmontaPodio, showLoadout, setView } from './vitrine.js';
 
 const TEMPO = { podio: 4.2, novo: 3 };   // segundos; o servidor espera 12 no total
@@ -36,12 +38,12 @@ function revela() {
   $('novo').innerHTML = `<p>${esc(kind)} ${['Faca', 'Pintura', 'Arma', 'Granada', 'Vantagem'].includes(kind) ? 'nova' : 'novo'}${item.rar ? ` <span class="rar r-${item.rar}">${RARITY[item.rar]}</span>` : ''}</p><h2>${esc(curto(item))}</h2>` +
     `${pedido ? '<p class="act"><kbd>E</kbd> equipar agora</p>' : ''}${resto.length ? `<p class="mais">Também liberou ${resto.slice(0, 3).map(r => esc(curto(r.item))).join(', ')}${resto.length > 3 ? ` e mais ${resto.length - 3}` : ''}.</p>` : ''}`;
 }
-on('end', m => {
+on('end', m => depoisDoLento(m, () => {
   const top = ranking(G.roster, G.mode, m.wid).slice(0, 3);
   const feito = r => (G.mode === 'gg' ? `${r[22]} ${r[22] === 1 ? 'arma' : 'armas'}` : `${r[10]} ${r[10] === 1 ? 'abate' : 'abates'}`);
-  montaPodio(top.map(r => ({ name: r[1], feito: feito(r), eu: r[0] === G.myId, sk: r[19] | 0, cm: r[20] | 0, a: r[23] | 0, f: r[24] | 0, fm: r[25] | 0, w: r[9] | 0 })));
+  montaPodio(top.map(r => ({ name: r[1], feito: feito(r), eu: r[0] === G.myId, sk: r[19] | 0, cm: r[20] | 0, a: r[23] | 0, f: r[24] | 0, fm: r[25] | 0, w: r[9] | 0, gesto: r[0] === G.myId && S.gesto ? S.gesto : null })));
   muda(top.length ? 'podio' : 'placar');
-});
+}));
 on('mapready', () => { muda(''); desmontaPodio(); });
 on('reconnecting', () => { muda(''); desmontaPodio(); });
 on('disconnect', () => { muda(''); desmontaPodio(); });

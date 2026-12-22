@@ -251,6 +251,8 @@ export function anima(an, rig, root, body, T, st, dt, chaoEm) {
   poseArma(an, rig, bobina(an, sp));
   handsToGun(rig, an);
 }
+// gestos de vitrine: a arma descansa e a mão livre faz o resto (rig.js)
+export const GESTOS = new Set(['acena', 'continencia', 'aponta', 'danca']);
 const bobina = (an, sp) => Math.sin(an.fase * Math.PI * 4) * 0.012 * clamp(sp / 6, 0, 1) * an.mov;
 // arma no peito: posição de tiro, atravessada na corrida, saque, recarga e golpe. As mãos vão atrás dela por IK.
 const _ea = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -259,7 +261,7 @@ function poseArma(an, rig, bob) {
   const c = suave(clamp(an.corre, 0, 1)), t = an.troca > 0 ? suave(an.troca) : 0, r = an.recDur ? Math.sin(clamp(an.recarga * 1.15, 0, 1) * Math.PI) : 0, rr = suave(clamp(r * 1.6, 0, 1)), gp = an.golpe > 0 ? Math.sin((1 - an.golpe) * Math.PI) : 0, p = rig.pistola || rig.faca ? 0.35 : 1;
   _ea.set(0.52 * c * p + 0.85 * t - 0.28 * rr - an.coice * 0.05 + an.desl * 0.36, 0.75 * c * p + 0.3 * t + 0.18 * rr + gp * 0.55, 0.12 * c * p + 0.45 * rr);
   if (an.pose === 'vence') { const s = Math.sin(an.t * 4.2); _ea.set((rig.faca ? -0.25 : -1.15) + s * 0.05, rig.faca ? 0.2 : 0.25, 0.1); }
-  else if (an.pose === 'relaxa') _ea.set(rig.pistola ? 1.05 : 0.62, rig.pistola ? 0.35 : 0.85, 0.22);
+  else if (an.pose === 'relaxa' || GESTOS.has(an.pose)) _ea.set(rig.pistola ? 1.05 : 0.62, rig.pistola ? 0.35 : 0.85, 0.22);
   g.quaternion.copy(rig.gunQ).multiply(_qa.setFromEuler(_ea));
   _m.set(0.035 * c * p + gp * 0.04, -0.085 * c * p - 0.2 * t - 0.03 * rr + bob, -0.02 * c - 0.1 * t - an.coice * 0.035 + gp * 0.14).applyQuaternion(rig.gunQ);
   if (rig.faca && gp) {   // karambit engancha de lado; butterfly estoca; piranha corta na diagonal
@@ -267,6 +269,7 @@ function poseArma(an, rig, bob) {
     _d.set(f === 1 ? 0.22 * gp : 0.08 * gp, f === 2 ? 0.1 * gp : 0.04 * gp, f === 2 ? 0.16 * gp : 0.05 * gp).applyQuaternion(rig.gunQ); _m.add(_d);
   }
   if (an.pose === 'vence') { const s = Math.abs(Math.sin(an.t * 2.1)) * 0.05; _m.set(rig.faca ? -0.04 : -0.1, (rig.faca ? 0.2 : 0.3) + s, rig.faca ? -0.02 : -0.06); }
-  else if (an.pose === 'relaxa') _m.set(rig.pistola ? 0 : 0.06, rig.faca ? -0.1 : rig.pistola ? -0.3 : -0.17, rig.pistola && !rig.faca ? -0.2 : -0.05);
+  else if (an.pose === 'relaxa' || GESTOS.has(an.pose)) _m.set(rig.pistola ? 0 : 0.06, rig.faca ? -0.1 : rig.pistola ? -0.3 : -0.17, rig.pistola && !rig.faca ? -0.2 : -0.05);
+  if (an.pose === 'danca') _m.y += Math.abs(Math.sin(an.t * 5.2)) * 0.08;
   g.position.copy(rig.gunP).add(_m);
 }

@@ -29,7 +29,7 @@ test('facas: modelo e pintura são validados, vão no snapshot e não mudam as a
   const { port } = await startWithBots(t, 6, ...ffa);
   const a = new Client(port, 'A', { lo: { p: 0, s: 5, a: [1, 0, 2], f: 2, fm: 4 } }), b = new Client(port, 'B', { lo: { p: 0, f: 99, fm: -3 } }), velho = new Client(port, 'C');
   await Promise.all([a.ready(), b.ready(), velho.ready()]);
-  const faca = c => b.row(c.welcome.id).slice(24);
+  const faca = c => b.row(c.welcome.id).slice(24, 26);   // 26 e 27: cartão e título
   assert.deepEqual(faca(a), [2, 4]);
   assert.equal(b.row(a.welcome.id)[23], 201, 'acessórios continuam no 23');
   assert.deepEqual(faca(b), [0, 0], 'faca inexistente vira a primeira');

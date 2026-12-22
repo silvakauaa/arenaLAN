@@ -20,8 +20,12 @@ import { updateKillcam } from './killcam.js';
 import { showMenu, hideMenu, currentLoadout, menuOpen } from './menu.js';
 import { VM } from './viewmodel.js';
 import './progression.js';
+import './passe.js';
+import './treino.js';
 import { renderVitrine } from './vitrine.js';
 import { cenaFinal, updateFinal } from './final.js';
+import { escalaTempo } from './destaques.js';
+import { updateSprays } from './sprays.js';
 
 // carrega modelos/texturas (com progresso) e monta o mapa de fundo do menu
 await loadAssets(p => { $('loadFill').style.transform = `scaleX(${p})`; });
@@ -148,14 +152,14 @@ function frame() {
   last = now; G.nowS = now / 1000; G.dt = dt;
   if (G.joined) {
     updatePlayer(dt);
-    if (!G.killcam) updatePlayers(dt);
+    if (!G.killcam) updatePlayers(dt * escalaTempo());
     updateKillcam(dt);
     updateObjectives(dt);
   } else {
     VM.root.visible = false;
   }
   scene.userData.camPos = camera.position;
-  FX.update(dt);
+  FX.update(dt * escalaTempo()); updateSprays();
   passoRetratos(); updateHud(dt); updateFinal();
   AU.setListener(camera);
   if (menuOpen()) renderVitrine(dt); else if (cenaFinal()) renderVitrine(dt, cenaFinal() !== 'novo'); else render(dt, G.nowS);   // menu e fim de partida: só a vitrine é desenhada

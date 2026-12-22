@@ -12,6 +12,11 @@ import { setVolumes, uiSfx } from './audio.js';
 import { send, servidor, salaRemota, setServidor } from './net.js';
 import { retrato, quandoPronto } from './retratos.js';
 import { telaRoleta, ocupada } from './roleta.js';
+import { mira, aplicaMira, CORES_MIRA } from './mira.js';
+import { CARTOES, TITULOS, SPRAYS } from '../shared/weapons.js';
+import { cartaoURL, sprayURL, faixa, tituloDe } from './perfil.js';
+import { nivelPasse, progressoPasse, RECOMPENSAS, NIVEIS_PASSE, XP_NIVEL, contratos, PREMIO_CONTRATO, liberadoPasse } from './passe.js';
+import { gesto } from './vitrine.js';
 
 const DEFAULT_CLASSES = [
   { name: 'Assalto', p: 0, s: 5, g: 0, k: 0, a: [0, 0, 0] },
@@ -37,6 +42,7 @@ function resolve(c) {
     a: ATTACHMENTS.map((l, i) => (l[c.a[i]] && unlocked(l[c.a[i]]) ? c.a[i] : 0)),
     sk: unlocked(SKINS[S.skin | 0]) ? S.skin | 0 : 0, cm: camoOf(WEAPONS[p].id),
     f: facaAtual(), fm: pinturaDaFaca(facaAtual()),
+    cd: liberadoPasse(CARTOES[S.cartao | 0]) ? S.cartao | 0 : 0, tt: liberadoPasse(TITULOS[S.titulo | 0]) ? S.titulo | 0 : 0, sp: liberadoPasse(SPRAYS[S.spray | 0]) ? S.spray | 0 : 0,
   };
 }
 export const currentLoadout = () => resolve(cls());
@@ -52,7 +58,7 @@ export function sendLoadout() { if (G.joined) send({ t: 'lo', lo: currentLoadout
 
 let tab = 'jogar', paused = false, slot = 'p', skinTab = 'colecao', colSel = COLECOES[0].id, colAlvo = 'arma';
 // Partida escolhida no menu: mapa, modo e bots. Só vale a partir de um clique, para a pausa não desfazer a rotação do servidor.
-const MODOS = [['tdm', 'Mata-mata', 'dois times, 75 abates'], ['ffa', 'Todos contra todos', 'cada um por si, 25 abates'], ['dom', 'Dominação', 'segure as três bandeiras'], ['kc', 'Confirmação', 'pegue a plaqueta do abatido'], ['gg', 'Corrida Armada', 'uma arma nova a cada abate'], ['inf', 'Infectado', 'quem morre vira zumbi de faca'], ['faca', 'Só Faca', 'todo mundo na faca, 20 abates']];
+const MODOS = [['tdm', 'Mata-mata', 'dois times, 75 abates'], ['ffa', 'Todos contra todos', 'cada um por si, 25 abates'], ['dom', 'Dominação', 'segure as três bandeiras'], ['kc', 'Confirmação', 'pegue a plaqueta do abatido'], ['gg', 'Corrida Armada', 'uma arma nova a cada abate'], ['inf', 'Infectado', 'quem morre vira zumbi de faca'], ['faca', 'Só Faca', 'todo mundo na faca, 20 abates'], ['treino', 'Treino', 'alvos que andam, sem tiro de volta']];
 const BOTS = [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']];
 let salaMudou = false;
 for (const ev of ['w', 'map']) on(ev, m => { salaMudou = false; S.sala = { map: m.map, mode: m.mode, bots: m.bots || S.sala.bots, dur: m.curta ? 'curta' : 'normal' }; });
@@ -101,7 +107,7 @@ const pips = (lvl, n = MASTERY.length) => `<span class="pips" title="Maestria ${
 const bar = k => `<div class="bar"><i style="transform:scaleX(${clamp(k, 0, 1).toFixed(3)})"></i></div>`;
 
 const roleta = root => telaRoleta(root, { equipar: p => equipar({ kind: p.kind, item: p.item }), mudou: () => { trial = {}; render(); } });
-const SCREENS = { arsenal, skins, missoes, ajustes, roleta };
+const SCREENS = { arsenal, skins, missoes, ajustes, roleta, passe, perfil };
 function render() {
   $('menu').dataset.tab = tab;
   { const s = S.sala || {}, mp = MAP_LIST.find(m => m.id === s.map) || MAP_LIST[0], md = MODOS.find(m => m[0] === s.mode) || MODOS[0];
@@ -115,6 +121,7 @@ function render() {
     b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false');
     if (b.dataset.tab === 'roleta') b.innerHTML = `Roleta <em class="f" title="fichas">${PROG.fichas}</em>`;
     if (b.dataset.tab === 'missoes') b.innerHTML = `Missões${left ? ` <em>${left}</em>` : ''}`;
+    if (b.dataset.tab === 'passe') b.innerHTML = `Passe <em class="p">${nivelPasse()}</em>`;
   }
   const L = levelInfo();
   const next = UNLOCKS.find(u => u.item.unlock > L.lvl);
@@ -328,21 +335,76 @@ function missoes(root) {
     ${medals.length ? `<p class="medals">${medals.map(([n, c]) => `<span>${esc(n)} <b>${c}</b></span>`).join('')}</p>` : ''}`;
 }
 
+// ---------- Passe da Temporada e contratos da semana
+const premio = r => r.tipo === 'Cartão' ? `<span class="pr cartao r-${r.rar}"><img src="${cartaoURL(r.i)}" alt=""><small>${esc(r.nome)}</small></span>`
+  : r.tipo === 'Spray' ? `<span class="pr spray"><img src="${sprayURL(r.i)}" alt=""><small>${esc(r.nome)}</small></span>`
+  : r.tipo === 'Título' ? `<span class="pr titulo"><em>${esc(r.nome)}</em><small>Título</small></span>`
+  : r.tipo === 'Coleção' ? `<span class="pr colecao"><i></i><small>Coleção ${esc(r.nome)}</small></span>`
+  : `<span class="pr fichas"><i class="f">${r.fichas}</i><small>fichas</small></span>`;
+function passe(root) {
+  const { n, k } = progressoPasse(), cs = contratos();
+  root.innerHTML = `<div class="passeTopo"><b class="nv">${n}<small>/${NIVEIS_PASSE}</small></b><div><h2>Passe da Temporada</h2>
+      <p>${n >= NIVEIS_PASSE ? 'Passe completo. Você é lenda.' : `Faltam ${XP_NIVEL - PROG.passe.xp % XP_NIVEL} XP para o nível ${n + 1}. Todo XP de partida conta.`}</p>${bar(k)}</div></div>
+    <ol class="trilha">${RECOMPENSAS.slice(1).map((rs, i) => `<li class="${i + 1 <= n ? 'ok' : ''}${i + 1 === n + 1 ? ' prox' : ''}${(i + 1) % 10 === 0 ? ' marco' : ''}"><b>${i + 1}</b>${rs.map(premio).join('')}${i + 1 <= n ? icon('certo') : ''}</li>`).join('')}</ol>
+    <h2>Contratos da semana</h2>
+    <ul class="daily big">${cs.map(c => `<li class="${c.done ? 'done' : ''}"><span>${esc(c.name)}</span><b>${c.done ? icon('certo') : `${c.got}<small>/${c.n}</small>`}</b>${bar(c.got / c.n)}<em>+${PREMIO_CONTRATO.xp} XP</em></li>`).join('')}</ul>
+    <p class="note">Cada contrato dá ${PREMIO_CONTRATO.xp} XP e ${PREMIO_CONTRATO.fichas} fichas. Trocam toda segunda-feira.</p>`;
+  const t = root.querySelector('.trilha'), p = t.querySelector('.prox') || t.lastElementChild;
+  t.scrollLeft = Math.max(0, p.offsetLeft - t.clientWidth / 2 + p.offsetWidth / 2);
+  t.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { t.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+}
+
+// ---------- Perfil: cartão, título, spray, gesto e os números
+const GESTOS = [['acena', 'Acenar'], ['continencia', 'Continência'], ['aponta', 'Apontar'], ['danca', 'Dançar'], ['vence', 'Comemorar']];
+let perfTab = 'cartao';
+const tranca = item => (liberadoPasse(item) ? '' : `<span class="need">${icon('cadeado')}Passe ${item.passe}</span>`);
+function perfil(root) {
+  const lo = currentLoadout(), nv = levelInfo().lvl, abas = [['cartao', 'Cartão'], ['titulo', 'Título'], ['spray', 'Spray'], ['gesto', 'Gesto'], ['numeros', 'Números']];
+  const corpo = {
+    cartao: () => `<div class="gradeCartoes">${CARTOES.map((c, i) => `<button data-cd="${i}" class="${i === lo.cd ? 'on' : ''} ${liberadoPasse(c) ? '' : 'off'} r-${c.rar}" aria-pressed="${i === lo.cd}"><img src="${cartaoURL(i)}" alt=""><span>${esc(c.name)}</span>${tranca(c)}</button>`).join('')}</div>`,
+    titulo: () => `<div class="gradeTitulos">${TITULOS.map((t, i) => `<button data-tt="${i}" class="${i === lo.tt ? 'on' : ''} ${liberadoPasse(t) ? '' : 'off'}" aria-pressed="${i === lo.tt}">${esc(t.name)}${tranca(t)}</button>`).join('')}</div>`,
+    spray: () => `<div class="gradeSprays">${SPRAYS.map((s, i) => `<button data-sp="${i}" class="${i === lo.sp ? 'on' : ''} ${liberadoPasse(s) ? '' : 'off'}" aria-pressed="${i === lo.sp}"><img src="${sprayURL(i)}" alt=""><span>${esc(s.name)}</span>${tranca(s)}</button>`).join('')}</div>
+      <p class="note">Em jogo, aperte <kbd>${keyName(S.keys.spray || 'KeyX')}</kbd> olhando para uma parede ou para o chão. Um spray a cada 4 segundos.</p>`,
+    gesto: () => `<div class="gradeTitulos">${GESTOS.map(([id, n]) => `<button data-gesto="${id}" class="${(S.gesto || 'vence') === id ? 'on' : ''}" aria-pressed="${(S.gesto || 'vence') === id}">${n}</button>`).join('')}</div>
+      <p class="note">O gesto escolhido toca aqui na vitrine e no pódio quando você fica entre os três melhores.</p>`,
+    numeros: () => {
+      const armas = WEAPONS.filter(W => PROG.w[W.id]).sort((a, b) => PROG.w[b.id] - PROG.w[a.id]).slice(0, 8), kd = PROG.deaths ? (PROG.kills / PROG.deaths).toFixed(2) : PROG.kills;
+      return `<dl class="nums"><div><dd>${kd}</dd><dt>abates por morte</dt></div><div><dd>${PROG.melhorSeq | 0}</dd><dt>melhor sequência</dt></div><div><dd>${PROG.kills ? Math.round(PROG.headshots / PROG.kills * 100) : 0}%</dd><dt>na cabeça</dt></div><div><dd>${PROG.wins}<small>/${PROG.matches}</small></dd><dt>vitórias</dt></div></dl>
+        ${armas.length ? `<h3>Por arma</h3><table class="porArma"><tr><th>Arma</th><th>Abates</th><th>Na cabeça</th></tr>${armas.map(W => `<tr><td>${gunSvg(W.id)}${esc(short(W))}</td><td>${PROG.w[W.id]}</td><td>${Math.round((PROG.wh?.[W.id] || 0) / PROG.w[W.id] * 100)}%</td></tr>`).join('')}</table>` : ''}
+        <h3>Últimas partidas</h3>${PROG.hist?.length ? `<ol class="hist">${PROG.hist.map(h => `<li class="${h.v ? 'v' : 'd'}"><b>${h.v ? 'Vitória' : 'Derrota'}</b><span>${esc(h.modo)}, ${esc(h.mapa)}</span><em>${h.k}/${h.d}</em><small>+${h.xp} XP</small></li>`).join('')}</ol>` : '<p class="note">Jogue uma partida para começar o histórico.</p>'}`;
+    },
+  };
+  root.innerHTML = `<div class="perfilTopo">${faixa(S.name || 'Soldado', lo.cd, lo.tt, `<em>Nível ${nv}</em>`)}</div>
+    <div class="slots">${abas.map(([k, n]) => `<button data-pf="${k}" class="${k === perfTab ? 'on' : ''}" aria-pressed="${k === perfTab}">${n}</button>`).join('')}</div>${corpo[perfTab]()}`;
+  each(root, '[data-pf]', b => { b.onclick = () => { perfTab = b.dataset.pf; uiSfx('tick'); render(); }; });
+  const escolhe = (sel, chave, lista) => each(root, sel, b => { b.onclick = () => { const i = +b.dataset[Object.keys(b.dataset)[0]]; if (!liberadoPasse(lista[i])) { uiSfx('nega'); return; } S[chave] = i; saveSettings(); sendLoadout(); uiSfx('escolhe'); render(); }; });
+  escolhe('[data-cd]', 'cartao', CARTOES); escolhe('[data-tt]', 'titulo', TITULOS); escolhe('[data-sp]', 'spray', SPRAYS);
+  each(root, '[data-gesto]', b => { b.onclick = () => { S.gesto = b.dataset.gesto; saveSettings(); gesto(S.gesto); uiSfx('escolhe'); render(); }; });
+}
+
 // ---------- Ajustes
 const slider = (id, label, min, max, step, show = v => v.toFixed(step < 1 ? 2 : 0)) => `<label class="sl" for="${id}"><span>${label}</span><output id="${id}V">${show(+S[id])}</output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${S[id]}"></label>`;
 const pct = v => `${Math.round(v * 100)}%`;
 const check = (id, label) => `<label class="chk"><input type="checkbox" id="${id}" ${S[id] ? 'checked' : ''}><span>${label}</span></label>`;
 const fader = (id, label) => `<label class="fader" for="${id}"><output id="${id}V">${pct(S[id])}</output><input type="range" id="${id}" min="0" max="1" step="0.05" value="${S[id]}"><span>${label}</span></label>`;
 const QUALITY = { baixo: 'Sem sombras e com menos nitidez', medio: 'Para notebook com vídeo integrado', alto: 'Sombras e luz melhores', ultra: 'Para placa de vídeo dedicada' };
-const KEY_GROUPS = [['Movimento', ['pular', 'correr', 'agachar', 'deitar', 'inclinarE', 'inclinarD']], ['Combate', ['recarregar', 'granada', 'coronhada', 'inspecionar', 'radar', 'morteiro', 'drone']], ['Partida', ['placar', 'chat', 'chatEquipe']]];
+const KEY_GROUPS = [['Movimento', ['pular', 'correr', 'agachar', 'deitar', 'inclinarE', 'inclinarD']], ['Combate', ['recarregar', 'granada', 'coronhada', 'inspecionar', 'radar', 'morteiro', 'drone']], ['Partida', ['placar', 'chat', 'chatEquipe', 'spray']]];
 const cap = k => `<button data-k="${k}" aria-label="${KEY_LABELS[k]}: ${keyName(S.keys[k])}">${keyName(S.keys[k])}</button>`;
 const CFG = {
-  mira: ['Mira', () => `<div class="hero">${slider('sens', 'Sensibilidade do mouse', 0.1, 4, 0.05)}</div>
+  reticula: ['Mira', () => { const m = mira(), sl = (k, n, a, b) => `<label class="sl"><span>${n}</span><output id="mr-${k}V">${m[k]}</output><input type="range" data-mira="${k}" min="${a}" max="${b}" step="1" value="${m[k]}"></label>`,
+    ck = (k, n) => `<label class="chk"><input type="checkbox" data-mira="${k}" ${m[k] ? 'checked' : ''}><span>${n}</span></label>`;
+    return `<div class="miraEd"><div class="miraPrev"><div class="fundo f1"><div class="cruz"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="c"></i></div></div><div class="fundo f2"><div class="cruz"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="c"></i></div></div></div>
+    <div><div class="cores">${CORES_MIRA.map(c => `<button data-cor="${c}" class="${c === m.cor ? 'on' : ''}" style="--k:${c}" aria-label="Cor ${c}" aria-pressed="${c === m.cor}"></button>`).join('')}<label class="livre" title="Outra cor"><input type="color" data-mira="cor" value="${m.cor}"></label></div>
+    <div class="cfg">${sl('tam', 'Tamanho das linhas', 2, 20)}${sl('esp', 'Espessura', 1, 6)}${sl('gap', 'Abertura do centro', 0, 20)}</div>
+    <div class="checks">${ck('ponto', 'Ponto no centro')}${ck('linhas', 'Linhas')}${ck('contorno', 'Contorno escuro')}</div>
+    <p class="note"><button id="miraPadrao" class="btn mini">Voltar ao padrão</button></p></div></div>`; }],
+  mira: ['Mouse', () => `<div class="hero">${slider('sens', 'Sensibilidade do mouse', 0.1, 4, 0.05)}</div>
     <div class="cfg">${slider('adsSens', 'Sensibilidade mirando', 0.2, 2, 0.05)}${slider('fov', 'Campo de visão', 70, 110, 1)}${slider('tremor', 'Tremor da câmera', 0, 1, 0.05, pct)}</div>
     <div class="checks">${check('dmgNumbers', 'Mostrar números de dano')}${check('invertY', 'Inverter mouse na vertical')}</div>`],
   imagem: ['Imagem', () => `<div class="quality">${Object.entries(PRESETS).map(([k, p], i) => `<button data-p="${k}" class="${k === S.preset ? 'on' : ''}" aria-pressed="${k === S.preset}"><i style="--q:${i + 1}"></i><b>${p.label}</b><span>${QUALITY[k]}</span></button>`).join('')}</div>
     <p class="note">Trocar a qualidade recarrega a página.</p><div class="checks">${check('resAuto', 'Resolução automática para manter o jogo rápido')}${check('showFps', 'Mostrar FPS (F3)')}</div>`],
-  som: ['Som', () => `<div class="mixer">${fader('volMaster', 'Geral')}${fader('volFx', 'Efeitos')}${fader('volUi', 'Interface')}${fader('volAmb', 'Ambiente')}</div>`],
+  som: ['Som', () => `<div class="mixer">${fader('volMaster', 'Geral')}${fader('volFx', 'Efeitos')}${fader('volUi', 'Interface')}${fader('volAmb', 'Ambiente')}</div>
+    <div class="checks">${check('narrador', 'Narrador (Primeiro sangue! Abate duplo!)')}${check('camLenta', 'Câmera lenta no abate final')}</div>`],
   teclas: ['Teclas', () => `<div class="keys"><section class="move"><h3>${KEY_GROUPS[0][0]}</h3><div class="wasd">${['frente', 'esquerda', 'tras', 'direita'].map(cap).join('')}</div>${keyRows(KEY_GROUPS[0][1])}</section>
     <section><h3>${KEY_GROUPS[1][0]}</h3>${keyRows(KEY_GROUPS[1][1])}<h3>${KEY_GROUPS[2][0]}</h3>${keyRows(KEY_GROUPS[2][1])}</section></div>
     <p class="note">Escolha uma tecla e aperte a nova. Esc cancela. <button id="resetKeys" class="btn mini">Restaurar padrão</button></p>`],
@@ -361,6 +423,14 @@ function ajustes(root) {
   }; });
   each(root, 'input[type=checkbox]', el => { el.onchange = () => { S[el.id] = el.checked; saveSettings(); }; });
   each(root, '[data-p]', b => { b.onclick = () => { if (b.dataset.p === S.preset) return; S.preset = b.dataset.p; saveSettings(); location.reload(); }; });
+  if (cfgTab === 'reticula') {
+    const atualiza = () => { for (const c of root.querySelectorAll('.miraPrev .cruz')) { aplicaMira(c); c.style.setProperty('--gap', mira().gap + 'px'); } emit('settings'); saveSettings(); };
+    const poe = (k, v) => { S.mira = { ...mira(), [k]: v }; atualiza(); };
+    each(root, 'input[data-mira]', el => { el.oninput = () => { const k = el.dataset.mira; poe(k, el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : +el.value); const o = $(`mr-${k}V`); if (o) o.textContent = el.value; }; });
+    each(root, '[data-cor]', b => { b.onclick = () => { poe('cor', b.dataset.cor); uiSfx('tick'); render(); }; });
+    $('miraPadrao').onclick = () => { S.mira = null; atualiza(); render(); };
+    atualiza();
+  }
   if (cfgTab === 'teclas') $('resetKeys').onclick = () => { S.keys = { ...DEFAULT_KEYS }; saveSettings(); render(); };
   each(root, '.keys button', b => { b.onclick = () => {
     b.textContent = '…'; b.classList.add('wait');
@@ -394,7 +464,7 @@ function renderRooms() {
       ${lobbyHtml()}
     </div>${paused ? '' : `
     <button class="outras" aria-expanded="${roomsOpen}">${icon('sala')}${n ? `${n} ${n > 1 ? 'outras salas' : 'outra sala'} na rede` : 'Nenhuma outra sala achada na rede'}</button>`}` +
-    (roomsOpen && !paused ? `<div class="list">${n ? rooms.map((r, i) => `<a href="#" data-i="${i}"><b>${esc(r.nome)}</b><span>${esc(r.modo)}, ${esc(r.mapa)}, ${r.jogadores | 0} ${r.jogadores === 1 ? 'jogador' : 'jogadores'} · código ${esc(mostra(r.codigo))}</span></a>`).join('') : `<p>Passe o código acima para quem está na mesma rede (mesmo Wi-Fi ou cabo). Se o amigo não conseguir entrar, libere o Arena LAN no Firewall do Windows quando ele perguntar.</p>`}</div>` : '');
+    (roomsOpen && !paused ? `<div class="list">${n ? rooms.map((r, i) => `<a href="#" data-i="${i}"><b>${esc(r.nome)}</b><span>${esc(r.modo)}, ${esc(r.mapa)}, ${r.jogadores | 0} ${r.jogadores === 1 ? 'jogador' : 'jogadores'} · código ${esc(mostra(r.codigo))}</span></a>`).join('') : `<p>Passe o código acima para quem está na mesma rede (mesmo Wi-Fi ou cabo, sem rede de convidados).</p><details class="ajuda"><summary>Amigo não consegue entrar?</summary><ol><li>No PC que abriu a sala, quando o Windows perguntar sobre o Firewall, marque <b>Redes privadas</b> e clique em Permitir.</li><li>Se já clicou em cancelar: Painel de Controle, Firewall do Windows, Permitir um aplicativo, marque <b>ArenaLAN</b>.</li><li>Deixe a rede do Windows como <b>Privada</b> (Configurações, Rede, Propriedades).</li><li>Teste no navegador do amigo o endereço que aparece na janela preta do servidor.</li></ol></details>`}</div>` : '');
   const R = $('rooms');
   R.querySelector('.outras')?.addEventListener('click', () => { roomsOpen = !roomsOpen; renderRooms(); });
   const copia = b => navigator.clipboard?.writeText(mostra(cod)).then(() => { b.textContent = 'Código copiado'; uiSfx('confirma'); }, () => {});
@@ -409,13 +479,14 @@ function renderRooms() {
 // lobby: quem está na sala, time preferido e "pronto" (todos prontos = partida nova)
 const NOMES_T = ['Tanto faz', 'Falcões', 'Lobos'];
 const COR_T = ['#a3aac6', '#4aa3ff', '#ff4d5a'];
-function vaga(nome, sub, team, pronto, status) {
-  return `<li class="${pronto ? 'ok' : ''}" style="--c:${COR_T[team | 0] || COR_T[0]}"><i class="av">${esc((nome || '?').trim()[0]?.toUpperCase() || '?')}</i><b>${esc(nome)}${sub ? `<small>${sub}</small>` : ''}</b><em>${status}</em></li>`;
+function vaga(nome, sub, team, pronto, status, cd = 0, tt = 0) {
+  return `<li class="${pronto ? 'ok' : ''} comCartao" style="--c:${COR_T[team | 0] || COR_T[0]};--cartao:url(${cartaoURL(cd | 0)})"><i class="av">${esc((nome || '?').trim()[0]?.toUpperCase() || '?')}</i><b>${esc(nome)}<small>${sub ? `${sub} · ` : ''}${esc(tituloDe(tt | 0))}</small></b><em>${status}</em></li>`;
 }
 function lobbyHtml() {
   const l = G.lobby || [], eu = l.find(r => r[0] === G.myId), times = G.joined ? G.teams && G.mode !== 'inf' : true, nv = levelInfo().lvl;
-  const gente = G.joined && l.length ? l.map(r => vaga(r[1], r[0] === G.myId ? `Você, nível ${nv}` : '', r[4], r[3], r[3] ? 'Pronto' : 'Esperando'))
-    : [vaga(S.name || 'Soldado', `Você, nível ${nv}`, S.time | 0, false, 'Líder')];
+  const lo = currentLoadout();
+  const gente = G.joined && l.length ? l.map(r => vaga(r[1], r[0] === G.myId ? `Você, nível ${nv}` : '', r[4], r[3], r[3] ? 'Pronto' : 'Esperando', r[5], r[6]))
+    : [vaga(S.name || 'Soldado', `Você, nível ${nv}`, S.time | 0, false, 'Líder', lo.cd, lo.tt)];
   const vazias = Math.max(0, 4 - gente.length);
   return `<div class="lobby">
     <ul class="vagas" aria-label="Esquadrão">${gente.join('')}${Array.from({ length: vazias }, () => `<li class="vazia"><button class="convida">${icon('mais')} Convidar com o código</button></li>`).join('')}</ul>

@@ -698,6 +698,18 @@ PISO.laje = (x, z) => {
   if (!no && ax < 13 && az > 13.5) return ['calcada', 0xe6dcc6];
   return ['concreto', 0xd6cbb4];
 };
+PISO.patio = (x, z) => {
+  const ax = Math.abs(x), az = Math.abs(z);
+  if (ax > 12.9) return ['concreto', x < 0 ? 0xc9c4b4 : 0xcfc3b0];   // pátio das bases
+  if (ax < 1.6 && az > 11 && az < 16) return ['concreto', 0xe9c46a];
+  return ['asfalto', (Math.floor(x / 4) + Math.floor(z / 4)) & 1 ? 0xa6a49c : 0x9d9b93];
+};
+PISO.pelo = (x, z) => {
+  const ax = Math.abs(x), az = Math.abs(z);
+  if (ax < 3.2 && az < 3.8) return ['ladrilho', 0xe6d3ae];   // adro da igreja
+  if (ax > 13.5) return ['ladrilho', x < 0 ? 0xbfd0c8 : 0xe9cdb4];
+  return ['pedra', (x * 7 + z * 13 & 3) ? 0xcdb99a : 0xc4ae8c];   // pé de moleque
+};
 const COR_CHAO = { asfalto: ['asfalto', 0xa9a79f], terra: ['terra', 0xcdb38a] };
 function chao(M, mundo) {
   const H = mundo.half + 1, f = PISO[mundo.piso], fora = COR_CHAO[mundo.ground] || COR_CHAO.terra, n = [0, 1, 0];

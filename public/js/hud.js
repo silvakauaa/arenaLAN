@@ -14,6 +14,10 @@ import { liveNades } from './fx.js';
 import { send } from './net.js';
 import { menuOpen, usarClasse } from './menu.js';
 import { hitSfx, uiSfx } from './audio.js';
+import { depoisDoLento, jogadaDaPartida, emCameraLenta } from './destaques.js';
+import { mira, aplicaMira } from './mira.js';
+aplicaMira($('cross'));
+on('settings', () => aplicaMira($('cross')));
 
 // o DOM só é tocado quando o texto muda: este código roda 20 vezes por segundo
 const last = new Map();
@@ -171,6 +175,7 @@ function nextSticker() {
 }
 on('levelup', m => sticker(`Nível ${m.lvl}`, m.items.length ? 'Liberou ' + m.items.map(u => u.item.name).slice(0, 3).join(', ') : '', true));
 on('missao', m => sticker('Missão cumprida', `${m.name}, +${m.xp} XP`, true));
+on('passe', m => sticker(`Passe nível ${m.n}`, m.nomes.join(', '), true));
 on('colecao', m => sticker(`${m.col.name}: nível ${m.nivel}`, m.nivel >= 4 ? 'Coleção completa. Variantes de cor liberadas!' : `${m.desc} Equipe o novo nível em Skins > Coleções.`, true));
 on('maestria', m => sticker(`Maestria ${m.lvl}`, `${m.W.name}${m.camo ? `: pintura ${m.camo.name}` : ''}, +${m.xp} XP`, true));
 // Ao começar, diz em uma linha o que fazer para vencer
@@ -276,7 +281,7 @@ export function updateHud(dt) {
   // mira dinâmica
   const spreadPx = Math.tan(wh.spread) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * innerHeight / 2;
   const cross = $('cross');
-  cross.style.setProperty('--gap', `${Math.max(4, spreadPx).toFixed(1)}px`);
+  cross.style.setProperty('--gap', `${Math.max(mira().gap, spreadPx).toFixed(1)}px`);
   cross.style.opacity = me.alive && !G.killcam ? Math.max(0, 1 - wh.adsK * 2.2) * (me.sprintK > 0.5 ? 0.2 : 1) : 0;
   $('scope').classList.toggle('hide', !(wh.Wd.scope && wh.adsK > 0.92 && me.alive && !G.killcam));
   // anel de recarga em volta da mira
@@ -372,7 +377,7 @@ export function updateHud(dt) {
   if (!me.alive) put('deathKit', G.mode === 'gg' ? '' : S.classes.map((c, i) => `<div class="${i === S.classIdx ? 'on' : ''}"><kbd>${i + 1}</kbd>${gunSvg(WEAPONS[c.p].id, unlocked(WEAPONS[c.p]) ? '' : 'off')}<span>${esc(c.name)}</span></div>`).join(''));
   // placar com Tab / fim de partida
   const board = $('board'), tab = !!keys[S.keys.placar];
-  board.classList.toggle('hide', !(G.endInfo || tab));
+  board.classList.toggle('hide', !((G.endInfo && !emCameraLenta()) || tab));
   if (!G.endInfo && tab) { board.className = ''; renderBoard(`<h2>${esc(G.modeName)}</h2><p>${esc(WORLD.name)}, ${G.mode === 'gg' ? 'passe por todas as armas' : G.mode === 'inf' ? 'sobreviva até o tempo acabar' : `até ${G.lim}`}</p>`); }
   $('net').classList.toggle('hide', G.ping < 90); put('net', `Ping alto: ${G.ping} ms`);
   // F3
@@ -394,10 +399,13 @@ addEventListener('keydown', e => {
 // ---------- Fim de partida
 on('end', m => {
   G.endInfo = m; $('medal').classList.remove('show'); $('xpPop').classList.remove('show');
+  depoisDoLento(m, () => telaFim(m));
+});
+function telaFim(m) {
   const won = iWon(m), tie = G.teams && !m.team, mvp = m.mvp;
   $('board').className = 'end cena ' + (tie ? '' : won ? 'win' : 'loss');
   renderBoard(`<h2>${tie ? 'Empate' : won ? 'Vitória!' : G.teams ? 'Derrota' : 'Fim de jogo'}</h2><p>${tie || (won && !G.teams) ? '' : `${esc(m.win)} ${G.teams ? 'venceram' : 'venceu'}. `}${mvp?.k && mvp.id !== m.wid ? `Destaque: ${esc(mvp.name)}, ${mvp.k} abates` : ''}` +
-              `${m.vote ? '' : `<br>A seguir: ${esc(m.next?.mode || '')} em ${esc(m.next?.map || '')}`}</p>`);
+              `${m.vote ? '' : `<br>A seguir: ${esc(m.next?.mode || '')} em ${esc(m.next?.map || '')}`}</p>${jogadaDaPartida()}`);
   queueMicrotask(() => put('runSum', `<b>+${RUN.xp} XP</b>${RUN.goals.slice(0, 5).map(g => `<span>${esc(g)}</span>`).join('')}`));   // depois de somar as missões deste fim
-});
+}
 on('mapready', () => { G.endInfo = null; killedAt = 0; });

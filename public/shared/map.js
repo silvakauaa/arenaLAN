@@ -425,8 +425,104 @@ function buildLaje() {
   };
 }
 
-const MAP_BUILDERS = { vila: buildVila, arena: buildArena, laje: buildLaje };
-export const MAP_LIST = [{ id: 'vila', name: 'Cais da Garoupa' }, { id: 'arena', name: 'Feira do Caju' }, { id: 'laje', name: 'Laje das Pipas' }];
+// ---------- Mapas pequenos e verticais (partida curta). Giro de 180° em volta do centro: o que vale para (x, z) vale para (-x, -z).
+// Esqueleto comum: cada base tem uma fileira com dois becos (as portas), um bloqueio no meio tapa a linha entre as bases
+// e o alto (teto, passarelas) liga a base ao miolo. Três rotas: beco norte, beco sul e a volta por fora; e por cima.
+const par = (l, ...p) => { for (const q of p) l.push([...q], q.length > 2 ? [-q[0], q[1], -q[2]] : [-q[0], -q[1]]); };
+function limites(bx, L, h, c, mat, est) {
+  for (const s of [1, -1]) {
+    bx(s * L, 0, -L - 0.3, s * (L + 0.3), h, L + 0.3, c, mat, est); bx(-L, 0, s * L, L, h, s * (L + 0.3), c, mat, est);
+    bx(s * L, h, -L - 1, s * (L + 1), 14, L + 1, 0xffffff, 'ar', 'liso', 'oculta'); bx(-L, h, s * L, L, 14, s * (L + 1), 0xffffff, 'ar', 'liso', 'oculta');
+  }
+}
+// Pátio dos Contêineres: porto à noitinha. Espinha de contêineres no meio (dá para andar por cima), passarelas e guindastes.
+function buildPatio() {
+  const { boxes, detail, bx, escada, caixote, barril, parede, conteiner } = kit();
+  const L = 17, C = 2.6, MAD = 0xc9a273, gira = fn => { fn(1); fn(-1); };
+  limites(bx, L, 4.6, 0x8d989c, 'metal', 'ondulado');
+  detail.push({ t: 'mar' });
+  conteiner(0, 0, false, 0xd8553a);   // torre do meio: tapa a diagonal entre os becos
+  gira(s => {
+    const t = s > 0 ? 0x4f8fd6 : 0x2a9d8f;
+    // espinha: contêiner, ponte de tábuas sobre a passagem e escada na ponta
+    conteiner(0, s * 7.6, false, t);
+    bx(-0.7, C - 0.2, s * 3, 0.7, C, s * 4.6, MAD, 'madeira', 'madeira');
+    escada(0, s * 10.6, [0, s], 1.6, 0, C, MAD, 'madeira', 0.375, 0.48);
+    // fileira da base com dois becos
+    parede('z', -9, 9, s * 12.5, s * 12.9, 0, 3.4, [[4.6, 6.4, 0, 2.4], [-6.4, -4.6, 0, 2.4]], 0xd9cdb6, 'concreto', 'concreto');
+    // contêiner com passarela até a espinha e escada
+    conteiner(s * 7.5, s * 7, true, 0xe9b44c);
+    bx(s * 1.2, C - 0.2, s * 6.4, s * 4.5, C, s * 7.6, MAD, 'madeira', 'madeira');
+    escada(s * 9, s * 8.2, [0, s], 1.6, 0, C, MAD, 'madeira', 0.375, 0.48);
+    // do outro lado: contêiner baixo de escalar (caixote encostado) e guindaste
+    conteiner(s * 7.5, -s * 6.5, true, 0x9b5de5); caixote(s * 6, -s * 4.7, 1.1, 1.1);
+    bx(s * 7 - 1.25, 0, -s * 13 - 1.25, s * 7 + 1.25, 9, -s * 13 + 1.25, 0xffffff, 'metal', 'liso', 'oculta'); detail.push({ t: 'guindaste', x: s * 7, y: 0, z: -s * 13 });
+    // coberturas
+    caixote(s * 4, s * 13.5); caixote(s * 4.1, s * 14.6, 0.9, 0.9); caixote(s * 4.2, s * 13.6, 0.8, 0.8, 1.1, 'laranja');
+    barril(s * 11.2, s * 2, 0x4f8fd6); barril(s * 11.2, -s * 1, 0xd8553a); caixote(s * 3.2, -s * 0.6, 1.0, 1.0);
+    caixote(s * 12, -s * 11, 1.2, 1.2); barril(s * 13.4, -s * 12, 0xe9b44c); caixote(s * 2.5, -s * 12.5, 1.1, 1.1); barril(s * 3.4, -s * 14, 0x6f8a86);
+    caixote(s * 14.4, s * 12.6, 1.2, 1.2); barril(s * 10.6, s * 14.6, 0x2a9d8f); caixote(s * 9.6, -s * 2.6, 1.0, 1.0);
+    detail.push({ t: 'bobina', x: s * 4, z: -s * 9.4 }); bx(s * 4 - 0.75, 0, -s * 9.4 - 0.75, s * 4 + 0.75, 1.5, -s * 9.4 + 0.75, 0xc79a66, 'madeira', 'liso', 'oculta');
+    detail.push({ t: 'lampadas', a: [s * 1.2, C + 2.2, s * 6.4], b: [s * 10.5, C + 2.4, s * 6.2] });
+  });
+  const spawns = [], wp = [], base = [[15.2, 7.5], [15.2, 3.5], [15.2, 0], [15.2, -3.5], [15.2, -7.5], [13.8, 1.8]];
+  par(spawns, ...base, [8, 15.5], [11, -15], [2, -15.5]);
+  par(wp, [14.2, 5.5], [11.2, 5.5], [14.2, -5.5], [11.2, -5.5], [14.6, 11.4], [14.6, -11.4], [12, 15.6], [8, 13.5], [6, 15.2], [0, 14.8], [2.4, 11.6],
+    [0, 3.8], [3.2, 3.8], [3.2, 0.9], [5.5, 2.8], [10.2, 2.8], [11, -2.4], [7.5, -3.4], [3.2, -2.8], [9, 12], [7.5, -9.6], [11, -9], [4.6, -11.6], [9.8, -15.2], [12.5, -14.8],
+    [0, C, 8.5], [0, C, 3.8], [3, C, 7], [7.5, C, 7], [9, C, 7.6]);
+  wp.push([0, C, 0]);
+  return {
+    id: 'patio', name: 'Pátio dos Contêineres', half: L, ground: 'asfalto', piso: 'patio', sky: 'tarde', boxes, detail, spawns,
+    teamSpawns: [null, base.map(([x, z]) => [-x, -z]), base],
+    flags: [{ name: 'A', x: -6, y: 0, z: -12.6 }, { name: 'B', x: 0, y: C, z: 0 }, { name: 'C', x: 6, y: 0, z: 12.6 }],
+    waypoints: wp,
+  };
+}
+// Ladeira do Pelô: largo de sobrados coloridos com a igreja no meio. Tetos planos andáveis e pontes de tábua sobre os becos.
+function buildPelo() {
+  const { boxes, detail, bx, escada, caixote, barril, canteiro, casa } = kit();
+  const L = 17.5, T = 3.4, MAD = 0xb98a5a, gira = fn => { fn(1); fn(-1); };
+  const CORES = [0xf2c14e, 0x5fa8d3, 0xe76f51, 0x8ac926, 0xf4a3c0, 0x2a9d8f, 0xffd6a5, 0x9b5de5];
+  limites(bx, L, 5, 0xe9dcc0, 'tijolo', 'reboco');
+  detail.push({ t: 'morro' });
+  // igrejinha do largo: tapa a linha entre os becos e tem o teto como ponto B
+  casa(-2, -2.5, 2, 2.5, T, 0xf7f1e3, { porto: true, frente: 'lo' });
+  gira(s => {
+    escada(s * 1, -s * 2.5, [0, -s], 1.4, 0, T, 0xd5c7ab, 'pedra', 0.378, 0.42);
+    const k = s > 0 ? 0 : 4, telhado = (x0, z0, x1, z1, c, frente) => casa(s * x0, s * z0, s * x1, s * z1, T, c, { porto: true, frente });
+    // fileira da base: três sobrados e dois becos
+    telhado(11.5, 6.4, 13.5, 10.5, CORES[k], s > 0 ? 'o' : 'l'); telhado(11.5, -4.6, 13.5, 4.6, CORES[k + 1], s > 0 ? 'o' : 'l'); telhado(11.5, -10.5, 13.5, -6.4, CORES[k + 2], s > 0 ? 'o' : 'l');
+    escada(s * 13.5, s * 1, [s, 0], 1.6, 0, T, 0xd5c7ab, 'pedra', 0.378, 0.42);
+    // sobrado do miolo com escada e ponte até a base
+    telhado(3, 3, 8, 8, CORES[k + 3], s > 0 ? 'ns' : 'ns');
+    escada(s * 6, s * 3, [0, -s], 1.6, 0, T, 0xd5c7ab, 'pedra', 0.378, 0.42);
+    bx(s * 8, T - 0.2, s * 3.2, s * 11.5, T, s * 4.4, MAD, 'madeira', 'madeira');
+    // casa da sacada, do outro lado, com escada
+    telhado(3, -15.5, 8, -11.5, CORES[(k + 6) % 8], s > 0 ? 'n' : 's');
+    escada(s * 8, -s * 13.5, [s, 0], 1.6, 0, T, 0xd5c7ab, 'pedra', 0.378, 0.42);
+    // fonte do largo, canteiros e coberturas
+    bx(s * 5.6, 0, -s * 8.4, s * 8.4, 0.85, -s * 5.6, 0xe9dfca, 'concreto', 'pedra'); detail.push({ t: 'fonte', x: s * 7, z: -s * 7, r: 1.35 });
+    canteiro(s * 10.6, -s * 2.2, 1.6); canteiro(s * 2.6, s * 13.4, 1.6, false);
+    caixote(s * 3.4, -s * 3.6, 1.1, 1.1, 0, 'caju'); caixote(s * 9.8, s * 12.6, 1.1, 1.1); caixote(s * 10.8, s * 13.2, 0.9, 0.9); barril(s * 14.8, s * 12.4, 0xc7a04a);
+    caixote(s * 14.6, -s * 12.2, 1.2, 1.2, 0, 'limao'); barril(s * 11, -s * 9, 0x6f8a86); caixote(s * 2.6, -s * 9, 1.0, 1.0); barril(s * 6, s * 14.8, 0xd8553a); caixote(s * 9.6, -s * 15.6, 1.0, 1.0);
+    detail.push({ t: 'bandeirinhas', a: [s * 2, 9.5, s * 2.5], b: [s * 8, T + 0.6, s * 8] }, { t: 'bandeirinhas', a: [-s * 2, 9.5, s * 2.5], b: [-s * 11.5, T + 0.6, s * 10.5] },
+      { t: 'varal', a: [s * 11.5, T + 1.9, s * 5.2], b: [s * 8, T + 1.9, s * 5.2], poste: T, s });
+  });
+  const spawns = [], wp = [], base = [[15.6, 7.5], [15.6, 3.6], [16, -1.2], [15.6, -4], [15.6, -7.5], [14.4, 9.4]];
+  par(spawns, ...base, [9, 16], [12.4, -16], [1, -16.5]);
+  par(wp, [14.2, 5.5], [10.6, 5.5], [14.2, -5.5], [10.6, -5.5], [15.4, 10.9], [15.4, -10.9], [17, 2.4], [11.8, -13.5], [1, -6.4], [12.4, 15.6], [8.6, 10], [5.5, 10.4], [1, 9.8], [-1.6, 10.6], [1, 5.5], [6, -1.2],
+    [9.4, 1.4], [4.4, -5], [9.6, -4.4], [9.6, -7.8], [5.6, -10], [10.8, -11.6], [2, -12.4], [11.4, -15], [6, 16], [9, 9],
+    [6, T, 5.5], [9.8, T, 3.8], [12.5, T, 0], [5.5, T, -13.5], [3.6, T, -12.2], [12.5, T, -2.8], [12.5, T, 1], [0.6, T, -1.2]);
+  return {
+    id: 'pelo', name: 'Ladeira do Pelô', half: L, ground: 'terra', piso: 'pelo', sky: 'dia', boxes, detail, spawns,
+    teamSpawns: [null, base.map(([x, z]) => [-x, -z]), base],
+    flags: [{ name: 'A', x: -9.4, y: 0, z: -10.8 }, { name: 'B', x: 0, y: T, z: 0 }, { name: 'C', x: 9.4, y: 0, z: 10.8 }],
+    waypoints: wp,
+  };
+}
+
+const MAP_BUILDERS = { vila: buildVila, arena: buildArena, laje: buildLaje, patio: buildPatio, pelo: buildPelo };
+export const MAP_LIST = [{ id: 'vila', name: 'Cais da Garoupa' }, { id: 'arena', name: 'Feira do Caju' }, { id: 'laje', name: 'Laje das Pipas' }, { id: 'patio', name: 'Pátio dos Contêineres' }, { id: 'pelo', name: 'Ladeira do Pelô' }];
 
 // Mapa ativo (mutável). Os campos são trocados por setMap; sempre leia WORLD.x na hora de usar.
 export const WORLD = { id: '', name: '', half: 40, ground: 'terra', sky: 'dia', boxes: [], spawns: [], teamSpawns: [],

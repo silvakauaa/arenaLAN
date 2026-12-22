@@ -59,7 +59,7 @@ function finalDaColecao(m) {
   finalizador([p.x, p.y + 1.05, p.z], col.id, c.cols, eu || m.v === G.myId);
 }
 // força do tombo por arma, em m/s
-const FORCA = { escopeta: 8, sniper: 8.5, dmr: 5.5, revolver: 6, faca: 4, fuzil: 4, metralhadora: 4.6 };
+const FORCA = { escopeta: 13, sniper: 11, dmr: 5.5, revolver: 6, faca: 4, fuzil: 4, metralhadora: 4.6 };
 const posDe = id => (id === G.myId ? G.me.pos : G.others.get(id)?.c);
 on('kill', m => {
   finalDaColecao(m);
@@ -68,7 +68,9 @@ on('kill', m => {
   let d = k && m.k !== m.v ? [v.c.x - k.x, 0, v.c.z - k.z] : [Math.random() - 0.5, 0, Math.random() - 0.5];
   const L = Math.hypot(...d) || 1;
   if (G.others.get(m.v).ally === false) abate([v.c.x, v.c.y + (m.hd ? 1.6 : 1.1), v.c.z], m.k === G.myId);
-  preparaTombo(v.model, [d[0] / L, W ? 0.12 : 0.9, d[2] / L], W ? FORCA[W.id] || 3.4 : 7, !!m.hd);
+  // escopeta e faca pesada arremessam; tiro na cabeça empurra mais
+  const voa = W?.id === 'escopeta' ? 0.6 : m.fo ? 0.75 : W ? 0.12 : 0.9;
+  preparaTombo(v.model, [d[0] / L, voa, d[2] / L], (W ? FORCA[W.id] || 3.4 : m.fo ? 14 : 7) * (m.hd ? 1.25 : 1), !!m.hd);
 });
 
 // inimigos marcados pelo drone (meu time ou eu)

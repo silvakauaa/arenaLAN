@@ -224,6 +224,7 @@ function tryFire() {
     if (p < 3) FX.tracer(muzzle, _a.set(...end), CAMOS[me.lo.cm]?.tiro ?? Wd.tracer);
   }
   send({ t: 'sh', w: s.w, o: o.map(v => Math.round(v * 1000) / 1000), d: dirs, rt: +renderTime().toFixed(4) });
+  emit('disparo', { yaw: me.yaw + W.recY + W.resY, pitch: me.pitch + W.recP + W.resP, w: s.w });
   // recuo: padrão vertical fixo + horizontal aleatório; câmera tem um "soco" visual separado
   const rc = Wd.recoil, idx = Math.min(W.burst - 1, rc.v.length - 1);
   const mul = (1 - W.adsK * 0.15) * (me.ps === 2 ? 0.6 : me.ps === 1 ? 0.85 : 1);

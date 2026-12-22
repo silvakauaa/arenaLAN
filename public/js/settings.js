@@ -11,19 +11,19 @@ export const PRESETS = {
 export const DEFAULT_KEYS = {
   frente: 'KeyW', tras: 'KeyS', esquerda: 'KeyA', direita: 'KeyD', pular: 'Space', correr: 'ShiftLeft',
   agachar: 'KeyC', deitar: 'KeyZ', recarregar: 'KeyR', granada: 'KeyG', coronhada: 'KeyV', inclinarE: 'KeyQ', inclinarD: 'KeyE',
-  inspecionar: 'KeyI', impulso: 'KeyF', placar: 'Tab', chat: 'KeyT', chatEquipe: 'KeyY', radar: 'Digit4', morteiro: 'Digit5', drone: 'Digit6',
+  inspecionar: 'KeyI', impulso: 'KeyF', placar: 'Tab', chat: 'KeyT', chatEquipe: 'KeyY', radar: 'Digit4', morteiro: 'Digit5', drone: 'Digit6', spray: 'KeyX',
 };
 export const KEY_LABELS = {
   frente: 'Andar para frente', tras: 'Andar para trás', esquerda: 'Andar para a esquerda', direita: 'Andar para a direita',
   pular: 'Pular / escalar', impulso: 'Impulso (recarrega em 3,5 s)', correr: 'Correr (2x: corrida tática)', agachar: 'Agachar (correndo: deslizar)', deitar: 'Deitar',
   recarregar: 'Recarregar', granada: 'Arremessar granada', coronhada: 'Coronhada / facada', inclinarE: 'Inclinar à esquerda', inclinarD: 'Inclinar à direita',
   inspecionar: 'Inspecionar arma', placar: 'Placar', chat: 'Chat geral', chatEquipe: 'Chat da equipe',
-  radar: 'Sequência: radar', morteiro: 'Sequência: morteiro', drone: 'Sequência: drone',
+  radar: 'Sequência: radar', morteiro: 'Sequência: morteiro', drone: 'Sequência: drone', spray: 'Pintar spray',
 };
 
 const DEFAULTS = {
   name: '', color: Math.floor(Math.random() * 8), sens: 1, adsSens: 0.8, fov: 88, preset: 'medio',
-  volMaster: 0.8, volFx: 1, volUi: 0.7, volAmb: 0.5, invertY: false, showFps: false, dmgNumbers: true, tremor: 1, resAuto: true, sala: { map: 'arena', mode: 'tdm', bots: 'normal' },
+  volMaster: 0.8, volFx: 1, volUi: 0.7, volAmb: 0.5, invertY: false, showFps: false, dmgNumbers: true, tremor: 1, resAuto: true, narrador: true, camLenta: true, mira: null, sala: { map: 'arena', mode: 'tdm', bots: 'normal' },
   keys: { ...DEFAULT_KEYS }, classes: null, classIdx: 0, skin: 0, camo: 0, camos: {}, knife: 0,   // camos: pintura por arma (id) e por faca ('faca:' + id)
 };
 

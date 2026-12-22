@@ -267,3 +267,37 @@ export function damageAt(W, dist) {
 export function partMult(W, part) { return part === 'head' ? W.head : part === 'limb' ? W.limb : 1; }
 export function reloadTime(W, empty, perk) { return (empty ? W.reloadEmpty : W.reload) * (perk === 'recarga' ? 0.7 : 1); }
 export function reserveFor(W, perk) { return Math.round(W.reserve * (perk === 'municao' ? 1.5 : 1)); }
+
+// ---------- Perfil: cartões, títulos e sprays. Desenhados no cliente (perfil.js); o servidor só confere os índices.
+// Cartões e sprays com temas do Brasil. "passe" = nível do Passe da Temporada que libera (0 = de graça desde o começo).
+export const CARTOES = [
+  { id: 'recruta', name: 'Recruta', rar: 'comum', pat: 'listras', cols: ['#26324a', '#3d5a80', '#98c1d9'], passe: 0 },
+  { id: 'calcadao', name: 'Calçadão', rar: 'comum', pat: 'calcadao', cols: ['#f4efe6', '#1d1d24', '#e9b44c'], passe: 2 },
+  { id: 'chita', name: 'Chita', rar: 'rara', pat: 'chita', cols: ['#d62246', '#ffd166', '#06a77d'], passe: 5 },
+  { id: 'azulejo', name: 'Azulejo', rar: 'comum', pat: 'azulejo', cols: ['#f1f5fb', '#1f4e9c', '#7fa7e0'], passe: 8 },
+  { id: 'cordel', name: 'Cordel', rar: 'rara', pat: 'cordel', cols: ['#efe1c2', '#2a1f17', '#b5472e'], passe: 11 },
+  { id: 'junina', name: 'Arraiá', rar: 'rara', pat: 'bandeirinhas', cols: ['#2b1d4a', '#ffbe0b', '#fb5607'], passe: 14 },
+  { id: 'pipa', name: 'Céu de Pipa', rar: 'epica', pat: 'pipa', cols: ['#7cc6fe', '#f72585', '#ffd60a'], passe: 17 },
+  { id: 'bonfim', name: 'Fitinhas', rar: 'rara', pat: 'fitas', cols: ['#fdf0d5', '#e63946', '#2a9d8f'], passe: 20 },
+  { id: 'arara', name: 'Arara', rar: 'epica', pat: 'arara', cols: ['#e5383b', '#ffba08', '#1d70a2'], passe: 23 },
+  { id: 'arpoador', name: 'Arpoador', rar: 'epica', pat: 'sol', cols: ['#ff7b00', '#ffd000', '#5a189a'], passe: 26 },
+  { id: 'mandacaru', name: 'Mandacaru', rar: 'rara', pat: 'mandacaru', cols: ['#f6bd60', '#2d6a4f', '#bc4b51'], passe: 29 },
+  { id: 'carnaval', name: 'Carnaval', rar: 'epica', pat: 'carnaval', cols: ['#7b2cbf', '#ff006e', '#ffbe0b'], passe: 32 },
+  { id: 'maracatu', name: 'Maracatu', rar: 'lendaria', pat: 'maracatu', cols: ['#c1121f', '#fdf0d5', '#003049'], passe: 36 },
+  { id: 'ipe', name: 'Ipê Amarelo', rar: 'epica', pat: 'ipe', cols: ['#3a5a40', '#ffd60a', '#fff3b0'], passe: 40 },
+  { id: 'boto', name: 'Boto', rar: 'lendaria', pat: 'boto', cols: ['#0b2545', '#f4a7bb', '#8da9c4'], passe: 44 },
+  { id: 'reliquia', name: 'Relíquia', rar: 'lendaria', pat: 'reliquia', cols: ['#1a1205', '#f5c542', '#fff1b8'], passe: 50 },
+];
+export const TITULOS = [
+  { name: 'Recruta', passe: 0 }, { name: 'Cria da Laje', passe: 3 }, { name: 'Rei do Cais', passe: 6 }, { name: 'Pipa Avoada', passe: 9 },
+  { name: 'Mão Leve', passe: 12 }, { name: 'Cabeça Fria', passe: 15 }, { name: 'Caçador de Cabeças', passe: 18 }, { name: 'Brabo', passe: 21 },
+  { name: 'Sem Freio', passe: 24 }, { name: 'Faquinha', passe: 27 }, { name: 'Atirador de Elite', passe: 30 }, { name: 'Lenda do Bairro', passe: 34 },
+  { name: 'Imparável', passe: 38 }, { name: 'Dono da Rua', passe: 42 }, { name: 'Patrão', passe: 46 }, { name: 'Relíquia Viva', passe: 50 },
+];
+export const SPRAYS = [
+  { id: 'caju', name: 'Caju', passe: 0 }, { id: 'enois', name: 'É nóis', passe: 0 }, { id: 'pipa', name: 'Pipa', passe: 4 },
+  { id: 'coxinha', name: 'Coxinha', passe: 7 }, { id: 'chinelo', name: 'Chinelo', passe: 10 }, { id: 'cafezinho', name: 'Cafezinho', passe: 13 },
+  { id: 'tucano', name: 'Tucano', passe: 16 }, { id: 'tapago', name: 'Tá pago', passe: 19 }, { id: 'sol', name: 'Sol de cordel', passe: 22 },
+  { id: 'coracao', name: 'Coração', passe: 25 }, { id: 'brigadeiro', name: 'Brigadeiro', passe: 28 }, { id: 'abacaxi', name: 'Abacaxi', passe: 31 },
+  { id: 'gg', name: 'Foi mal', passe: 35 }, { id: 'onca', name: 'Onça', passe: 39 }, { id: 'coroa', name: 'Coroa', passe: 45 },
+];

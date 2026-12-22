@@ -114,6 +114,10 @@ export function handsToGun(rig, an) {
     const bal = an ? Math.sin(an.fase * Math.PI * 2) * (an.mov || 0) * Math.min(1, (an.sv || 0) / 6) : 0;
     wp(rig.bones.upperarm_l, _t).add(_v4.set(-0.03, -0.2 - Math.abs(bal) * 0.06, 0.3 + bal * 0.16).applyQuaternion(_rq));
   }
+  if (an?.pose === 'acena') wp(rig.bones.upperarm_l, _t).add(_v4.set(-0.06 + Math.sin(an.t * 8) * 0.13, 0.42, 0.14).applyQuaternion(_rq));
+  else if (an?.pose === 'continencia') wp(rig.bones.Head, _t).add(_v4.set(-0.06, 0.09, 0.13).applyQuaternion(_rq));
+  else if (an?.pose === 'aponta') wp(rig.bones.upperarm_l, _t).add(_v4.set(-0.04, 0.18 + Math.sin(an.t * 2) * 0.02, 0.62).applyQuaternion(_rq));
+  else if (an?.pose === 'danca') { const s = Math.sin(an.t * 5.2); wp(rig.bones.upperarm_l, _t).add(_v4.set(0.1 + s * 0.08, 0.15 + Math.abs(s) * 0.34, 0.25).applyQuaternion(_rq)); }
   if (an?.pose === 'vence') wp(rig.bones.upperarm_l, _t).add(_v4.set(0.14, 0.44 + Math.abs(Math.sin(an.t * 2.1)) * 0.07, 0.1).applyQuaternion(_rq));
   if (an?.recDur) {   // recarga: a mão esquerda vai ao pente, desce ao bolso, volta com o novo
     const r = an.recarga, k = liso(r / 0.16) * (1 - liso((r - 0.74) / 0.18)), q = liso((r - 0.2) / 0.16) * (1 - liso((r - 0.42) / 0.18));

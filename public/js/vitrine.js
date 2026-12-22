@@ -124,6 +124,10 @@ export function showLoadout(lo, w = lo.p) {
   cur = { w, a, f };
 }
 
+// gesto rápido na vitrine (perfil e fim de partida); some sozinho
+let gestoAte = 0;
+export function gesto(qual, dur = 3.4) { if (!sold) return; CH.poseia(sold, qual); gestoAte = performance.now() + dur * 1000; }
+
 // ---------- Pódio: os três melhores da partida sobre blocos do kit
 const podio = { g: new THREE.Group(), gente: [], t: 0 };
 const LUGAR = [{ x: 0, h: 0.7, cor: 0xffc21f }, { x: -1.5, h: 0.5, cor: 0xdfe6e8 }, { x: 1.5, h: 0.36, cor: 0xff8a5c }];
@@ -147,7 +151,7 @@ export function montaPodio(top) {   // top: [{ name, feito, eu, sk, cm, a, f, fm
     CH.setKnife?.(m, p.f, p.fm);
     const faca = p.w === KNIFE || (i === 0 && !!CH.exibeFaca);   // o campeão mostra a faca
     CH.setGun(m, faca ? KNIFE : p.w); if (!faca) CH.setAttachments?.(m, [p.a % 10, Math.floor(p.a / 10) % 10, Math.floor(p.a / 100)]);
-    CH.poseia?.(m, i ? 'relaxa' : 'vence');
+    CH.poseia?.(m, p.gesto || (i ? 'relaxa' : 'vence'));
     podio.gente.push({ m, b, frente, faca, st: { x: L.x, y: L.h, z: 0, yaw: Math.PI + [0.35, 0.55, -0.1][i], pitch: 0, ps: 0, lean: 0, alive: true } });
   });
 }
@@ -205,6 +209,7 @@ export function renderVitrine(dt, noPodio = false) {
     for (const p of podio.gente) { anima(p.m, p.st, dt); if (p.faca) mostraFaca(p.m, podio.t); }
   } else if (sold) {
     const st = { x: 0, y: 0.165, z: 0, yaw: yaw + Math.PI, pitch: 0, ps: 0, lean: 0, alive: true };
+    if (gestoAte && performance.now() > gestoAte) { gestoAte = 0; CH.poseia(sold, null); }
     anima(sold, st, dt);
     if (cur.w === KNIFE) mostraFaca(sold, giro += dt);
     pop = Math.max(0, pop - dt * 3.2);   // a peça "encaixa" quando troca

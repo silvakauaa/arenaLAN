@@ -1,6 +1,7 @@
 // Votação da próxima partida na tela de fim: teclas 1/2/3 (o mouse está preso ao jogo) ou clique, se estiver solto.
 import { G, on, $, esc } from './state.js';
 import { send } from './net.js';
+import { depoisDoLento } from './destaques.js';
 
 let opts = null, counts = [], mine = -1;
 
@@ -19,7 +20,7 @@ function choose(i) {
 }
 function close() { opts = null; mine = -1; counts = []; render(); }
 
-on('end', m => { opts = m.vote || null; mine = -1; counts = []; render(); });
+on('end', m => { opts = m.vote || null; mine = -1; counts = []; depoisDoLento(m, render); });
 on('vts', m => { counts = m.n; render(); });
 on('mapready', close);
 on('reconnecting', close);
