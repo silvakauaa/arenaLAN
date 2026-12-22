@@ -596,19 +596,53 @@ body:has(#menu:not(.hide)) #board { display: none; }
 #menu[data-tab=roleta] #sheet { width: min(66rem, 62vw); }
 #tabs em.f { background: var(--amarelo); color: var(--grafite); min-width: 2rem; padding: 0 .4rem; }
 #tabs .on em.f { background: var(--papel); }
-.royale { display: grid; grid-template-columns: 34rem 1fr; gap: 2.4rem; align-items: center; }
-.palco { position: relative; width: 34rem; height: 34rem; }
-.roda, .roda canvas { width: 100%; height: 100%; }
-.roda { will-change: transform; border-radius: 50%; box-shadow: 0 1rem 2.4rem rgba(40, 30, 10, .35); }
-.ponteiro { position: absolute; left: 50%; top: -1.1rem; width: 3rem; height: 4rem; margin-left: -1.5rem; background: var(--coral); clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: 50% 0; }
-#girar { position: absolute; left: 50%; top: 50%; width: 9rem; height: 9rem; margin: -4.5rem; border-radius: 50%; background: var(--coral); display: flex; flex-direction: column; align-items: center; justify-content: center; transition: transform .2s var(--sai); }
+.royale { display: grid; grid-template-columns: 38rem 1fr; gap: 2.2rem; align-items: center; }
+/* mesa de feltro verde com borda de couro; a roda fica em cima */
+.mesa { padding: 1.6rem; border-radius: 1.2rem; background: radial-gradient(circle at 50% 45%, #1f7a4d, #0f4a2e 70%, #0a3420); box-shadow: inset 0 0 0 .45rem #4a2410, inset 0 0 0 .6rem #d9a21c, inset 0 0 3rem rgba(0, 0, 0, .55), 0 1rem 2rem rgba(0, 0, 0, .45); }
+.palco { position: relative; width: 34.8rem; height: 34.8rem; container-type: inline-size; }
+.aro, .roda, .aro canvas, .roda canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.aro { border-radius: 50%; box-shadow: 0 1.2rem 2.4rem rgba(0, 0, 0, .55); }
+.roda { will-change: transform; }
+.bola { position: absolute; left: 50%; top: 50%; width: 4.2cqw; height: 4.2cqw; margin: -2.1cqw; border-radius: 50%; z-index: 3; will-change: transform; background: radial-gradient(circle at 32% 30%, #fff, #f1f1f1 35%, #a9adb8 80%, #6d7180); box-shadow: 0 .25rem .35rem rgba(0, 0, 0, .55); }
+/* lâmpadas do letreiro em volta da roda: correm devagar, correm rápido no giro e piscam juntas no prêmio */
+.luzes { position: absolute; inset: -1.15rem; z-index: 2; pointer-events: none; }
+.luzes i { position: absolute; left: 50%; top: 50%; width: .8rem; height: .8rem; margin: -.4rem; border-radius: 50%; background: #ffe9a8; box-shadow: 0 0 .5rem .15rem rgba(255, 200, 80, .7); transform: rotate(calc(var(--i) * 10deg)) translateY(-18.55rem); animation: lampada 1.8s linear infinite; animation-delay: calc(var(--i) * -.05s); opacity: .35; }
+@keyframes lampada { 0%, 70% { opacity: .3; } 80% { opacity: 1; } 100% { opacity: .3; } }
+.palco.gira .luzes i { animation-duration: .55s; animation-delay: calc(var(--i) * -.0153s); }
+.palco.ganha .luzes i { animation: piscaTudo .28s steps(2) infinite; }
+.palco.ganha.r-lendaria .luzes i, .palco.ganha.r-fichas .luzes i { background: #ffd34d; }
+.palco.ganha.r-epica .luzes i { background: #e3b0ff; box-shadow: 0 0 .6rem .2rem rgba(194, 107, 255, .8); }
+.palco.ganha.r-rara .luzes i { background: #b9dcff; box-shadow: 0 0 .6rem .2rem rgba(74, 163, 255, .8); }
+@keyframes piscaTudo { 0% { opacity: 1; } 100% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .luzes i, .palco.gira .luzes i, .palco.ganha .luzes i { animation: none; opacity: .8; } }
+/* faixa do prêmio: entra grande sobre a roda e some */
+.faixa { position: absolute; left: 50%; top: 50%; z-index: 5; pointer-events: none; white-space: nowrap; font: 400 4.6rem/1 var(--titulo); color: #fff; opacity: 0; transform: translate(-50%, -50%) scale(.4) rotate(-8deg); -webkit-text-stroke: .12rem #1a0f05; text-shadow: 0 .4rem 0 #1a0f05, 0 0 2rem rgba(255, 210, 80, .8); }
+.faixa.mostra { animation: faixa 2.4s var(--sai) forwards; }
+.faixa.r-lendaria, .faixa.r-fichas { background: linear-gradient(180deg, #fff6c8, #ffd34d 45%, #d98a0c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.faixa.r-epica { color: #e7bcff; }
+.faixa.r-rara { color: #a8d2ff; }
+@keyframes faixa { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4) rotate(-8deg); } 14% { opacity: 1; transform: translate(-50%, -50%) scale(1.15) rotate(-6deg); } 24% { transform: translate(-50%, -50%) scale(1) rotate(-6deg); } 82% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1) rotate(-6deg); } }
+.palco.ganha.r-lendaria { animation: treme .5s; }
+.palco.ganha .bola { box-shadow: 0 0 0 .25rem #ffd34d, 0 0 1.6rem .6rem rgba(255, 211, 77, .85); }
+@keyframes treme { 20% { translate: -.4rem .2rem; } 40% { translate: .4rem -.2rem; } 60% { translate: -.3rem 0; } 80% { translate: .2rem .1rem; } }
+/* GIRAR: ficha de cassino vermelha com listras brancas na borda */
+#girar { position: absolute; left: 50%; top: 50%; z-index: 4; width: 10.5rem; height: 10.5rem; margin: -5.25rem; border-radius: 50%; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: transform .2s var(--sai), filter .2s;
+  background: radial-gradient(circle, #e8323f 0 52%, #fff 52% 55%, transparent 55%), repeating-conic-gradient(#e8323f 0 22.5deg, #fff 22.5deg 30deg, #e8323f 30deg 45deg);
+  box-shadow: inset 0 0 0 .35rem #b51d29, 0 .5rem 1rem rgba(0, 0, 0, .5); text-shadow: 0 .15rem 0 rgba(90, 0, 10, .5); }
+#menu #girar { background: radial-gradient(circle, #e8323f 0 52%, #fff 52% 55%, transparent 55%), repeating-conic-gradient(#e8323f 0 22.5deg, #fff 22.5deg 30deg, #e8323f 30deg 45deg); }
+#girar:hover:not(:disabled) { filter: brightness(1.12); }
 #girar b { font: 400 1.75rem/1 var(--titulo); }
 #girar span { font-size: 1.05rem; font-weight: 800; margin-top: .2rem; }
 #girar:hover:not(:disabled) { transform: scale(1.06); }
 #girar:active:not(:disabled) { transform: scale(.96); }
 #girar:disabled { cursor: default; }
-#girar.sem { background: var(--plastico2); }
-.fichas { font-size: 1.4rem; }
+#girar.sem, #menu #girar.sem { filter: grayscale(.85) brightness(.75); }
+#girar:disabled { opacity: 0; transform: scale(.6); }
+.fichas { font-size: 1.4rem; display: flex; align-items: center; gap: .5rem; }
+.pilha { display: inline-flex; flex-direction: column-reverse; margin-right: .3rem; }
+.pilha i { width: 2.4rem; height: .55rem; margin-top: -.18rem; border-radius: 50%; background: repeating-linear-gradient(90deg, #ffd34d 0 .3rem, #fff 0 .45rem); box-shadow: 0 .12rem 0 #a86a05; }
+.letreiro { background: linear-gradient(180deg, #fff6c8, #ffd34d 50%, #d98a0c); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 .2rem 0 #3a1a05); }
+.falta { color: #ff8a8f; font-weight: 800; }
 .fichas b { font: 400 2.6rem/1 var(--titulo); }
 #premio { min-height: 13rem; margin: .8rem 0; }
 .ganhou { border-radius: .7rem; padding: .9rem 1rem 1rem; background: var(--papel2); }
@@ -832,3 +866,9 @@ body:has(#menu:not(.hide)) #board { display: none; }
 .vars .lock { opacity: .5; }
 #sheet > .lockTag, #sheet p.lockTag { margin-top: 1rem; }
 #menu.pausa #side .daily { display: none; }
+.chances i { background: radial-gradient(circle, var(--c) 0 45%, #fff 45% 55%, var(--c) 55%); width: 1.2rem; height: 1.2rem; box-shadow: 0 .1rem 0 rgba(0, 0, 0, .5); }
+#menu .ganhou { background: var(--chapaM2); border-left: .35rem solid var(--r-comum); border-radius: 0; clip-path: polygon(0 0, 100% 0, 100% calc(100% - .8rem), calc(100% - .8rem) 100%, 0 100%); }
+#menu .ganhou.r-rara { border-color: var(--r-rara); box-shadow: inset 0 0 2.5rem rgba(74, 163, 255, .25); }
+#menu .ganhou.r-epica { border-color: var(--r-epica); box-shadow: inset 0 0 2.5rem rgba(194, 107, 255, .28); }
+#menu .ganhou.r-lendaria, #menu .ganhou.r-fichas { border-color: var(--r-lendaria); box-shadow: inset 0 0 2.5rem rgba(255, 194, 31, .3); }
+#menu .ganhou small { color: var(--nevoa); }

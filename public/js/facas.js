@@ -74,7 +74,7 @@ const _a = new THREE.Quaternion(), _b = new THREE.Quaternion();
 
 export function montaFaca(cm = 0, f = 0) {
   const id = IDS[f] || IDS[0], camo = CAMOS[cm] || CAMOS[0];
-  const m = matPintado(camo.color != null ? camo : { pat: 'solido', cols: [0xb7c5cf], metal: 0.5 }, PAL, { aspereza: 0.4 });
+  const m = matPintado(camo.color != null ? camo : { pat: 'solido', cols: [0xb7c5cf], metal: 0.5 }, PAL, { aspereza: 0.4, vfx: true });
   const raiz = new THREE.Group(), eixo = new THREE.Group(), conj = new THREE.Group(); raiz.add(eixo); eixo.add(conj);
   let lam = null, cabo2 = null, base = new THREE.Quaternion(), pSegura = new THREE.Vector3(), pSolta = new THREE.Vector3(), qSolta = new THREE.Quaternion(), eixoGiro = EZ;
   if (id === 'piranha') {

@@ -230,12 +230,12 @@ export const CAMOS = [
 ];
 
 // ---------- Coleções: pinturas premium que evoluem com abates (nível 1 a 4) e, completas, liberam variantes de cor.
-// Cada nível acende uma camada: 1 pintura, 2 brilho que se mexe, 3 partículas, 4 rastro do tiro na cor da coleção.
+// Cada nível acende uma camada: 1 pintura, 2 energia (brilho e faixa de luz), 3 partículas e faíscas, 4 rastro do tiro e finalizador de abate.
 export const NIVEIS_COLECAO = [
   { nome: 'Pintura', desc: 'A estampa da coleção.', abates: 0 },
-  { nome: 'Brilho vivo', desc: 'A pintura acende e se mexe.', abates: 8 },
-  { nome: 'Partículas', desc: 'A arma solta efeito em volta.', abates: 25 },
-  { nome: 'Rastro', desc: 'O tiro sai na cor da coleção.', abates: 50 },
+  { nome: 'Energia', desc: 'A pintura acende e uma faixa de luz corre pela arma.', abates: 8 },
+  { nome: 'Partículas', desc: 'Efeito em volta da arma e faíscas no metal.', abates: 25 },
+  { nome: 'Finalizador', desc: 'Tiro na cor da coleção e abate com efeito próprio.', abates: 50 },
 ];
 export const COLECOES = [
   { id: 'marajo', name: 'Marajó', tema: 'Cerâmica da ilha, em espiral e degrau.', pat: 'marajoara', brilho: 0.55, fx: 'faiscas', rar: 'epica', unlock: 8,
@@ -255,7 +255,7 @@ for (const c of COLECOES) c.vars.forEach((v, vi) => NIVEIS_COLECAO.forEach((_, l
   const n = li + 1;
   CAMOS.push({ id: `${c.id}.${vi}.${n}`, name: `${c.name} ${v.nome} ${n}`, col: c.id, nivel: n, vari: vi, sub: vi > 0 || n > 1,
     color: v.cols[0], pat: c.pat, cols: v.cols, metal: c.metal, brilho: n >= 2 ? c.brilho : 0, anim: n >= 2,
-    fx: n >= 3 ? c.fx : undefined, tiro: n >= 4 ? v.tiro : undefined, rar: c.rar, unlock: c.unlock, royale: c.royale });
+    vfx: n - 1, fx: n >= 3 ? c.fx : undefined, tiro: n >= 4 ? v.tiro : undefined, rar: c.rar, unlock: c.unlock, royale: c.royale });
 }));
 export const indiceColecao = (id, vari = 0, nivel = 1) => CAMOS.findIndex(x => x.id === `${id}.${vari}.${nivel}`);
 

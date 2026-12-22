@@ -309,7 +309,10 @@ export const TEMPO = { value: 0 };
 const V4 = (c, e = 0) => { const k = new THREE.Color(c); return new THREE.Vector4(k.r, k.g, k.b, e); };
 const ANIMA = { chamas: 1, raios: 2, circuito: 3, neon: 3, lava: 4, rachado: 4, marajoara: 3, galaxia: 5, holografico: 6, escamas: 7, cristal: 8, plasma: 9, aurora: 10, ouroliquido: 11, glitch: 12 };
 // def: estampa da zona 0 ({ pat, cols, brilho, metal, anim }); paleta: [[cor, aspereza, metal, emissivo], ...] das zonas 1 em diante
-export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55, ruido = 24 } = {}) {   // ruido: repetições por metro das estampas movidas por ruído
+// vfx (só armas e facas): 0 nada | 1 aro de energia e faixa de luz correndo | 2 mais forte | 3 e faíscas no metal.
+// Pinturas de coleção trazem o nível; as outras épicas/lendárias animadas ganham 1 ou 2. Tudo no mesmo programa de shader.
+export const vfxDe = def => def.vfx ?? (def.anim ? (def.rar === 'lendaria' ? 2 : def.rar === 'epica' ? 1 : 0) : 0);
+export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55, ruido = 24, vfx = false } = {}) {   // ruido: repetições por metro das estampas movidas por ruído
   const m = new THREE.MeshStandardMaterial({ map: estampa(def), roughness: aspereza });
   const metal = +def.metal || 0;
   const pal = [V4(0xffffff)], ma = [new THREE.Vector2(metal ? 0.26 : aspereza, metal ? 0.85 : 0.02)];
@@ -320,13 +323,14 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
     base: { value: new THREE.Color(def.cols?.[0] ?? def.color ?? def.main ?? 0xffffff) },
     ruidoE: { value: ruido }, cB: { value: new THREE.Color(def.cols?.[1] ?? 0xffffff) }, cC: { value: new THREE.Color(def.cols?.[2] ?? 0xffffff) },
     aro: { value: new THREE.Color(aro) }, aroForca: { value: aroForca }, clarao: { value: 0 },
+    vfx: { value: vfx ? vfxDe(def) : 0 }, cFx: { value: new THREE.Color(def.tiro ?? def.cols?.[1] ?? 0xffffff) },
   };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zona; varying float vZona; varying vec3 vMolde;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZona = zona; vMolde = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying float vZona; uniform vec4 pal[8]; uniform vec2 ma[8]; uniform float tempo, brilho, anima, aroForca, clarao; uniform vec3 base, aro, cB, cC; uniform float ruidoE; varying vec3 vMolde;
+      varying float vZona; uniform vec4 pal[8]; uniform vec2 ma[8]; uniform float tempo, brilho, anima, aroForca, clarao, vfx; uniform vec3 base, aro, cB, cC, cFx; uniform float ruidoE; varying vec3 vMolde;
       ${RUIDO}
       vec3 luzPropria = vec3(0.0);
       float longeT() { return smoothstep(6.0, 18.0, length(vViewPosition)); }   // cor do time: discreta de perto, para a skin aparecer, e cheia de longe`)
@@ -376,6 +380,17 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = ma[zi].y;')
       .replace('#include <opaque_fragment>', `
       outgoingLight += luzPropria;
+      if (vfx > 0.5 && zi == 0) {
+        float fr = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.6);
+        float pul = 0.7 + 0.3 * sin(tempo * 3.1);
+        vec3 fxL = cFx * fr * (0.4 + 0.4 * vfx) * pul;   // aro de energia contornando a peça
+        float onda = fract(vMolde.z * 1.5 + vMolde.y * 0.6 - tempo * (0.3 + 0.12 * vfx));
+        float faixa = exp(-pow((onda - 0.5) * 16.0, 2.0)) + 0.5 * exp(-pow((fract(onda + 0.5) - 0.5) * 40.0, 2.0));
+        float desenho = 0.35 + 0.65 * smoothstep(0.04, 0.3, distance(tE, base));
+        fxL += mix(cFx, cC, 0.35) * faixa * desenho * (0.8 + 0.7 * vfx);   // faixa de luz correndo pelo corpo
+        if (vfx > 2.5) { float cint = snoise(vMolde * 38.0 + vec3(0.0, tempo * 1.7, tempo * 0.6)); fxL += cC * pow(max(0.0, cint), 10.0) * 6.0; }   // faíscas no metal
+        outgoingLight += fxL;
+      }
       if (aroForca > 0.0) { float fr = 1.0 - saturate(dot(normal, normalize(vViewPosition))); outgoingLight = mix(outgoingLight, aro * 1.15, saturate(pow(fr, 2.2) * aroForca * mix(0.22, 1.0, longeT()))); }
       outgoingLight = mix(outgoingLight, vec3(1.3, 1.25, 1.17), clarao);
       #include <opaque_fragment>`);

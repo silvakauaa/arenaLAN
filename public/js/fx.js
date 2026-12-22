@@ -158,6 +158,59 @@ export function abate(p, meu) {
   }
 }
 
+// ---------- Finalizadores das coleções (nível 4): cada uma mata do seu jeito.
+// Pool fixo de anéis de choque e colunas de luz (aditivos, sem luz nova na cena) + as partículas de sempre: custo de um abate comum.
+const ondaMat = () => new THREE.ShaderMaterial({
+  uniforms: { cor: { value: new THREE.Color() }, k: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 cor; uniform float k; varying vec2 vUv;
+    void main(){ float a = (1.0 - k) * (1.0 - k); float b = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y));
+      gl_FragColor = vec4(cor * (1.6 + 2.0 * (1.0 - k)), min(1.0, a * (0.45 + 1.4 * b))); }`,
+});
+const ondaGeo = new THREE.RingGeometry(0.75, 1, 48, 1), colunaGeo = new THREE.CylinderGeometry(0.42, 0.6, 1, 24, 1, true).translate(0, 0.5, 0);
+{ const uv = ondaGeo.attributes.uv, p = ondaGeo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setY(i, (Math.hypot(p.getX(i), p.getY(i)) - 0.75) / 0.25); }   // v: de dentro para fora do anel
+const ondas = Array.from({ length: 8 }, (_, i) => { const col = i >= 5, m = new THREE.Mesh(col ? colunaGeo : ondaGeo, ondaMat()); m.visible = false; m.frustumCulled = false; m.renderOrder = 6; if (!col) m.rotation.x = -Math.PI / 2; scene.add(m); return { m, t: 0, dur: 1, r0: 0, r1: 1, col }; });
+function onda(p, cor, r1, dur, coluna = false, atraso = 0) {
+  const o = ondas.filter(x => x.col === coluna).sort((a, b) => (a.m.visible - b.m.visible) || (b.t / b.dur - a.t / a.dur))[0];
+  o.m.position.set(p[0], p[1], p[2]); o.m.material.uniforms.cor.value.set(cor); o.t = -atraso; o.dur = dur; o.r1 = r1; o.m.visible = true; o.m.scale.setScalar(0.01);
+}
+function updateOndas(dt) {
+  for (const o of ondas) {
+    if (!o.m.visible) continue;
+    o.t += dt; if (o.t < 0) { o.m.scale.setScalar(0.001); continue; }
+    const k = Math.min(1, o.t / o.dur), e = 1 - Math.pow(1 - k, 3);
+    if (o.col) o.m.scale.set(0.4 + 0.8 * e, o.r1 * Math.min(1, k * 4), 0.4 + 0.8 * e); else o.m.scale.setScalar(Math.max(0.01, o.r1 * e));
+    o.m.material.uniforms.k.value = k; if (k >= 1) o.m.visible = false;
+  }
+}
+const rgbDe = c => { _cor.set(c); return [_cor.r, _cor.g, _cor.b]; };
+export function finalizador(p, estilo, cols, meu) {
+  const [a, b, c] = cols, chao = [p[0], p[1] - 1.05, p[2]], m = meu ? 1 : 0.6, q = k => n(k * m);
+  const brilho = (x, y, z, vx, vy, vz, vida, s0, s1, cor, al = 1, grav = 0, drag = 0) => { const [r, g, bb] = rgbDe(cor); glow.spawn(x, y, z, vx, vy, vz, vida, s0 * 2, s1 * 2, r, g, bb, al, grav, drag); };
+  glow.spawn(p[0], p[1], p[2], 0, 0, 0, 0.3, 0.8, meu ? 4.2 : 2.6, ...rgbDe(b), 1); glow.spawn(p[0], p[1], p[2], 0, 0, 0, 0.18, 0.4, meu ? 2 : 1.3, 1, 1, 1, 0.9);   // clarão no corpo
+  if (estilo === 'marajo') {   // espiral de cacos dourados que sobe girando, e dois anéis
+    for (let i = 0; i < q(46); i++) { const t = i / 46, ang = t * 14, r = 0.35 + t * 0.5; brilho(p[0] + Math.cos(ang) * r, p[1] - 0.8 + t * 1.6, p[2] + Math.sin(ang) * r, -Math.sin(ang) * 2.2, 1.6 + t * 1.5, Math.cos(ang) * 2.2, rand(0.7, 1.1), 0.12, 0.02, i % 3 ? b : c, 1, -1, 1.2); }
+    for (let i = 0; i < q(14); i++) { const ang = rand(0, 6.28); caco(p[0], p[1], p[2], Math.cos(ang) * rand(1, 3), rand(2, 5), Math.sin(ang) * rand(1, 3), rand(0.03, 0.06), i % 2 ? a : b, rand(0.8, 1.3)); }
+    onda(chao, b, 2.6, 0.55); onda(chao, c, 1.8, 0.7, false, 0.15);
+  } else if (estilo === 'obsidiana') {   // erupção: coluna de fogo, pedras pretas e brasas caindo
+    onda(chao, b, 1.6, 0.9, true); onda(chao, c, 3.2, 0.6);
+    for (let i = 0; i < q(60); i++) { const ang = rand(0, 6.28), v = rand(0.3, 2.2); brilho(p[0] + Math.cos(ang) * 0.2, chao[1] + rand(0, 0.6), p[2] + Math.sin(ang) * 0.2, Math.cos(ang) * v, rand(3, 8), Math.sin(ang) * v, rand(0.6, 1.3), rand(0.08, 0.16), 0.02, i % 4 ? b : c, 1, 7, 0.8); }
+    for (let i = 0; i < q(16); i++) { const ang = rand(0, 6.28), v = rand(1.5, 4); caco(p[0], chao[1] + 0.3, p[2], Math.cos(ang) * v, rand(3, 7), Math.sin(ang) * v, rand(0.05, 0.11), i % 3 ? a : b, rand(1, 1.6), chao[1]); }
+    flashLight(p, meu ? 9 : 5, 0.25, 9, b);
+  } else if (estilo === 'bloco') {   // trio elétrico: três anéis de néon em cores trocadas e chuva de serpentina
+    onda(chao, b, 2.2, 0.45); onda(chao, c, 3, 0.55, false, 0.1); onda([p[0], p[1], p[2]], b, 2.4, 0.5, false, 0.2);
+    for (let i = 0; i < q(70); i++) { const ang = rand(0, 6.28), v = rand(2, 5.5); brilho(p[0], p[1], p[2], Math.cos(ang) * v, rand(1, 6), Math.sin(ang) * v, rand(0.7, 1.4), rand(0.06, 0.12), 0.05, [b, c, 0xffffff][i % 3], 1, 6, 1.6); }
+  } else if (estilo === 'abissal') {   // implosão: o brilho é puxado para dentro e estoura em bolhas que sobem
+    for (let i = 0; i < q(54); i++) { const ang = rand(0, 6.28), el = rand(-0.8, 0.9), r = rand(1.4, 2.2), x = Math.cos(ang) * r, z = Math.sin(ang) * r, y = el * r * 0.6; brilho(p[0] + x, p[1] + y, p[2] + z, -x * 2.4, -y * 2.4, -z * 2.4, 0.42, 0.05, 0.16, i % 2 ? b : c, 1, 0, 0); }
+    for (let i = 0; i < q(30); i++) brilho(p[0] + rand(-0.4, 0.4), p[1] + rand(-0.6, 0.4), p[2] + rand(-0.4, 0.4), rand(-0.3, 0.3), rand(0.8, 2.2), rand(-0.3, 0.3), rand(1, 1.8), 0.02, 0.14, c, 0.8, -0.6, 0.6);
+    onda(p, b, 2.8, 0.7, false, 0.38); onda(chao, c, 1.2, 1.1, true, 0.38);
+  } else {   // relíquia: chuva de moedas de ouro e coluna de luz
+    onda(chao, b, 2.6, 1.2, true); onda(chao, c, 2.4, 0.6);
+    for (let i = 0; i < q(26); i++) { const ang = rand(0, 6.28), v = rand(1, 3.4); caco(p[0], p[1] + 0.2, p[2], Math.cos(ang) * v, rand(4, 8), Math.sin(ang) * v, rand(0.06, 0.09), i % 3 ? b : c, rand(1.3, 2), chao[1]); }
+    for (let i = 0; i < q(40); i++) brilho(p[0] + rand(-0.5, 0.5), chao[1] + rand(0, 2.4), p[2] + rand(-0.5, 0.5), 0, rand(0.4, 1.6), 0, rand(0.6, 1.2), 0.03, 0.1, i % 2 ? c : b, 0.9, 0, 0.5);
+  }
+}
+
 // ---------- Tracers (cilindros aditivos que viajam rápido)
 // A grossura acompanha a distância: no mínimo ~1 px de longe, no máximo ~2 px de perto, e some a menos de 1,5 m da câmera.
 // Sem isso, um tiro que passa rente ao rosto vira uma barra branca de ponta a ponta da tela.
@@ -332,5 +385,5 @@ export function warmup(draw, extra = []) {
 // fumaça saindo da granada de fumaça antes de estourar / rastro da frag
 export function update(dt) {
   dust.update(dt); glow.update(dt);
-  updateTracers(dt); updateCacos(dt); updateLights(dt); updateShells(dt); updateSmokes(dt); updateNades(dt);
+  updateTracers(dt); updateOndas(dt); updateCacos(dt); updateLights(dt); updateShells(dt); updateSmokes(dt); updateNades(dt);
 }

@@ -3,10 +3,11 @@ import { G, on } from './state.js';
 import { sampleAt, mostra } from './interpola.js';
 import { renderTime } from './net.js';
 import { makeSoldier, setGun, setAttachments, animateSoldier, removeSoldier, atinge, atira, recarrega, golpeia, setKnife, preparaTombo } from './characters.js';
-import { WEAPONS } from '../shared/weapons.js';
+import { WEAPONS, CAMOS, colecaoDe } from '../shared/weapons.js';
 import { groundMaterial } from '../shared/map.js';
 import { footstep } from './audio.js';
-import { abate } from './fx.js';
+import { abate, finalizador } from './fx.js';
+import { ligado } from './efeitos.js';
 
 function ensure(r) {
   const [id, name, color, , , , , , , , , , , , team] = r;
@@ -47,10 +48,21 @@ on('fx', m => {
     if (perto) atinge(perto.model, d.map(v => v / L), 0.8);
   });
 });
+// coleção no nível 4: o abate sai com o finalizador dela (o meu vem da arma usada; o dos outros, da pintura da principal)
+function finalDaColecao(m) {
+  if (m.k === m.v || !ligado()) return;
+  const W = WEAPONS[m.w]; if (!W) return;
+  const p = posDe(m.v); if (!p) return;
+  const eu = m.k === G.myId, lo = eu ? G.me.lo : null, cm = eu ? (W.melee ? lo?.fm : lo?.cm) : W.melee ? -1 : G.others.get(m.k)?.cm;
+  const c = CAMOS[cm], col = colecaoDe(c);
+  if (!col || c.nivel < 4) return;
+  finalizador([p.x, p.y + 1.05, p.z], col.id, c.cols, eu || m.v === G.myId);
+}
 // força do tombo por arma, em m/s
 const FORCA = { escopeta: 8, sniper: 8.5, dmr: 5.5, revolver: 6, faca: 4, fuzil: 4, metralhadora: 4.6 };
 const posDe = id => (id === G.myId ? G.me.pos : G.others.get(id)?.c);
 on('kill', m => {
+  finalDaColecao(m);
   const v = G.others.get(m.v); if (!v?.c) return;
   const k = posDe(m.k), W = WEAPONS[m.w];
   let d = k && m.k !== m.v ? [v.c.x - k.x, 0, v.c.z - k.z] : [Math.random() - 0.5, 0, Math.random() - 0.5];

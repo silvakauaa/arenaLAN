@@ -121,7 +121,7 @@ function poePonto(raiz, s, p) {
 }
 function montaFuzil(camo, at) {
   const cor = { pat: 'solido', cols: [CORPO.fuzil] };
-  const m = matPintado(camo?.color != null ? camo : cor, PAL_PADRAO, { aspereza: 0.5 });
+  const m = matPintado(camo?.color != null ? camo : cor, PAL_PADRAO, { aspereza: 0.5, vfx: true });
   const raiz = new THREE.Group(), [mi, ca, pe] = at;
   const por = (g, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(0, y, z); raiz.add(o); return o; };
   por(geo('fuzil', fuzil));
@@ -139,7 +139,7 @@ function montaFuzil(camo, at) {
 
 // ---------- As outras nove (arsenal.js), com as mesmas miras, canos e pentes encaixados no trilho de cada uma
 function montaArsenal(id, camo, [mi, ca, pe]) {
-  const D = ARSENAL[id], m = matPintado(camo?.color != null ? camo : { pat: 'solido', cols: [D.cor], metal: id === 'revolver' ? 0.6 : 0 }, PAL_PADRAO, { aspereza: 0.5 });
+  const D = ARSENAL[id], m = matPintado(camo?.color != null ? camo : { pat: 'solido', cols: [D.cor], metal: id === 'revolver' ? 0.6 : 0 }, PAL_PADRAO, { aspereza: 0.5, vfx: true });
   const raiz = new THREE.Group(), u = raiz.userData, por = (g, p = [0, 0, 0]) => { const o = new THREE.Mesh(g, m); o.position.set(...p); raiz.add(o); return o; };
   por(geo(id, D.corpo));
   const [yb, fb] = D.boca; let boca = [0, yb, -fb];
