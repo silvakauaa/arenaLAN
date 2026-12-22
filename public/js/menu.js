@@ -1,10 +1,10 @@
 // Menu: a vitrine 3D ocupa a tela e cada assunto tem a sua folha (arsenal, skins, missões, ajustes). JOGAR está sempre à mão.
 import { G, $, esc, hex, emit, on, clamp } from './state.js';
 import { S, saveSettings, PRESETS, KEY_LABELS, keyName, DEFAULT_KEYS } from './settings.js';
-import { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, PERKS, SKINS, CAMOS, KNIVES, KNIFE, ATTACHMENTS, tuned } from '../shared/weapons.js';
+import { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, PERKS, SKINS, CAMOS, KNIVES, KNIFE, ATTACHMENTS, tuned, COLECOES, NIVEIS_COLECAO, indiceColecao, colecaoDe } from '../shared/weapons.js';
 import { PLAYER_COLORS, MAP_LIST, PROTO } from '../shared/map.js';
 import { leCodigo, mostraCodigo } from '../shared/sala.js';
-import { PROG, levelInfo, unlocked, MAX_LEVEL, UNLOCKS, RARITY, MASTERY, masteryOf, camoUnlocked } from './progression.js';
+import { PROG, saveProg, RUN, levelInfo, unlocked, MAX_LEVEL, UNLOCKS, RARITY, MASTERY, masteryOf, camoUnlocked, temColecao, nivelColecao, progressoColecao, abateComColecao } from './progression.js';
 import { today, ALL_BONUS } from './missoes.js';
 import { showLoadout, setView, setPlate, setDragTest } from './vitrine.js';
 import { gunSvg, icon, knifeId } from './icones.js';
@@ -40,9 +40,17 @@ function resolve(c) {
   };
 }
 export const currentLoadout = () => resolve(cls());
+// abate com pintura de coleção equipada (na arma usada) sobe o nível da coleção
+on('kill', m => {
+  if (m.k !== G.myId || m.v === G.myId) return;
+  const lo = currentLoadout(), W = WEAPONS[m.w], c = CAMOS[W?.melee ? lo.fm : m.w === lo.p ? lo.cm : -1], col = colecaoDe(c);
+  if (!col) return;
+  const n = abateComColecao(col.id); saveProg();
+  if (n) { RUN.goals.push(`${col.name}: nível ${n}`); emit('colecao', { col, nivel: n, desc: NIVEIS_COLECAO[n - 1].desc }); }
+});
 export function sendLoadout() { if (G.joined) send({ t: 'lo', lo: currentLoadout() }); }
 
-let tab = 'jogar', paused = false, slot = 'p', skinTab = 'skin';
+let tab = 'jogar', paused = false, slot = 'p', skinTab = 'colecao', colSel = COLECOES[0].id, colAlvo = 'arma';
 // Partida escolhida no menu: mapa, modo e bots. Só vale a partir de um clique, para a pausa não desfazer a rotação do servidor.
 const MODOS = [['tdm', 'Mata-mata', 'dois times, 75 abates'], ['ffa', 'Todos contra todos', 'cada um por si, 25 abates'], ['dom', 'Dominação', 'segure as três bandeiras'], ['kc', 'Confirmação', 'pegue a plaqueta do abatido'], ['gg', 'Corrida Armada', 'uma arma nova a cada abate'], ['inf', 'Infectado', 'quem morre vira zumbi de faca'], ['faca', 'Só Faca', 'todo mundo na faca, 20 abates']];
 const BOTS = [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']];
@@ -64,7 +72,6 @@ let trial = {};   // item bloqueado que está só sendo provado na vitrine: { p,
 export function showMenu(pause) {
   paused = !!pause; trial = {};
   $('menu').classList.remove('hide'); $('menu').classList.toggle('pausa', paused);
-  $('play').firstElementChild.textContent = paused ? 'VOLTAR' : 'JOGAR';
   $('leave').classList.toggle('hide', !paused);
   open(paused ? tab : 'jogar');
 }
@@ -83,7 +90,8 @@ function stage() {
   for (const k of ['p', 'a', 'sk', 'cm', 'f', 'fm']) if (trial[k] !== undefined) lo[k] = trial[k];
   if (trial.p !== undefined && trial.cm === undefined) lo.cm = camoOf(WEAPONS[trial.p].id);
   if (trial.f !== undefined && trial.fm === undefined) lo.fm = pinturaDaFaca(trial.f);
-  const w = tab === 'skins' && skinTab === 'knife' ? KNIFE : tab === 'arsenal' && slot === 's' ? trial.s ?? lo.s : lo.p;
+  const naFaca = tab === 'skins' && (skinTab === 'knife' || (skinTab === 'colecao' && colAlvo === 'faca'));
+  const w = naFaca ? KNIFE : tab === 'arsenal' && slot === 's' ? trial.s ?? lo.s : lo.p;
   showLoadout(lo, w);
   setPlate(S.name || 'Soldado', levelInfo().lvl);
   return { lo, w };
@@ -96,7 +104,10 @@ const roleta = root => telaRoleta(root, { equipar: p => equipar({ kind: p.kind, 
 const SCREENS = { arsenal, skins, missoes, ajustes, roleta };
 function render() {
   $('menu').dataset.tab = tab;
-  setView(tab === 'skins' && skinTab === 'knife' ? 'faca' : (tab === 'skins' && skinTab === 'camo') || (tab === 'arsenal' && slot === 'a') ? 'arma' : tab);
+  { const s = S.sala || {}, mp = MAP_LIST.find(m => m.id === s.map) || MAP_LIST[0], md = MODOS.find(m => m[0] === s.mode) || MODOS[0];
+    $('play').innerHTML = `<span>${paused ? 'VOLTAR' : 'JOGAR'}<small>${paused ? 'Voltar para a partida' : `${md[1]} em ${esc(mp.name)}`}</small></span>`; }
+  const sk = tab === 'skins' && (skinTab === 'colecao' ? colAlvo : skinTab);
+  setView(sk === 'knife' || sk === 'faca' ? 'faca' : sk === 'camo' || sk === 'arma' || (tab === 'arsenal' && slot === 'a') ? 'arma' : tab);
   const focus = focusKey();
   const missions = today(), left = missions.filter(m => !m.done).length;
   for (const b of document.querySelectorAll('#tabs button')) {
@@ -206,14 +217,16 @@ const EFEITO = { brasas: 'Solta brasas.', faiscas: 'Solta faíscas.', petalas: '
 function decals(list, sel, can) {
   const gente = list === SKINS;
   return `<div class="decals${gente ? ' gente' : ''}">${Object.keys(RARITY).map(r => {
-    const g = list.map((x, i) => [x, i]).filter(([x]) => x.rar === r).sort((a, b) => a[0].unlock - b[0].unlock), rows = Math.ceil(g.length / 4);
+    const g = list.map((x, i) => [x, i]).filter(([x]) => x.rar === r && !x.col).sort((a, b) => a[0].unlock - b[0].unlock), rows = Math.ceil(g.length / 4);
     return g.map(([x, i], j) => {
       const row = Math.floor(j * rows / g.length), n = g.filter((_, q) => Math.floor(q * rows / g.length) === row).length;
       return `<button data-i="${i}" style="--n:${12 / n}" class="r-${r} ${i === sel ? 'on' : ''} ${can(i) ? '' : 'lock'}" aria-pressed="${i === sel}"><canvas width="${gente ? 250 : Math.round(640 / n)}" height="${gente ? 192 : r === 'comum' ? 60 : 84}"></canvas><b>${esc(x.name)}${x.fx ? icon('brilho', 'fx') : ''}</b>${can(i) ? '' : need(x)}</button>`;
     }).join('');
   }).join('')}</div>`;
 }
-function skins(root, { lo }) {
+function skins(root, at) {
+  if (skinTab === 'colecao') return colecoes(root, at);
+  const { lo } = at;
   const K = skinTab === 'knife', G1 = skinTab === 'camo', gun = WEAPONS[lo.p], faca = KNIVES[lo.f];
   const list = skinTab === 'skin' ? SKINS : CAMOS, sel = K ? lo.fm : G1 ? lo.cm : lo.sk, it = list[sel], owner = K ? 'faca' : gun.id;
   const can = i => (skinTab === 'skin' ? unlocked(list[i]) : camoUnlocked(i, owner)), temFaca = !K || unlocked(faca);
@@ -221,9 +234,9 @@ function skins(root, { lo }) {
   const preso = (item, extra = '') => `<span class="lockTag">${icon('cadeado')}${K ? `${esc(item.name)} libera` : 'Libera'} ${item.royale ? 'na Roleta Royale' : `no nível ${item.unlock}`}</span> ${extra}Você está só provando.`;
   const uso = K ? 'Na sua mão. Muda a aparência, não o dano.' : G1 ? `Em uso na ${onde}. Cada arma guarda a sua pintura.` : 'Em uso.';
   root.innerHTML = `
-    <div class="slots">${[['skin', 'Uniforme'], ['camo', 'Pintura da arma'], ['knife', 'Faca']].map(([k, n]) => `<button data-k="${k}" class="${k === skinTab ? 'on' : ''}" aria-pressed="${k === skinTab}">${n}</button>`).join('')}</div>
+    ${abasSkins()}
     ${K ? `<div class="rack facas">${KNIVES.map((x, i) => `<button data-f="${i}" class="${i === lo.f ? 'on' : ''} ${unlocked(x) ? '' : 'lock'}" aria-pressed="${i === lo.f}">${gunSvg(knifeId(i))}<span>${esc(x.name)}</span>${unlocked(x) ? '' : need(x)}</button>`).join('')}</div>` : ''}
-    <div class="gunInfo"><h2>${K ? `${esc(faca.name)} <small>${esc(it.name)}</small>` : esc(it.name)}</h2><p><span class="rar r-${it.rar}">${RARITY[it.rar]}</span> ${it.fx ? `${EFEITO[it.fx]} ` : ''}${!temFaca ? preso(faca) : can(sel) ? uso : preso(it, byM ? `Ou com maestria ${byM} da ${onde}. ` : '')}</p></div>
+    <div class="gunInfo"><h2>${K ? `${esc(faca.name)} <small>${esc(colecaoDe(it)?.name || it.name)}</small>` : esc(colecaoDe(it)?.name || it.name)}</h2><p><span class="rar r-${it.rar}">${RARITY[it.rar]}</span> ${it.fx ? `${EFEITO[it.fx]} ` : ''}${!temFaca ? preso(faca) : can(sel) ? uso : preso(it, byM ? `Ou com maestria ${byM} da ${onde}. ` : '')}</p></div>
     ${decals(list, sel, can)}
     ${skinTab === 'skin' ? `<h3>Sua cor quando não há times</h3><div class="colors">${PLAYER_COLORS.map((c, i) => `<button data-c="${i}" class="${i === S.color ? 'on' : ''}" style="--c:${hex(c)}" aria-label="Cor ${i + 1}" aria-pressed="${i === S.color}"></button>`).join('')}</div>` : ''}`;
   each(root, '[data-f]', b => { b.onclick = () => {
@@ -242,8 +255,47 @@ function skins(root, { lo }) {
       changed();
     };
   });
-  each(root, '.slots button', b => { b.onclick = () => { skinTab = b.dataset.k; trial = {}; uiSfx('tick'); render(); }; });
+  ligaAbasSkins(root);
   each(root, '.colors button', b => { b.onclick = () => { S.color = +b.dataset.c; changed(); }; });
+}
+const abasSkins = () => `<div class="slots">${[['colecao', 'Coleções'], ['skin', 'Uniforme'], ['camo', 'Pintura da arma'], ['knife', 'Faca']].map(([k, n]) => `<button data-k="${k}" class="${k === skinTab ? 'on' : ''}" aria-pressed="${k === skinTab}">${n}</button>`).join('')}</div>`;
+const ligaAbasSkins = root => each(root, '.slots button[data-k]', b => { b.onclick = () => { skinTab = b.dataset.k; trial = {}; uiSfx('tick'); render(); }; });
+// ---------- Coleções: vitrine de linha premium. Escolhe a coleção, o nível (cada um acende uma camada) e a variante de cor.
+function colecoes(root, { lo }) {
+  const col = COLECOES.find(c => c.id === colSel) || COLECOES[0], F = colAlvo === 'faca', gun = WEAPONS[lo.p], faca = KNIVES[lo.f];
+  const real = currentLoadout(), atual = CAMOS[F ? real.fm : real.cm], mostrando = CAMOS[F ? trial.fm ?? lo.fm : trial.cm ?? lo.cm];
+  const vendo = mostrando?.col === col.id ? mostrando : CAMOS[indiceColecao(col.id)];
+  const tem = temColecao(col.id), P = progressoColecao(col.id), nv = tem ? P.nivel : 0, completa = nv >= NIVEIS_COLECAO.length;
+  const dono = F ? 'faca' : gun.id, pode = i => camoUnlocked(i, dono);
+  const equipado = (vi, n) => atual?.col === col.id && atual.vari === vi && atual.nivel === n;
+  root.innerHTML = `${abasSkins()}
+    <div class="linhas">${COLECOES.map(c => { const t = temColecao(c.id), n = t ? nivelColecao(c.id) : 0; return `<button data-col="${c.id}" class="r-${c.rar} ${c.id === col.id ? 'on' : ''} ${t ? '' : 'lock'}" aria-pressed="${c.id === col.id}"><canvas width="220" height="96"></canvas><b>${esc(c.name)}</b><span class="nv">${t ? `${Array.from({ length: 4 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}` : need(c)}</span></button>`; }).join('')}</div>
+    <div class="colHead">
+      <h2>${esc(col.name)}</h2><span class="rar r-${col.rar}">${RARITY[col.rar]}</span>
+      <p>${esc(col.tema)}</p>
+      <div class="alvo" role="group" aria-label="Aplicar em">${[['arma', esc(short(gun))], ['faca', esc(faca.name)]].map(([k, n]) => `<button data-alvo="${k}" class="${k === colAlvo ? 'on' : ''}" aria-pressed="${k === colAlvo}">${n}</button>`).join('')}</div>
+    </div>
+    <ol class="niveis">${NIVEIS_COLECAO.map((n, i) => {
+      const L = i + 1, idx = indiceColecao(col.id, vendo.vari, L), ok = pode(idx), eq = equipado(vendo.vari, L), olha = vendo.nivel === L;
+      return `<li><button data-nivel="${L}" class="${ok ? 'ok' : 'lock'} ${eq ? 'eq' : ''} ${olha ? 'on' : ''}" aria-pressed="${olha}"><b>${L}</b><strong>${n.nome}</strong><span>${n.desc}</span><em>${eq ? 'Equipado' : ok ? 'Liberado' : !tem ? 'Coleção bloqueada' : `${n.abates} abates`}</em></button></li>`;
+    }).join('')}</ol>
+    ${tem && !completa ? `<div class="prog"><span>Faltam ${P.prox.abates - P.abates} abates com esta coleção equipada para o nível ${nv + 1}</span>${bar(P.k)}</div>` : ''}
+    <h3>Variantes ${completa ? '' : `<small>${icon('cadeado')} liberam no nível 4</small>`}</h3>
+    <div class="vars">${col.vars.map((v, vi) => { const idx = indiceColecao(col.id, vi, vendo.nivel), ok = pode(idx); return `<button data-var="${vi}" class="${vi === vendo.vari ? 'on' : ''} ${ok ? '' : 'lock'}" aria-pressed="${vi === vendo.vari}" style="--a:${hex(v.cols[0])};--b:${hex(v.cols[1])};--c:${hex(v.cols[2])}"><i></i>${esc(v.nome)}</button>`; }).join('')}</div>
+    ${!tem ? `<p class="lockTag">${icon('cadeado')}${col.royale ? 'Sai na Roleta Royale.' : `Libera no nível ${col.unlock}.`} Você está só provando.</p>` : !pode(indiceColecao(col.id, vendo.vari, vendo.nivel)) ? `<p class="lockTag">${icon('cadeado')}Você está só provando este nível.</p>` : ''}`;
+  each(root, '.linhas button', b => {
+    const c = COLECOES.find(x => x.id === b.dataset.col); paintSwatch(b.querySelector('canvas'), CAMOS[indiceColecao(c.id, 0, Math.max(1, temColecao(c.id) ? nivelColecao(c.id) : 1))]);
+    b.onclick = () => { colSel = c.id; trial = {}; const n = temColecao(c.id) ? nivelColecao(c.id) : 1; prova(indiceColecao(c.id, 0, n)); };
+  });
+  const prova = idx => {   // liberado: equipa; bloqueado: só prova na vitrine
+    trial = {};
+    if (pode(idx)) { if (F) S.camos['faca:' + faca.id] = idx; else S.camos[gun.id] = idx; changed(); return; }
+    trial[F ? 'fm' : 'cm'] = idx; uiSfx('tick'); render();
+  };
+  each(root, '[data-alvo]', b => { b.onclick = () => { colAlvo = b.dataset.alvo; trial = {}; uiSfx('tick'); render(); }; });
+  each(root, '[data-nivel]', b => { b.onclick = () => prova(indiceColecao(col.id, vendo.vari, +b.dataset.nivel)); });
+  each(root, '[data-var]', b => { b.onclick = () => prova(indiceColecao(col.id, +b.dataset.var, vendo.nivel)); });
+  ligaAbasSkins(root);
 }
 // Equipa na hora o que acabou de ser liberado (tela de fim). Devolve falso se o item não é de vestir.
 export function equipar({ kind, item, gun }) {
@@ -345,7 +397,9 @@ function renderRooms() {
     (roomsOpen && !paused ? `<div class="list">${n ? rooms.map((r, i) => `<a href="#" data-i="${i}"><b>${esc(r.nome)}</b><span>${esc(r.modo)}, ${esc(r.mapa)}, ${r.jogadores | 0} ${r.jogadores === 1 ? 'jogador' : 'jogadores'} · código ${esc(mostra(r.codigo))}</span></a>`).join('') : `<p>Passe o código acima para quem está na mesma rede (mesmo Wi-Fi ou cabo). Se o amigo não conseguir entrar, libere o Arena LAN no Firewall do Windows quando ele perguntar.</p>`}</div>` : '');
   const R = $('rooms');
   R.querySelector('.outras')?.addEventListener('click', () => { roomsOpen = !roomsOpen; renderRooms(); });
-  R.querySelector('.copia')?.addEventListener('click', e => { navigator.clipboard?.writeText(mostra(cod)).then(() => { e.target.textContent = 'Copiado'; uiSfx('confirma'); }, () => {}); });
+  const copia = b => navigator.clipboard?.writeText(mostra(cod)).then(() => { b.textContent = 'Código copiado'; uiSfx('confirma'); }, () => {});
+  R.querySelector('.copia')?.addEventListener('click', e => copia(e.currentTarget));
+  for (const b of R.querySelectorAll('.convida')) b.onclick = () => (cod ? copia(b) : null);
   R.querySelector('.volta')?.addEventListener('click', () => trocaSala(''));
   for (const b of R.querySelectorAll('[data-time]')) b.onclick = () => { S.time = +b.dataset.time; saveSettings(); uiSfx('escolhe'); if (G.joined) send({ t: 'time', v: S.time }); renderRooms(); };
   R.querySelector('.pronto')?.addEventListener('click', () => { const eu = G.lobby?.find(r => r[0] === G.myId); send({ t: 'pronto', v: eu?.[3] ? 0 : 1 }); uiSfx('confirma'); });
@@ -354,12 +408,19 @@ function renderRooms() {
 }
 // lobby: quem está na sala, time preferido e "pronto" (todos prontos = partida nova)
 const NOMES_T = ['Tanto faz', 'Falcões', 'Lobos'];
+const COR_T = ['#a3aac6', '#4aa3ff', '#ff4d5a'];
+function vaga(nome, sub, team, pronto, status) {
+  return `<li class="${pronto ? 'ok' : ''}" style="--c:${COR_T[team | 0] || COR_T[0]}"><i class="av">${esc((nome || '?').trim()[0]?.toUpperCase() || '?')}</i><b>${esc(nome)}${sub ? `<small>${sub}</small>` : ''}</b><em>${status}</em></li>`;
+}
 function lobbyHtml() {
-  const l = G.lobby || [], eu = l.find(r => r[0] === G.myId), times = G.joined ? G.teams && G.mode !== 'inf' : true;
+  const l = G.lobby || [], eu = l.find(r => r[0] === G.myId), times = G.joined ? G.teams && G.mode !== 'inf' : true, nv = levelInfo().lvl;
+  const gente = G.joined && l.length ? l.map(r => vaga(r[1], r[0] === G.myId ? `Você, nível ${nv}` : '', r[4], r[3], r[3] ? 'Pronto' : 'Esperando'))
+    : [vaga(S.name || 'Soldado', `Você, nível ${nv}`, S.time | 0, false, 'Líder')];
+  const vazias = Math.max(0, 4 - gente.length);
   return `<div class="lobby">
+    <ul class="vagas" aria-label="Esquadrão">${gente.join('')}${Array.from({ length: vazias }, () => `<li class="vazia"><button class="convida">${icon('mais')} Convidar com o código</button></li>`).join('')}</ul>
     ${times ? `<div class="times"><span>Time</span>${NOMES_T.map((n, i) => `<button data-time="${i}" class="${(S.time | 0) === i ? 'on' : ''}" aria-pressed="${(S.time | 0) === i}">${n}</button>`).join('')}</div>` : ''}
-    ${G.joined && l.length ? `<ul>${l.map(r => `<li><i style="--c:${r[4] === 1 ? '#3f8bff' : r[4] === 2 ? '#ff5a4f' : '#999'}"></i>${esc(r[1])}${r[0] === G.myId ? ' (você)' : ''}<b class="${r[3] ? 'ok' : ''}">${r[3] ? 'pronto' : '...'}</b></li>`).join('')}</ul>
-      <button class="pronto ${eu?.[3] ? 'on' : ''}">${eu?.[3] ? 'Esperando os outros' : 'Estou pronto'}</button><p class="dica">Com 2 ou mais pessoas e todas prontas, começa uma partida nova.</p>` : ''}
+    ${G.joined && l.length ? `<button class="pronto ${eu?.[3] ? 'on' : ''}">${eu?.[3] ? 'Pronto! Esperando os outros' : 'Estou pronto'}</button><p class="dica">Com 2 ou mais pessoas e todas prontas, começa uma partida nova.</p>` : ''}
   </div>`;
 }
 on('lob', m => { G.lobby = m.l; if (menuOpen()) renderRooms(); });

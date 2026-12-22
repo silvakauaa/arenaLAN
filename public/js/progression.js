@@ -1,6 +1,6 @@
 // Progressão do jogador: XP, nível, estatísticas, maestria por arma e skins liberadas. Salva só no navegador.
 import { G, on, emit } from './state.js';
-import { WEAPONS, GRENADES, PERKS, SKINS, CAMOS, ATTACHMENTS, KNIVES } from '../shared/weapons.js';
+import { WEAPONS, GRENADES, PERKS, SKINS, CAMOS, ATTACHMENTS, KNIVES, COLECOES, NIVEIS_COLECAO, indiceColecao } from '../shared/weapons.js';
 
 const KEY = 'arena-prog-v1';
 export const MAX_LEVEL = 40;
@@ -10,7 +10,7 @@ export const PROG = (() => {
   try { p = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { p = {}; }
   const base = { xp: 0, kills: 0, deaths: 0, headshots: 0, matches: 0, wins: 0 };
   for (const k of Object.keys(base)) if (!Number.isFinite(p[k])) delete p[k];
-  return { ...base, daily: null, ...p, medals: { ...p.medals }, w: { ...p.w }, own: { ...p.own }, fichas: Number.isFinite(p.fichas) ? p.fichas : 5 };   // 5 fichas de boas-vindas
+  return { ...base, daily: null, ...p, medals: { ...p.medals }, w: { ...p.w }, col: { ...p.col }, own: { ...p.own }, fichas: Number.isFinite(p.fichas) ? p.fichas : 5 };   // 5 fichas de boas-vindas
 })();
 export const saveProg = () => { try { localStorage.setItem(KEY, JSON.stringify(PROG)); } catch { /* navegador sem espaço: segue jogando */ } };
 // XP para ir do nível n ao n+1. Os dois primeiros são curtos: a karambit sai já na primeira partida.
@@ -37,7 +37,7 @@ export const UNLOCKS = [
   ...KNIVES.map(item => ({ kind: 'Faca', item })),
   ...SKINS.map(item => ({ kind: 'Uniforme', item })),
   ...CAMOS.map(item => ({ kind: 'Pintura', item })),
-].filter(u => u.item.unlock > 1 && !u.item.royale).sort((a, b) => a.item.unlock - b.item.unlock);
+].filter(u => u.item.unlock > 1 && !u.item.royale && !u.item.sub).sort((a, b) => a.item.unlock - b.item.unlock);
 
 // ---------- Maestria: abates com a arma sobem o nível dela. Cada nível dá XP e, do 2º em diante, libera uma pintura só naquela arma.
 export const MASTERY = [
@@ -52,9 +52,22 @@ export function masteryOf(id) {
   const lvl = MASTERY.filter(m => kills >= m.kills).length, next = MASTERY[lvl] || null, from = lvl ? MASTERY[lvl - 1].kills : 0;
   return { kills, lvl, next, k: next ? (kills - from) / (next.kills - from) : 1 };
 }
+// Coleção: ter a coleção (nível do jogador ou Roleta) dá o nível 1; abates com ela equipada sobem até o 4, que libera as variantes
+export const temColecao = id => unlocked(CAMOS[indiceColecao(id)]);
+export function nivelColecao(id) { const k = PROG.col[id] || 0; return NIVEIS_COLECAO.filter(n => k >= n.abates).length; }
+export function progressoColecao(id) {
+  const k = PROG.col[id] || 0, n = nivelColecao(id), prox = NIVEIS_COLECAO[n];
+  return { abates: k, nivel: n, prox, k: prox ? (k - NIVEIS_COLECAO[n - 1].abates) / (prox.abates - NIVEIS_COLECAO[n - 1].abates) : 1 };
+}
+export function abateComColecao(id) {
+  if (!COLECOES.some(c => c.id === id) || !temColecao(id)) return null;
+  const antes = nivelColecao(id); PROG.col[id] = (PROG.col[id] || 0) + 1; const agora = nivelColecao(id);
+  return agora > antes ? agora : null;
+}
 export function camoUnlocked(i, weaponId) {
   const c = CAMOS[i];
   if (!c) return false;
+  if (c.col) return temColecao(c.col) && c.nivel <= nivelColecao(c.col) && (c.vari === 0 || nivelColecao(c.col) >= NIVEIS_COLECAO.length);
   return unlocked(c) || MASTERY.slice(0, masteryOf(weaponId).lvl).some(m => m.camo === c.id);
 }
 

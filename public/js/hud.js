@@ -171,6 +171,7 @@ function nextSticker() {
 }
 on('levelup', m => sticker(`Nível ${m.lvl}`, m.items.length ? 'Liberou ' + m.items.map(u => u.item.name).slice(0, 3).join(', ') : '', true));
 on('missao', m => sticker('Missão cumprida', `${m.name}, +${m.xp} XP`, true));
+on('colecao', m => sticker(`${m.col.name}: nível ${m.nivel}`, m.nivel >= 4 ? 'Coleção completa. Variantes de cor liberadas!' : `${m.desc} Equipe o novo nível em Skins > Coleções.`, true));
 on('maestria', m => sticker(`Maestria ${m.lvl}`, `${m.W.name}${m.camo ? `: pintura ${m.camo.name}` : ''}, +${m.xp} XP`, true));
 // Ao começar, diz em uma linha o que fazer para vencer
 const OBJETIVO = { ffa: n => `Primeiro a ${n} abates vence`, tdm: n => `Primeira equipe a ${n} abates vence`, dom: n => `Fique nas bandeiras A, B e C até somar ${n}`, kc: n => `Pegue a plaqueta de quem cair, até somar ${n}`, gg: () => 'Cada abate troca a sua arma', inf: () => (G.team === 2 ? 'Você é zumbi: pegue todo mundo na faca' : 'Sobreviva até o tempo acabar. Zumbi pega na faca!'), faca: n => `Só faca. Primeiro a ${n} abates vence. Botão direito: golpe forte` };

@@ -264,6 +264,31 @@ Object.assign(DESENHO, {
     g.globalAlpha = 1; g.fillStyle = css(c[2]); g.fillRect(0, 232, TAM, 16); g.fillRect(0, 256, TAM, 5);
   },
 });
+// coleções: grega marajoara (espiral em degrau) e pedra rachada com o fogo por dentro
+Object.assign(DESENHO, {
+  marajoara(g, c) {
+    const n = 4, s = TAM / n, L = s * 0.1;
+    g.lineCap = 'square'; g.lineJoin = 'miter';
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      g.save(); g.translate(i * s + s / 2, j * s + s / 2); g.rotate(((i + j) % 4) * Math.PI / 2);
+      g.strokeStyle = css(c[1]); g.lineWidth = L; g.beginPath();   // espiral quadrada: cada volta fecha um degrau para dentro
+      const p = [[-0.42, 0.42], [-0.42, -0.42], [0.42, -0.42], [0.42, 0.26], [-0.26, 0.26], [-0.26, -0.26], [0.26, -0.26], [0.26, 0.1], [-0.1, 0.1], [-0.1, -0.08]];
+      p.forEach(([x, y], k) => (k ? g.lineTo(x * s, y * s) : g.moveTo(x * s, y * s))); g.stroke();
+      g.fillStyle = css(c[2]); g.beginPath(); g.moveTo(0.36 * s, 0.36 * s); g.lineTo(0.48 * s, 0.48 * s); g.lineTo(0.36 * s, 0.6 * s); g.lineTo(0.24 * s, 0.48 * s); g.fill();
+      g.restore();
+    }
+    g.fillStyle = css(c[1]); for (const y of [0, TAM / 2]) for (let x = 0; x < TAM; x += s / 4) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + s / 8, y + s / 10); g.lineTo(x + s / 4, y); g.fill(); }
+  },
+  rachado(g, c, r) {
+    const [a, b, d] = c.map(rgb), P = Array.from({ length: 18 }, () => [r(), r()]);
+    pinta(g, (x, y) => {
+      let d1 = 9, d2 = 9;
+      for (const [px, py] of P) for (const ox of [-1, 0, 1]) for (const oy of [-1, 0, 1]) { const q = Math.hypot(px + ox - x, py + oy - y); if (q < d1) { d2 = d1; d1 = q; } else if (q < d2) d2 = q; }
+      const e = d2 - d1, k = Math.max(0, 1 - e / 0.035), base = junta(a, [a[0] * 1.5 + 8, a[1] * 1.5 + 8, a[2] * 1.6 + 10], d1 * 2.2);
+      return junta(junta(base, b, Math.pow(k, 1.6)), d, Math.pow(k, 6));
+    });
+  },
+});
 const cache = new Map();
 export function estampa(def) {
   const cols = def.cols?.length ? def.cols : [def.main ?? def.color ?? 0xffffff];
@@ -282,7 +307,7 @@ export function estampa(def) {
 // ---------- Material pintado
 export const TEMPO = { value: 0 };
 const V4 = (c, e = 0) => { const k = new THREE.Color(c); return new THREE.Vector4(k.r, k.g, k.b, e); };
-const ANIMA = { chamas: 1, raios: 2, circuito: 3, neon: 3, lava: 4, galaxia: 5, holografico: 6, escamas: 7, cristal: 8, plasma: 9, aurora: 10, ouroliquido: 11, glitch: 12 };
+const ANIMA = { chamas: 1, raios: 2, circuito: 3, neon: 3, lava: 4, rachado: 4, marajoara: 3, galaxia: 5, holografico: 6, escamas: 7, cristal: 8, plasma: 9, aurora: 10, ouroliquido: 11, glitch: 12 };
 // def: estampa da zona 0 ({ pat, cols, brilho, metal, anim }); paleta: [[cor, aspereza, metal, emissivo], ...] das zonas 1 em diante
 export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55, ruido = 24 } = {}) {   // ruido: repetições por metro das estampas movidas por ruído
   const m = new THREE.MeshStandardMaterial({ map: estampa(def), roughness: aspereza });

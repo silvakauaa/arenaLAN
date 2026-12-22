@@ -18,7 +18,7 @@ export const GRUPOS = [
 ];
 const RODA = ['lendaria', 'xp', 'rara', 'fichas', 'epica', 'comum', 'rara', 'xp', 'epica', 'fichas', 'rara', 'comum'];
 const TROCO = { comum: 1, rara: 2, epica: 4, lendaria: 8 };   // fichas por item repetido
-const itens = g => [...SKINS.map(item => ({ kind: 'Uniforme', item })), ...CAMOS.map(item => ({ kind: 'Pintura', item }))].filter(x => x.item.rar === g && x.item.cols.length && x.item.unlock > 1);
+const itens = g => [...SKINS.map(item => ({ kind: 'Uniforme', item })), ...CAMOS.map(item => ({ kind: 'Pintura', item }))].filter(x => x.item.rar === g && x.item.cols.length && x.item.unlock > 1 && !x.item.sub);
 const temGratis = () => PROG.giroGratis !== dayKey();
 
 // Sorteio puro: devolve o prêmio e já grava. A animação só conta a história depois, então fechar a página não perde nada.

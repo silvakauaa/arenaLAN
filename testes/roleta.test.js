@@ -39,3 +39,21 @@ test('exclusivo da roleta só abre ganhando, nunca por nível, e continua salvo'
   P.PROG.own = Array.isArray(P.PROG.own) ? [] : {}; P.PROG.xp = 1e9;
   for (const s of [...W.SKINS, ...W.CAMOS].filter(x => x.royale)) assert.ok(!P.unlocked(s), s.id);
 });
+
+test('coleção: nível sobe com abates, variantes só no nível 4, e nada de coleção na roleta nem na trilha de níveis', async () => {
+  const [P] = await carrega();
+  const W = await import('../public/shared/weapons.js');
+  const idx = (v, n) => W.indiceColecao('marajo', v, n);
+  P.PROG.xp = 0; P.PROG.col = {};
+  assert.equal(P.camoUnlocked(idx(0, 1), 'ar'), false, 'Marajó é do nível 8');
+  P.PROG.xp = 1e6;   // nível alto: a coleção vem com o nível 1
+  assert.equal(P.nivelColecao('marajo'), 1);
+  assert.ok(P.camoUnlocked(idx(0, 1), 'ar')); assert.ok(!P.camoUnlocked(idx(0, 2), 'ar')); assert.ok(!P.camoUnlocked(idx(1, 1), 'ar'));
+  let subiu = []; for (let i = 0; i < 50; i++) { const n = P.abateComColecao('marajo'); if (n) subiu.push(n); }
+  assert.deepEqual(subiu, [2, 3, 4]);
+  assert.ok(P.camoUnlocked(idx(2, 4), 'ar'), 'completa: variantes liberadas');
+  assert.equal(P.abateComColecao('reliquia'), null, 'Relíquia só pela Roleta');
+  assert.ok(!P.UNLOCKS.some(u => u.item.sub));
+  const c = W.CAMOS[idx(0, 4)];
+  assert.ok(c.fx && c.tiro && c.anim); assert.ok(!W.CAMOS[idx(0, 1)].fx && !W.CAMOS[idx(0, 1)].tiro);
+});

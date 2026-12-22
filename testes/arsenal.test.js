@@ -46,11 +46,11 @@ test('dados de skins e facas: índices antigos no lugar, campos válidos e efeit
   // o navegador guarda o índice: estes não podem mudar de lugar
   assert.deepEqual(WP.SKINS.slice(0, 8).map(s => s.id), ['recruta', 'duna', 'asfalto', 'ararinha', 'azulejo', 'fliperama', 'guarana', 'boitata']);
   assert.deepEqual(WP.CAMOS.slice(0, 10).map(s => s.id), ['fabrica', 'areia', 'mata', 'colmeia', 'azulejo', 'chiclete', 'fliperama', 'placa', 'ouro', 'trovoada']);
-  const pats = ['solido', 'faixas', 'retalhos', 'ondas', 'hexagonos', 'respingos', 'pixels', 'chamas', 'circuito', 'azulejo', 'raios', 'galaxia', 'lava', 'escamas', 'holografico', 'neon', 'cristal', 'plasma', 'aurora', 'ouroliquido', 'glitch', 'onca', 'calcadao', 'cordel', 'xadrez', 'grafite', 'chapas', 'listras', 'carbono'];
+  const pats = ['solido', 'faixas', 'retalhos', 'ondas', 'hexagonos', 'respingos', 'pixels', 'chamas', 'circuito', 'azulejo', 'raios', 'galaxia', 'lava', 'escamas', 'holografico', 'neon', 'cristal', 'plasma', 'aurora', 'ouroliquido', 'glitch', 'onca', 'calcadao', 'cordel', 'xadrez', 'grafite', 'chapas', 'listras', 'carbono', 'marajoara', 'rachado'];
   const fx = ['brasas', 'faiscas', 'petalas', 'vagalumes', 'pixels', 'estrelas'];
   for (const list of [WP.SKINS, WP.CAMOS]) {
     assert.equal(new Set(list.map(s => s.id)).size, list.length, 'id repetido');
-    assert.equal(new Set(list.map(s => s.name)).size, list.length, 'nome repetido');
+    assert.equal(new Set(list.map(s => s.name)).size, list.length, 'nome repetido');   // nas coleções o nome leva variante e nível
     for (const s of list) {
       assert.ok(pats.includes(s.pat) && (!s.fx || fx.includes(s.fx)), s.id);
       assert.ok(['comum', 'rara', 'epica', 'lendaria'].includes(s.rar) && s.unlock >= 1 && s.unlock <= 40, s.id);

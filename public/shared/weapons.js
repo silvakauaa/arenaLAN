@@ -229,6 +229,36 @@ export const CAMOS = [
   { id: 'cuca', name: 'Cuca', color: 0x2c8f43, pat: 'plasma', cols: [0x103d1c, 0x8de04f, 0xffe14a], brilho: 1, anim: true, fx: 'vagalumes', tiro: 0xb6ff5a, royale: true, rar: 'lendaria', unlock: 40 },
 ];
 
+// ---------- Coleções: pinturas premium que evoluem com abates (nível 1 a 4) e, completas, liberam variantes de cor.
+// Cada nível acende uma camada: 1 pintura, 2 brilho que se mexe, 3 partículas, 4 rastro do tiro na cor da coleção.
+export const NIVEIS_COLECAO = [
+  { nome: 'Pintura', desc: 'A estampa da coleção.', abates: 0 },
+  { nome: 'Brilho vivo', desc: 'A pintura acende e se mexe.', abates: 8 },
+  { nome: 'Partículas', desc: 'A arma solta efeito em volta.', abates: 25 },
+  { nome: 'Rastro', desc: 'O tiro sai na cor da coleção.', abates: 50 },
+];
+export const COLECOES = [
+  { id: 'marajo', name: 'Marajó', tema: 'Cerâmica da ilha, em espiral e degrau.', pat: 'marajoara', brilho: 0.55, fx: 'faiscas', rar: 'epica', unlock: 8,
+    vars: [{ nome: 'Barro', cols: [0xc8693a, 0x2a1810, 0xf3dcb4], tiro: 0xff9a4a }, { nome: 'Noite', cols: [0x15131c, 0xe9b949, 0x3b3550], tiro: 0xffd25a }, { nome: 'Jade', cols: [0x1d6b5c, 0x0b2622, 0xa8f0d2], tiro: 0x6dffc8 }] },
+  { id: 'obsidiana', name: 'Obsidiana', tema: 'Pedra vulcânica rachada, com o fogo por dentro.', pat: 'rachado', brilho: 1, fx: 'brasas', rar: 'lendaria', unlock: 16,
+    vars: [{ nome: 'Magma', cols: [0x17120f, 0xff5a1a, 0xffd34a], tiro: 0xff6a2a }, { nome: 'Geada', cols: [0x0f1520, 0x3fd2ff, 0xe6fbff], tiro: 0x7fe6ff }, { nome: 'Peçonha', cols: [0x10170f, 0x7dff3a, 0xeaff9a], tiro: 0x9dff4a }] },
+  { id: 'bloco', name: 'Bloco Elétrico', tema: 'Trio elétrico de madrugada: néon e serpentina.', pat: 'neon', brilho: 1, fx: 'pixels', rar: 'epica', unlock: 24,
+    vars: [{ nome: 'Folia', cols: [0x1a0f30, 0xff3da5, 0x35f3ff], tiro: 0xff4fd0 }, { nome: 'Axé', cols: [0x2a1006, 0xffb21f, 0xff4a2a], tiro: 0xffb21f }, { nome: 'Frevo', cols: [0x0c1a2e, 0x2fe08a, 0xffe23a], tiro: 0x3fffa0 }] },
+  { id: 'abissal', name: 'Abissal', tema: 'Escama de bicho do fundo do rio, que brilha no escuro.', pat: 'escamas', metal: 0.7, brilho: 0.8, fx: 'estrelas', rar: 'lendaria', unlock: 30,
+    vars: [{ nome: 'Fundo', cols: [0x0d2a3a, 0x3ff0e0, 0x9a6bff], tiro: 0x4ff6e8 }, { nome: 'Pérola', cols: [0xd9dde6, 0xffffff, 0xff8fc8], tiro: 0xffd0ec }, { nome: 'Breu', cols: [0x0b0b14, 0xff3a5a, 0x3a1a2a], tiro: 0xff4a6a }] },
+  { id: 'reliquia', name: 'Relíquia', tema: 'Ouro do garimpo derretido sobre a pedra.', pat: 'ouroliquido', metal: 1, brilho: 0.3, fx: 'estrelas', rar: 'lendaria', unlock: 40, royale: true,
+    vars: [{ nome: 'Garimpo', cols: [0xb5780f, 0xffd34d, 0xfff3b8], tiro: 0xffd34d }, { nome: 'Prata', cols: [0x7d8896, 0xe4ebf2, 0xffffff], tiro: 0xeaf6ff }, { nome: 'Rubi', cols: [0x6a0d1c, 0xff4a5a, 0xffc0c8], tiro: 0xff5a6a }] },
+];
+// As entradas geradas vão no fim de CAMOS (o navegador guarda o índice). Pintura nova comum entra ANTES deste bloco só se mudar a versão do salvo.
+export const colecaoDe = c => c?.col ? COLECOES.find(x => x.id === c.col) : null;
+for (const c of COLECOES) c.vars.forEach((v, vi) => NIVEIS_COLECAO.forEach((_, li) => {
+  const n = li + 1;
+  CAMOS.push({ id: `${c.id}.${vi}.${n}`, name: `${c.name} ${v.nome} ${n}`, col: c.id, nivel: n, vari: vi, sub: vi > 0 || n > 1,
+    color: v.cols[0], pat: c.pat, cols: v.cols, metal: c.metal, brilho: n >= 2 ? c.brilho : 0, anim: n >= 2,
+    fx: n >= 3 ? c.fx : undefined, tiro: n >= 4 ? v.tiro : undefined, rar: c.rar, unlock: c.unlock, royale: c.royale });
+}));
+export const indiceColecao = (id, vari = 0, nivel = 1) => CAMOS.findIndex(x => x.id === `${id}.${vari}.${nivel}`);
+
 export function damageAt(W, dist) {
   if (dist <= W.range[0]) return W.dmg[0];
   if (dist >= W.range[1]) return W.dmg[1];
