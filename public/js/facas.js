@@ -98,10 +98,10 @@ export function montaFaca(cm = 0, f = 0) {
     eixo.quaternion.slerpQuaternions(base, qSolta, s); _a.setFromAxisAngle(eixoGiro, g); eixo.quaternion.premultiply(_a);
     if (u.inclina) eixo.quaternion.premultiply(_b.setFromAxisAngle(EX, u.inclina * (1 - s)));
     if (lam) lam.rotation.x = cabo2.rotation.x = (1 - ab) * Math.PI;
-    u.solta = s;
+    u.solta = s; u.giro = g;
   };
   u.pts = { fore: [0, -0.05, 0.03], muzzle: [0, 0.08, -0.12], sight: [0, 0.03, 0], mag: [0, 0, 0], port: [0, 0, 0] };
-  Object.assign(u, { mats: [m], len: 0.32, pistola: true, faca: IDS.indexOf(id), inclina: 0 });
+  Object.assign(u, { mats: [m], len: 0.32, pistola: true, faca: IDS.indexOf(id), inclina: 0, eixo, noDedo: id === 'karambit' });   // karambit: a 1ª pessoa prende a argola no indicador
   u.posa(1);
   return raiz;
 }

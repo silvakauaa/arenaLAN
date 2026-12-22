@@ -134,7 +134,8 @@ on('mort', m => { AU.whistle([m.x, 30, m.z]); });
 
 // modo de teste: entra sozinho e expõe o estado para inspeção automatizada
 if (G.test) {
-  window.__arena = { G, W, keys, S, camera, renderer, VM, FP: (await import('./viewmodel.js')).FP };
+  const vmod = await import('./viewmodel.js');
+  window.__arena = { G, W, keys, S, camera, renderer, VM, FP: vmod.FP, AJUSTE: vmod.AJUSTE, POSES: (await import('./maos.js')).POSES, vm: vmod, vmCamera: (await import('./world.js')).vmCamera, scene: (await import('./world.js')).scene, vmScene: (await import('./world.js')).vmScene, forca: {} };
   setTimeout(() => emit('play'), 300);
 }
 

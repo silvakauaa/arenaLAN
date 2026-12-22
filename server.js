@@ -11,6 +11,7 @@ const { execFile, exec } = require('node:child_process');
 
 /*INLINE*/ const M = require('./public/shared/map.js');
 /*INLINE*/ const WP = require('./public/shared/weapons.js');
+/*INLINE*/ const SALA = require('./public/shared/sala.js');
 const { WORLD, setMap, MAP_LIST, POSTURES, PROTO, MAX_REWIND, MAX_SPEED, GRAVITY, PLAYER_COLORS, TEAM_NAMES,
         move, free, rayWorld, rayWorldHit, rayBox, playerBoxes, los, stepGrenade } = M;
 const { WEAPONS, PRIMARIES, SECONDARIES, KNIFE, KNIVES, GUNGAME, ATTACHMENTS, tuned, isQuiet, GRENADES, GRENADE_SPEED, MELEE, PERKS, STREAKS, SKINS, CAMOS, damageAt, partMult, reloadTime, reserveFor } = WP;
@@ -95,8 +96,13 @@ function serveStatic(req, res) {
   let route;
   try { route = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { res.writeHead(400); return res.end(); }
   if (route === '/api/servidores') {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
-    return res.end(JSON.stringify(lanServers()));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
+    return res.end(JSON.stringify(lanServers().map(x => ({ ...x, codigo: SALA.codigoSala(x.host, x.porta) }))));
+  }
+  // código da sala: o amigo digita no menu dele e o jogo conecta aqui (CORS aberto: a página dele vem do próprio localhost)
+  if (route === '/api/sala') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
+    return res.end(JSON.stringify(infoSala()));
   }
   const data = loadFile(route);
   if (!data) { res.writeHead(404); return res.end('404'); }
@@ -1350,10 +1356,16 @@ if (STATS) setInterval(() => {
 }, 5000);
 
 function lanIps() {
-  const ips = [];
-  for (const list of Object.values(os.networkInterfaces()))
-    for (const a of list || []) if (a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')) ips.push(a.address);
-  return ips;
+  // placas virtuais (Hyper-V, WSL, VirtualBox, VMware, Docker) vão para o fim: o código principal tem que ser o da rede de verdade
+  const ips = [], virtual = /vethernet|virtual|vmware|vbox|wsl|docker|loopback|hyper-v|bluetooth/i;
+  for (const [nome, list] of Object.entries(os.networkInterfaces()))
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')) ips.push({ ip: a.address, v: virtual.test(nome) ? 1 : 0, p: /^192\.168\./.test(a.address) ? 0 : /^10\./.test(a.address) ? 1 : /^172\./.test(a.address) ? 2 : 3 });
+  return ips.sort((x, y) => x.v - y.v || x.p - y.p).map(x => x.ip);
+}
+function infoSala() {
+  const ips = lanIps();
+  return { jogo: 'ArenaLAN', v: M.PROTO, nome: `Sala de ${os.hostname()}`.slice(0, 30), jogadores: [...players.values()].filter(p => !p.bot).length,
+           mapa: WORLD.name, modo: MODES[mode].name, codigos: ips.map(ip => ({ ip, codigo: SALA.codigoSala(ip, PORT) })) };
 }
 function openBrowser(url) {
   // tenta abrir em janela de aplicativo (Edge/Chrome); senão usa o navegador padrão
@@ -1379,7 +1391,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  Bots: ${NBOTS}  |  Dificuldade: ${DIFF}  |  Tick: ${TICK_HZ} Hz`);
   console.log(`  Modos: ${modeList.map(m => MODES[m].name).join(' → ')}  |  Mapas: ${mapList.join(', ')}\n`);
   console.log(`  Neste PC:      http://localhost:${PORT}`);
-  for (const ip of lanIps()) console.log(`  Amigos na LAN: http://${ip}:${PORT}`);
+  for (const ip of lanIps()) console.log(`  Amigos na LAN: http://${ip}:${PORT}   (código da sala: ${SALA.mostraCodigo(SALA.codigoSala(ip, PORT))})`);
   console.log('\n  Feche esta janela para encerrar o servidor.\n');
   startBeacon();
   if (OPEN_BROWSER) openBrowser(`http://localhost:${PORT}`);

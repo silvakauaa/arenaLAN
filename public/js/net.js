@@ -10,12 +10,18 @@ export const serverNow = () => localNow() + (clockOff ?? 0);
 export const renderTime = () => serverNow() - INTERP_DELAY;
 export function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 export function connected() { return ws && ws.readyState === 1; }
+// sala de outro PC (entrou por código): a página continua vindo do próprio localhost, só o WebSocket vai para lá.
+// Fica na sessão da aba, para sair e voltar ao menu não perder a sala do amigo.
+let destino = ''; try { destino = sessionStorage.getItem('arenaDestino') || ''; } catch { /* */ }
+export const servidor = () => destino || location.host;
+export const salaRemota = () => !!destino;
+export function setServidor(h) { destino = h && h !== location.host ? h : ''; try { destino ? sessionStorage.setItem('arenaDestino', destino) : sessionStorage.removeItem('arenaDestino'); } catch { /* */ } }
 
 export function connect(name, color, lo, sala) {
   if (ws && ws.readyState <= 1) return;
   joinArgs = [name, color, lo, sala];
   clearTimeout(retryTimer);
-  const sock = ws = new WebSocket(`ws://${location.host}`);
+  const sock = ws = new WebSocket(`ws://${servidor()}`);
   lastRx = performance.now();
   ws.onopen = () => send({ t: 'join', v: PROTO, name, color, lo, sala: sala || undefined, tk: token || undefined });
   ws.onmessage = e => {

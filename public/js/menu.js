@@ -2,13 +2,14 @@
 import { G, $, esc, hex, emit, on, clamp } from './state.js';
 import { S, saveSettings, PRESETS, KEY_LABELS, keyName, DEFAULT_KEYS } from './settings.js';
 import { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, PERKS, SKINS, CAMOS, KNIVES, KNIFE, ATTACHMENTS, tuned } from '../shared/weapons.js';
-import { PLAYER_COLORS, MAP_LIST } from '../shared/map.js';
+import { PLAYER_COLORS, MAP_LIST, PROTO } from '../shared/map.js';
+import { leCodigo, mostraCodigo } from '../shared/sala.js';
 import { PROG, levelInfo, unlocked, MAX_LEVEL, UNLOCKS, RARITY, MASTERY, masteryOf, camoUnlocked } from './progression.js';
 import { today, ALL_BONUS } from './missoes.js';
 import { showLoadout, setView, setPlate, setDragTest } from './vitrine.js';
 import { gunSvg, icon, knifeId } from './icones.js';
 import { setVolumes, uiSfx } from './audio.js';
-import { send } from './net.js';
+import { send, servidor, salaRemota, setServidor } from './net.js';
 import { retrato, quandoPronto } from './retratos.js';
 import { telaRoleta, ocupada } from './roleta.js';
 
@@ -326,14 +327,52 @@ function ajustes(root) {
   }; });
 }
 
-// ---------- Salas da rede: uma linha discreta que abre a lista
-let rooms = [], roomsOpen = false;
+// ---------- Convite: código da sala para os amigos + entrar na sala de outro PC pelo código
+let rooms = [], roomsOpen = false, minha = null, erroSala = '', entrando = false;
+const mostra = c => mostraCodigo(c || '');
 function renderRooms() {
-  const n = rooms.length;
-  $('rooms').innerHTML = paused ? '' : `<button aria-expanded="${roomsOpen}">${icon('sala')}${n ? `${n} ${n > 1 ? 'outras salas' : 'outra sala'} na rede` : 'Só esta sala na rede'}</button>` +
-    (roomsOpen ? `<div class="list">${n ? rooms.map(s => `<a href="http://${esc(s.host)}:${s.porta | 0}/"><b>${esc(s.nome)}</b><span>${esc(s.modo)}, ${esc(s.mapa)}, ${s.jogadores | 0} ${s.jogadores === 1 ? 'jogador' : 'jogadores'}</span></a>`).join('') : `<p>Para chamar alguém, passe este endereço: <b>${esc(location.host)}</b>. Se você abriu o jogo por "localhost", use o endereço que aparece na janela do servidor.</p>`}</div>` : '');
-  const b = $('rooms').querySelector('button');
-  if (b) b.onclick = () => { roomsOpen = !roomsOpen; renderRooms(); };
+  const n = rooms.length, cod = minha?.codigos?.[0]?.codigo, remota = salaRemota();
+  $('rooms').innerHTML = `<div class="convite">
+      <p class="rot">${remota ? 'Você vai jogar na' : 'Código da sua sala'}</p>
+      ${remota ? `<b class="nomeSala">${esc(minha?.nome || servidor())}</b>` : ''}
+      <div class="cod"><b>${cod ? esc(mostra(cod)) : '----'}</b>${cod ? `<button class="copia" title="Copiar o código">Copiar</button>` : ''}</div>
+      ${paused ? '' : remota ? `<button class="volta">Voltar para a minha sala</button>` : `<form class="entra"><input name="c" maxlength="13" placeholder="Código do amigo" autocomplete="off" spellcheck="false" aria-label="Código da sala do amigo"><button ${entrando ? 'disabled' : ''}>${entrando ? '...' : 'Entrar'}</button></form>`}
+      ${erroSala ? `<p class="erro" role="alert">${esc(erroSala)}</p>` : ''}
+    </div>${paused ? '' : `
+    <button class="outras" aria-expanded="${roomsOpen}">${icon('sala')}${n ? `${n} ${n > 1 ? 'outras salas' : 'outra sala'} na rede` : 'Nenhuma outra sala achada na rede'}</button>`}` +
+    (roomsOpen && !paused ? `<div class="list">${n ? rooms.map((r, i) => `<a href="#" data-i="${i}"><b>${esc(r.nome)}</b><span>${esc(r.modo)}, ${esc(r.mapa)}, ${r.jogadores | 0} ${r.jogadores === 1 ? 'jogador' : 'jogadores'} · código ${esc(mostra(r.codigo))}</span></a>`).join('') : `<p>Passe o código acima para quem está na mesma rede (mesmo Wi-Fi ou cabo). Se o amigo não conseguir entrar, libere o Arena LAN no Firewall do Windows quando ele perguntar.</p>`}</div>` : '');
+  const R = $('rooms');
+  R.querySelector('.outras')?.addEventListener('click', () => { roomsOpen = !roomsOpen; renderRooms(); });
+  R.querySelector('.copia')?.addEventListener('click', e => { navigator.clipboard?.writeText(mostra(cod)).then(() => { e.target.textContent = 'Copiado'; uiSfx('confirma'); }, () => {}); });
+  R.querySelector('.volta')?.addEventListener('click', () => trocaSala(''));
+  R.querySelector('.entra')?.addEventListener('submit', e => { e.preventDefault(); entraPorCodigo(e.target.c.value); });
+  for (const a of R.querySelectorAll('.list a[data-i]')) a.onclick = e => { e.preventDefault(); const r = rooms[a.dataset.i]; if (r) entraPorCodigo(r.codigo); };
+}
+const comPrazo = (url, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(url, { signal: c.signal, cache: 'no-store' }).finally(() => clearTimeout(t)); };
+async function entraPorCodigo(txt) {
+  const alvo = leCodigo(txt);
+  if (!alvo) { erroSala = 'Código inválido. Confira as letras e os números.'; uiSfx('nega'); renderRooms(); return; }
+  const host = `${alvo.host}:${alvo.porta}`;
+  if (minha?.codigos?.some(c => c.codigo === leCodigoBruto(txt))) { erroSala = 'Esse é o código da sua própria sala.'; renderRooms(); return; }
+  entrando = true; erroSala = ''; renderRooms();
+  try {
+    const info = await (await comPrazo(`http://${host}/api/sala`, 3000)).json();
+    if (info.jogo !== 'ArenaLAN') throw 0;
+    if (info.v !== PROTO) { erroSala = 'A sala do amigo está com outra versão do jogo. Usem o mesmo ArenaLAN.exe.'; uiSfx('nega'); return; }
+    uiSfx('confirma'); trocaSala(host);
+  } catch { erroSala = 'Sala não encontrada. Vocês estão na mesma rede? O jogo do amigo está aberto?'; uiSfx('nega'); }
+  finally { entrando = false; renderRooms(); }
+}
+const leCodigoBruto = t => String(t).toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
+function trocaSala(host) {
+  setServidor(host); erroSala = ''; minha = null;
+  if (G.joined) { saveSettings(); emit('leave'); return; }   // já estava jogando: sai e recarrega já apontando para a sala nova
+  pollMinha(); renderRooms();
+}
+async function pollMinha() {
+  try { minha = await (await comPrazo(`http://${servidor()}/api/sala`, 2500)).json(); }
+  catch { if (salaRemota()) erroSala = 'A sala do amigo não responde agora.'; }
+  if (menuOpen()) renderRooms();
 }
 async function pollRooms() {
   if (menuOpen() && !G.joined) {
@@ -341,6 +380,7 @@ async function pollRooms() {
       const list = await (await fetch('/api/servidores')).json();
       if (JSON.stringify(list) !== JSON.stringify(rooms)) { rooms = list; renderRooms(); }
     } catch { /* servidor fora do ar: o botão JOGAR explica */ }
+    if (!minha || Math.random() < 0.2) pollMinha();
   }
   setTimeout(pollRooms, 3000);
 }

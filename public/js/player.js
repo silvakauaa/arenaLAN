@@ -423,6 +423,7 @@ export function updatePlayer(dt) {
     switching: now < W.switchStart + W.switchDur ? Math.max(0.001, (now - W.switchStart) / W.switchDur) : 0,
     baixa: W.nadeAt || me.mantle, slide: me.slide > 0, melee: now - W.meleeStart < 0.42 ? (now - W.meleeStart) / 0.42 : 0,
     inspect: now - W.inspectStart < 2.4 ? (now - W.inspectStart) / 2.4 : -1, land: caiu,
+    strafe: me.vel.x * Math.cos(me.yaw) - me.vel.z * Math.sin(me.yaw), vy: me.vel.y,
     lean: me.lean, crouch: me.ps, scoped: scoped && W.adsK > 0.92, visible: me.alive && !G.killcam,
   }, now);
   camera.fov = fov0;   // a projeção já foi calculada; a suavização segue do valor sem o soco
