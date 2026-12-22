@@ -9,6 +9,8 @@ import { today, ALL_BONUS } from './missoes.js';
 import { showLoadout, setView, setPlate, setDragTest } from './vitrine.js';
 import { gunSvg, icon, knifeId } from './icones.js';
 import { setVolumes, uiSfx } from './audio.js';
+import { trocaFiltro } from './world.js';
+import { FILTROS } from './filtro.js';
 import { send, servidor, salaRemota, setServidor } from './net.js';
 import { retrato, quandoPronto } from './retratos.js';
 import { telaRoleta, ocupada } from './roleta.js';
@@ -402,7 +404,9 @@ const CFG = {
     <div class="cfg">${slider('adsSens', 'Sensibilidade mirando', 0.2, 2, 0.05)}${slider('fov', 'Campo de visão', 70, 110, 1)}${slider('tremor', 'Tremor da câmera', 0, 1, 0.05, pct)}</div>
     <div class="checks">${check('dmgNumbers', 'Mostrar números de dano')}${check('invertY', 'Inverter mouse na vertical')}</div>`],
   imagem: ['Imagem', () => `<div class="quality">${Object.entries(PRESETS).map(([k, p], i) => `<button data-p="${k}" class="${k === S.preset ? 'on' : ''}" aria-pressed="${k === S.preset}"><i style="--q:${i + 1}"></i><b>${p.label}</b><span>${QUALITY[k]}</span></button>`).join('')}</div>
-    <p class="note">Trocar a qualidade recarrega a página.</p><div class="checks">${check('resAuto', 'Resolução automática para manter o jogo rápido')}${check('showFps', 'Mostrar FPS (F3)')}</div>`],
+    <p class="note">Trocar a qualidade recarrega a página.</p>
+    <h3 class="filtroT">Filtro de imagem</h3><div class="filtros">${Object.entries(FILTROS).map(([k, x]) => `<button data-filtro="${k}" class="${k === (S.filtro || 'nenhum') ? 'on' : ''}" aria-pressed="${k === (S.filtro || 'nenhum')}"><i class="f-${k}"></i><b>${x.nome}</b></button>`).join('')}</div>
+    <div class="checks">${check('resAuto', 'Resolução automática para manter o jogo rápido')}${check('showFps', 'Mostrar FPS (F3)')}</div>`],
   som: ['Som', () => `<div class="mixer">${fader('volMaster', 'Geral')}${fader('volFx', 'Efeitos')}${fader('volUi', 'Interface')}${fader('volAmb', 'Ambiente')}</div>
     <div class="checks">${check('narrador', 'Narrador (Primeiro sangue! Abate duplo!)')}${check('camLenta', 'Câmera lenta no abate final')}</div>`],
   teclas: ['Teclas', () => `<div class="keys"><section class="move"><h3>${KEY_GROUPS[0][0]}</h3><div class="wasd">${['frente', 'esquerda', 'tras', 'direita'].map(cap).join('')}</div>${keyRows(KEY_GROUPS[0][1])}</section>
@@ -422,6 +426,7 @@ function ajustes(root) {
     setVolumes(); emit('settings'); saveSettings();
   }; });
   each(root, 'input[type=checkbox]', el => { el.onchange = () => { S[el.id] = el.checked; saveSettings(); }; });
+  each(root, '[data-filtro]', b => { b.onclick = () => { S.filtro = b.dataset.filtro; saveSettings(); trocaFiltro(S.filtro); uiSfx('escolhe'); render(); }; });
   each(root, '[data-p]', b => { b.onclick = () => { if (b.dataset.p === S.preset) return; S.preset = b.dataset.p; saveSettings(); location.reload(); }; });
   if (cfgTab === 'reticula') {
     const atualiza = () => { for (const c of root.querySelectorAll('.miraPrev .cruz')) { aplicaMira(c); c.style.setProperty('--gap', mira().gap + 'px'); } emit('settings'); saveSettings(); };

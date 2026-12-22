@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { aplicaFiltro } from './filtro.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { WORLD } from '../shared/map.js';
 import { preset, S } from './settings.js';
@@ -17,6 +18,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * P.pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;   // mantém as cores vivas, sem escurecer
 renderer.toneMappingExposure = 1.06;
+aplicaFiltro(S.filtro, renderer);   // gradação de cor dentro do tone mapping (filtro.js)
 renderer.shadowMap.enabled = P.shadows > 0;
 renderer.shadowMap.type = POS ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;   // no Médio, a sombra mais leve
 renderer.shadowMap.autoUpdate = false;
@@ -160,7 +162,8 @@ function ajustaSol() {
 
 // ---------- Acabamento
 export const post = { damage: 0, flash: 0, saturation: 1 };
-let composer = null;
+let composer = null, saida = null;
+export function trocaFiltro(nome) { aplicaFiltro(nome, renderer, [scene, vmScene], [saida?.material]); }
 const vmPass = new RenderPass(vmScene, vmCamera);
 vmPass.clear = false; vmPass.clearDepth = true;
 if (POS) {
@@ -169,7 +172,7 @@ if (POS) {
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(vmPass);
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.2, 0.5, 0.95));
-  composer.addPass(new OutputPass());
+  composer.addPass(saida = new OutputPass());
 }
 // dano e clarão: um retângulo por cima de tudo, desenhado só quando há o que mostrar
 const veu = new THREE.Scene(), veuCam = new THREE.Camera();
