@@ -3,6 +3,7 @@
 import { G, on, $, esc, playerName } from './state.js';
 import { S } from './settings.js';
 import { WEAPONS } from '../shared/weapons.js';
+import { vozSfx } from './audio.js';
 
 // ---------- Narrador
 const FALAS = {
@@ -26,8 +27,25 @@ export function narra(txt, urgente = false) {
   u.rate = 1.12; u.pitch = 0.8; u.volume = Math.min(1, (S.vol ?? 0.8) * 1.1);
   falouEm = t; speechSynthesis.speak(u);
 }
-on('xp', m => { if (m.md && FALAS[m.r] && !G.endInfo) narra(FALAS[m.r], m.r === 'Imparável' || m.r === 'Fúria'); });
-on('mapready', () => { if (G.joined) narra(G.modeName || 'Valendo!'); });
+// Locutor gravado (em inglês, estilo arena): medalha -> [fala, prioridade]. Várias medalhas no mesmo abate: fala só a maior.
+const GRAVADAS = {
+  'Imparável': ['imparavel', 9], 'Fúria': ['furia', 8], 'Abate triplo': ['triplo', 7], 'Sequência de 5': ['sequencia', 6], 'Abate duplo': ['duplo', 5],
+  'Primeiro sangue': ['primeiro', 5], 'Vingança': ['vinganca', 4], 'Longa distância': ['longe', 3], 'Estocada': ['estocada', 3], 'Tiro na cabeça': ['cabeca', 1],
+  'MVP da partida': ['mvp', 2],
+};
+let fila = null;
+export function locutor(k, txt, urgente = false) {
+  if (S.narrador === false || G.test) return;
+  if (!vozSfx(k, urgente) && txt) narra(txt, urgente);
+}
+on('xp', m => {
+  if (!m.md || G.endInfo) return;
+  const g = GRAVADAS[m.r] || (/^Capturou/.test(m.r) ? ['bandeira', 2] : null);
+  if (!g) { if (FALAS[m.r]) narra(FALAS[m.r]); return; }
+  if (!fila) { fila = { k: g[0], p: g[1], txt: FALAS[m.r] }; setTimeout(() => { const f = fila; fila = null; locutor(f.k, f.txt, f.p >= 5); }, 60); }
+  else if (g[1] > fila.p) Object.assign(fila, { k: g[0], p: g[1], txt: FALAS[m.r] });
+});
+on('mapready', () => { if (G.joined) locutor('inicio', G.modeName || 'Valendo!'); });
 
 // ---------- Jogada da partida: a maior sequência de abates em poucos segundos (e, no empate, a mais vistosa)
 const cadeia = new Map();   // killer -> { n, t, armas:Set, hs }
@@ -65,7 +83,7 @@ function comecaLento(m) {
   b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
   $('hud').classList.add('lento');
   setTimeout(() => { $('hud').classList.remove('lento'); b.classList.remove('show'); }, LENTO * 1000);
-  narra(ultimo.k === G.myId ? 'Abate final! É seu!' : 'Abate final!', true);
+  locutor('final', ultimo.k === G.myId ? 'Abate final! É seu!' : 'Abate final!', true);
 }
 // quem desenha a tela de fim chama por aqui: roda já ou depois da câmera lenta
 export function depoisDoLento(m, fn) {

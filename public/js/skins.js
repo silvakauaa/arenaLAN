@@ -343,8 +343,8 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
       if (zi == 0) {
         if (anima > 4.5 && anima < 5.5) { vec3 f = texture2D(map, vMapUv * 0.55 + vec2(tempo * 0.012, tempo * 0.02)).rgb; tE = max(tE, f * (0.55 + 0.35 * sin(tempo * 2.3 + vMapUv.x * 17.0))); }
         else if (anima > 5.5 && anima < 6.5) { float h = dot(nV, oV) * 1.6 + vMapUv.x * 0.35 + vMapUv.y * 0.25 + tempo * 0.09; tE = mix(tE, tE * 0.45 + 0.55 * (0.5 + 0.5 * cos(6.2832 * (h + vec3(0.0, 0.33, 0.67)))), 0.6); }
-        else if (anima > 6.5 && anima < 7.5) tE *= 0.85 + 0.9 * pow(0.5 + 0.5 * sin(vMapUv.y * 2.6 + nV.x * 3.0 - tempo * 1.7), 6.0);
-        else if (anima > 7.5 && anima < 8.5) tE *= 0.8 + 0.9 * pow(0.5 + 0.5 * sin(dot(nV, oV) * 9.0 + floor(vMapUv.x * 5.0) * 2.1 + floor(vMapUv.y * 5.0) * 3.7), 4.0);
+        else if (anima > 6.5 && anima < 7.5) tE *= 0.85 + 0.9 * pow(max(0.0, 0.5 + 0.5 * sin(vMapUv.y * 2.6 + nV.x * 3.0 - tempo * 1.7)), 6.0);
+        else if (anima > 7.5 && anima < 8.5) tE *= 0.8 + 0.9 * pow(max(0.0, 0.5 + 0.5 * sin(dot(nV, oV) * 9.0 + floor(vMapUv.x * 5.0) * 2.1 + floor(vMapUv.y * 5.0) * 3.7)), 4.0);
         if (anima > 8.5) {   // estampas vivas: ruído no molde do corpo, sem emenda entre as peças
           vec3 q = vMolde * ruidoE; float bri = 0.0;
           if (anima < 9.5) {
@@ -352,11 +352,11 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
             float veia = pow(1.0 - min(1.0, abs(n)), 7.0);
             tE = mix(mix(base, cB, smoothstep(-0.1, 1.2, n)), cC, veia); bri = veia * 1.1 + smoothstep(0.3, 1.2, n) * 0.35;
           } else if (anima < 10.5) {
-            float n = snoise(vec3(q.x * 0.5, q.y * 0.22, q.z * 0.5 + tempo * 0.16)), k = pow(0.5 + 0.5 * sin(q.y * 1.5 + n * 4.2 - tempo * 0.9), 2.5);
+            float n = snoise(vec3(q.x * 0.5, q.y * 0.22, q.z * 0.5 + tempo * 0.16)), k = pow(max(0.0, 0.5 + 0.5 * sin(q.y * 1.5 + n * 4.2 - tempo * 0.9)), 2.5);
             tE = mix(mix(base, cB, k), cC, pow(k, 5.0) * (0.45 + 0.35 * sin(tempo + q.x))); bri = k * 0.85;
           } else if (anima < 11.5) {
             float n = snoise(q * 0.4 + vec3(0.0, tempo * 0.12, 0.0)); n = snoise(q * 0.45 + n * 0.9 + vec3(tempo * 0.07, 0.0, 0.0));
-            float f = pow(0.5 + 0.5 * sin(n * 8.0 + tempo * 0.6), 8.0);
+            float f = pow(max(0.0, 0.5 + 0.5 * sin(n * 8.0 + tempo * 0.6)), 8.0);
             tE = mix(mix(base, cB, n * 0.5 + 0.5), cC, f); bri = f * 1.6;
           } else {
             float pulo = floor(tempo * 7.0), lin = floor(q.y * 5.0), s1 = step(0.15, snoise(vec3(floor(q.x * 1.6 + snoise(vec3(lin, pulo, 0.0)) * 2.0), lin, pulo * 0.35)));
@@ -368,7 +368,7 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
         if (brilho > 0.0 && anima < 8.5) {
           float k = smoothstep(0.05, 0.3, distance(tE, base)), pulso = 1.0;
           if (anima > 3.5 && anima < 4.5) pulso = 0.6 + 0.4 * sin(tempo * 1.8 + vMapUv.x * 3.0 + sin(vMapUv.y * 4.0 + tempo));
-          else if (anima > 2.5 && anima < 3.5) pulso = 0.45 + 0.75 * pow(0.5 + 0.5 * sin((vMapUv.x + vMapUv.y) * 5.0 - tempo * 3.5), 3.0);
+          else if (anima > 2.5 && anima < 3.5) pulso = 0.45 + 0.75 * pow(max(0.0, 0.5 + 0.5 * sin((vMapUv.x + vMapUv.y) * 5.0 - tempo * 3.5)), 3.0);
           else if (anima > 1.5 && anima < 2.5) pulso = 0.55 + 0.9 * step(0.82, fract(sin(floor(tempo * 9.0) + floor(vMapUv.x * 6.0) * 7.3) * 437.5));
           luzPropria = tE * k * brilho * pulso * 1.15;
         }
@@ -418,7 +418,7 @@ export function matAura([dentro, fora], estilo = 'chama', grossura = 0.045, esca
         vec3 transformed = position + suave * grossura; vec3 objectNormal = suave;
         #include <skinnormal_vertex>
         #include <skinning_vertex>
-        vec4 mv = modelViewMatrix * vec4(transformed, 1.0); vM = position * escala; vN = normalize(normalMatrix * objectNormal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv;
+        vec4 mv = modelViewMatrix * vec4(transformed, 1.0); vM = position * escala; vN = normalize(normalMatrix * objectNormal); vV = normalize(-mv.xyz + vec3(0.0, 0.0, 1e-4)); gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `uniform float tempo, estilo; uniform vec3 dentro, fora; varying vec3 vN, vV, vM;
       ${RUIDO}
@@ -450,7 +450,7 @@ export function matAura([dentro, fora], estilo = 'chama', grossura = 0.045, esca
           a = smoothstep(0.0, 0.5, d) * (1.0 - smoothstep(0.5, 1.0, d)) * smoothstep(-0.3, 0.6, n) * 0.75; quente = smoothstep(0.4, 0.9, n) * 0.5;
         } else if (e == 6) {   // cristal: células que acendem conforme o ângulo de quem olha
           vec3 c = floor(vM * 9.0); float h = fract(sin(dot(c, vec3(7.1, 113.3, 41.7))) * 9831.7);
-          float brilho = pow(0.5 + 0.5 * sin(h * 30.0 + d * 12.0 + tempo * 1.2), 6.0);
+          float brilho = pow(max(0.0, 0.5 + 0.5 * sin(h * 30.0 + d * 12.0 + tempo * 1.2)), 6.0);
           a = borda * (brilho * 1.4 + 0.12); quente = brilho;
         } else {               // chama
           float n = snoise(vec3(vM.x * 5.0, vM.y * 3.2 - tempo * 1.5, vM.z * 5.0)) * 0.65 + snoise(vec3(vM.x * 11.0, vM.y * 7.0 - tempo * 2.6, vM.z * 11.0)) * 0.35;

@@ -355,6 +355,15 @@ export function updatePlayer(dt) {
     lastVy = me.vel.y;
     const h = POSTURES[me.ps].h, y0 = me.pos.y, g0 = me.ground;
     for (let i = 0; i < 2; i++) { me.vel.y -= GRAVITY * dt / 2; me.ground = move(me.pos, me.vel, dt / 2, h); }
+    // ninguém atravessa ninguém: empurra de leve para fora de quem está colado (sem entrar na parede)
+    if (me.alive) for (const o of G.others.values()) {
+      if (!o.alive || !o.c || Math.abs(o.c.y - me.pos.y) > 1.6) continue;
+      const dx = me.pos.x - o.c.x, dz = me.pos.z - o.c.z, d = Math.hypot(dx, dz), R = 0.62;
+      if (d >= R) continue;
+      const ux = d > 1e-3 ? dx / d : Math.cos(me.yaw), uz = d > 1e-3 ? dz / d : -Math.sin(me.yaw), k = Math.min(R - d, 6 * dt);
+      const nx = me.pos.x + ux * k, nz = me.pos.z + uz * k;
+      if (free(nx, me.pos.y + 0.05, nz, h)) { me.pos.x = nx; me.pos.z = nz; }
+    }
     const sobe = me.pos.y - y0; if (g0 && me.ground && Math.abs(sobe) > 0.06 && Math.abs(sobe) < 0.7) degrau = clamp(degrau - sobe, -0.7, 0.7);   // escada: o olho sobe macio
   }
   // aterrissagem

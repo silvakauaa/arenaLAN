@@ -4,7 +4,7 @@ import { rayWorld } from '../shared/map.js';
 import { rand } from './state.js';
 
 let ctx = null, master, bus = {}, reverb, reverbSend, lowHp = null;
-const BUF = {};
+const BUF = { voz: {} };
 const R = () => ctx.sampleRate;
 
 export function initAudio() {
@@ -137,18 +137,21 @@ function buildBuffers() {
 }
 
 // ---------- gravações: chegam depois e tomam o lugar do som sintetizado; se uma falhar, o sintetizado continua
-// [arquivos, tom] por som de arma (WEAPONS[].sound). O tom diferencia armas que dividem a mesma gravação.
+// [de perto (quem atira), a meia distância (os outros), tom] por som de arma (WEAPONS[].sound).
+// Gravações reais de "The Free Firearm Sound Library" (CC0), cortadas no primeiro disparo e com mais grave e compressão.
 const GRAVADO = [
-  [['fuzil1', 'fuzil2'], 1], [['pistola1', 'pistola2', 'fuzil2'], 1.22], [['escopeta1'], 1], [['dmr1', 'dmr2', 'dmr3'], 1], [['sniper1'], 0.92],
-  [['pistola1', 'pistola2', 'pistola3'], 1], [['fuzil1', 'fuzil2'], 0.84], [['dmr1', 'dmr2'], 1.2], [['pistola2', 'pistola3'], 1.38], [['revolver1'], 0.86],
+  [['fuzil_p'], ['fuzil_m'], 1], [['smg_p'], ['smg_m'], 1], [['escopeta_p', 'escopeta_p2'], ['escopeta_m'], 1], [['dmr_p'], ['dmr_m'], 1], [['sniper_p', 'sniper_p2'], ['sniper_m'], 1],
+  [['pistola_p'], ['pistola_m'], 1], [['metralhadora_p'], ['metralhadora_m'], 0.96], [['rajada_p'], ['rajada_m'], 1.04], [['compacta_p'], ['compacta_m'], 1.08], [['revolver_p'], ['revolver_m'], 1],
 ];
+const LONGE = GRAVADO.map(() => null);
 const TOM = GRAVADO.map(() => 1);
 async function carregaGravados() {
   const um = async n => ctx.decodeAudioData(await (await fetch(`/assets/sons/${n}.ogg`)).arrayBuffer());
   const varios = async (ns, usa) => { try { usa(await Promise.all(ns.map(um))); } catch (e) { console.warn('som sintetizado no lugar de', ns[0], e); } };
   const passos = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `passo${i}`);
   await Promise.all([
-    ...GRAVADO.map(([ns, tom], i) => varios(ns, b => { BUF.gun[i] = b; TOM[i] = tom; })),
+    ...GRAVADO.map(([ns, ms, tom], i) => varios([...ns, ...ms], b => { BUF.gun[i] = b.slice(0, ns.length); LONGE[i] = b.slice(ns.length); TOM[i] = tom; })),
+    ...Object.entries(VOZES).map(([k, n]) => varios([n], b => { BUF.voz[k] = b[0]; })),
     varios(['corte1', 'corte2'], b => { BUF.corte = b; }), varios(['saca1', 'saca2', 'saca3'], b => { BUF.saca = b; }),
     varios(['gira1', 'gira2'], b => { BUF.gira = b; }), varios(['facada'], b => { BUF.facada = b[0]; }),
     varios(passos, b => { for (const k of ['concreto', 'tijolo', 'asfalto', 'madeira']) BUF.step[k] = b; }),
@@ -156,6 +159,20 @@ async function carregaGravados() {
   ]);
 }
 const sorteia = l => l?.[Math.floor(Math.random() * l.length)];
+// Narrador gravado: WARLORD, de VoiceBosch (CC BY-SA 4.0), e os anúncios de Arkhados, de TripleSnail (CC BY 3.0). Ver CREDITOS.txt.
+const VOZES = { primeiro: 'v_primeiro', duplo: 'v_duplo', triplo: 'v_triplo', furia: 'v_furia', vinganca: 'v_vinganca', imparavel: 'v_imparavel', longe: 'v_longe',
+  cabeca: 'v_cabeca', final: 'v_final', vitoria: 'v_vitoria', derrota: 'v_derrota', inicio: 'v_inicio', dominando: 'v_dominando', mvp: 'v_mvp', bandeira: 'v_bandeira',
+  estocada: 'v_estocada', sequencia: 'v_sequencia', godlike: 'v_godlike', mega: 'v_mega' };
+let vozAtual = null;
+// toca uma fala gravada; devolve false se ela ainda não carregou (aí o narrador usa a voz do navegador)
+export function vozSfx(k, urgente = false) {
+  const b = BUF.voz?.[k]; if (!ctx || !b) return false;
+  if (vozAtual && !urgente) return true;   // não atropela a fala anterior
+  try { vozAtual?.stop(); } catch { }
+  const s = play(b, { busName: 'ui', gain: 1.15, rev: 0.12 }); vozAtual = s;
+  if (s) s.onended = () => { if (vozAtual === s) vozAtual = null; };
+  return true;
+}
 
 // ---------- reprodução
 let listener = { x: 0, y: 0, z: 0 };
@@ -196,9 +213,9 @@ export function shot(w, pos, local, abafado = false, pente = 1) {
   const variants = BUF.gun[w] || BUF.gun[0], perfil = GUN[w] || GUN[0];
   const rate = TOM[w] * rand(0.965, 1.035) * (local && pente < 0.2 ? 1 + (0.2 - pente) * 0.7 : 1);
   if (abafado) { play(BUF.mudo[Math.floor(Math.random() * 3)], local ? { gain: 0.75, rate: rate / TOM[w], rev: 0.08 } : { pos, gain: 0.7, rate: rate / TOM[w], rev: 0.1, ref: 2.2 }); return; }
-  if (local) { play(variants[Math.floor(Math.random() * variants.length)], { gain: 0.85, rate, rev: 0.3 * perfil.tail }); return; }
+  if (local) { play(sorteia(variants), { gain: 0.9, rate, rev: 0.22 * perfil.tail }); return; }
   const d = Math.hypot(pos[0] - listener.x, pos[2] - listener.z);
-  if (d < 45) play(sorteia(variants), { pos, gain: 1.1, rate, rev: 0.4 * perfil.tail, ref: 4 });
+  if (d < 45) play(sorteia(d > 10 && LONGE[w]?.length ? LONGE[w] : variants), { pos, gain: 1.1, rate, rev: 0.4 * perfil.tail, ref: 4 });
   play(BUF.far, { pos, gain: Math.min(1, d / 40) * 1.4, rate: rate * (w === 2 || w === 4 ? 0.8 : 1), rev: 0.6, ref: 12 });
 }
 export function footstep(mat, pos, vol, local) {

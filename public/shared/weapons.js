@@ -188,6 +188,11 @@ export const SKINS = [
   { id: 'prisma', name: 'Prisma', traje: 'moletom', cab: 'capuz', tom: { 5: 0xffffff }, main: 0xe9ecf5, joints: 0x5a5f70, pat: 'holografico', cols: [0xdfe3f0, 0xff5fd2, 0x5ff2ff], brilho: 0.5, metal: 0.4, anim: true, fx: 'pixels', aura: [0xffffff, 0xff3df0], estiloAura: 'aneis', royale: true, rar: 'lendaria', unlock: 40 },
   { id: 'cangaouro', name: 'Lampião de Ouro', traje: 'couro', cab: 'cangaceiro', tom: { 4: 0xffd34d, 6: 0x8a5a12 }, main: 0xc99318, joints: 0x3d2a06, pat: 'ouroliquido', cols: [0xb07c10, 0xffd34d, 0xfff3b8], metal: 0.9, brilho: 0.3, anim: true, fx: 'faiscas', aura: [0xfff3b8, 0xffaa00], estiloAura: 'cristal', royale: true, rar: 'lendaria', unlock: 40 },
   { id: 'neblina', name: 'Neblina', traje: 'casaco', cab: 'capuz', tom: { 5: 0xcfe9ff }, main: 0x8995a3, joints: 0x3b434d, pat: 'ondas', cols: [0x7b8794, 0xc6d1dc, 0xf4f8fb], brilho: 0.2, aura: [0xffffff, 0x8fa6bd], estiloAura: 'fumaca', royale: true, rar: 'epica', unlock: 40 },
+  // --- Quarta leva: personagens anime (modelos de exemplo do VRoid Studio, CC0; anime.js). cols/main só para ícone e luva.
+  { id: 'aiko', name: 'Aiko', anime: 'e', main: 0x2b2f4a, joints: 0x14162a, pat: 'solido', cols: [0x2b2f4a, 0xff7ab8, 0xfff2f8], rar: 'lendaria', unlock: 1 },
+  { id: 'sakura', name: 'Sakura', anime: 'f', main: 0x3a2a4a, joints: 0x1c1426, pat: 'solido', cols: [0x3a2a4a, 0xffb3d1, 0xfff5fa], rar: 'lendaria', unlock: 1 },
+  { id: 'yuki', name: 'Yuki', anime: 'g', main: 0x26324a, joints: 0x121826, pat: 'solido', cols: [0x26324a, 0x7fd4ff, 0xf2fbff], rar: 'lendaria', unlock: 1 },
+  { id: 'kaze', name: 'Kaze', anime: 'd', main: 0x2a2a2e, joints: 0x141416, pat: 'solido', cols: [0x2a2a2e, 0xffc93c, 0xfff6d8], rar: 'lendaria', unlock: 1 },
 ];
 export const CAMOS = [
   { id: 'fabrica', name: 'De fábrica', color: null, pat: 'solido', cols: [], rar: 'comum', unlock: 1 },
@@ -227,6 +232,12 @@ export const CAMOS = [
   { id: 'acai', name: 'Açaí', color: 0x6a1fa0, pat: 'plasma', cols: [0x2a0b3d, 0x9a35e0, 0xf0b8ff], brilho: 0.9, anim: true, fx: 'vagalumes', tiro: 0xc77dff, royale: true, rar: 'epica', unlock: 40 },
   { id: 'mercurio', name: 'Mercúrio', color: 0xc9d4de, pat: 'ouroliquido', cols: [0x8d9aa8, 0xdfe8f0, 0xffffff], metal: 1, brilho: 0.15, anim: true, fx: 'estrelas', tiro: 0xe8f4ff, royale: true, rar: 'lendaria', unlock: 40 },
   { id: 'cuca', name: 'Cuca', color: 0x2c8f43, pat: 'plasma', cols: [0x103d1c, 0x8de04f, 0xffe14a], brilho: 1, anim: true, fx: 'vagalumes', tiro: 0xb6ff5a, royale: true, rar: 'lendaria', unlock: 40 },
+  // --- Aura: partículas que sobem da arma e adesivo animado (vfx.js; texturas do Particle Pack da Kenney, CC0)
+  { id: 'inferno', name: 'Inferno', color: 0xff3d1f, pat: 'lava', cols: [0x2a0a08, 0xff3d1f, 0xffb02e], brilho: 1, anim: true, aura: [0xffe08a, 0xff3010], estiloVfx: 'chama', adesivo: 'caveira', tiro: 0xff6a2a, rar: 'lendaria', unlock: 1 },
+  { id: 'relampago', name: 'Relâmpago', color: 0x3aa8ff, pat: 'raios', cols: [0x0e1330, 0x7fd4ff, 0xffffff], brilho: 1, anim: true, aura: [0xffffff, 0x3aa8ff], estiloVfx: 'raio', adesivo: 'raio', tiro: 0x9fe0ff, rar: 'lendaria', unlock: 1 },
+  { id: 'hanami', name: 'Hanami', color: 0xff8fc0, pat: 'aurora', cols: [0xc9427f, 0xffb3d1, 0xfff5fa], brilho: 0.6, anim: true, aura: [0xfff0f8, 0xff6fae], estiloVfx: 'petalas', adesivo: 'coracao', tiro: 0xffb3d1, rar: 'lendaria', unlock: 1 },
+  { id: 'vazio', name: 'Vazio', color: 0x8f5bff, pat: 'glitch', cols: [0x120a24, 0x8f5bff, 0x38f0ff], brilho: 1, anim: true, aura: [0xc9a8ff, 0x6a2cff], estiloVfx: 'magia', adesivo: 'olho', tiro: 0xb48cff, rar: 'lendaria', unlock: 1 },
+  { id: 'canarinho', name: 'Canarinho', color: 0xffd22e, pat: 'holografico', cols: [0x0b7a3b, 0xffd22e, 0x1f4aa8], brilho: 0.5, metal: 0.4, anim: true, aura: [0xfff6a0, 0x1fd36a], estiloVfx: 'estrelas', adesivo: 'estrela', tiro: 0xffe45c, rar: 'lendaria', unlock: 1 },
 ];
 
 // ---------- Coleções: pinturas premium que evoluem com abates (nível 1 a 4) e, completas, liberam variantes de cor.

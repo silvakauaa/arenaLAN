@@ -4,7 +4,12 @@ ARENA LAN - Créditos e licenças
 Jogo, mapas, sons e interface: originais, criados para este projeto. Nenhum nome,
 logo, modelo, som, mapa ou texto de outra franquia é usado.
 
-Assets de terceiros, todos em domínio público (CC0 1.0 Universal):
+Assets de terceiros em domínio público (CC0 1.0 Universal), salvo onde indicado:
+  - Personagens anime (public/assets/modelos/anime_*.glb): modelos de exemplo AvatarSample D, E, F e G do
+    VRoid Studio (pixiv), liberados pela própria VRoid em CC0. Cópia em opengameart.org/content/vroid-studio-cc0-models
+    (vroid.pixiv.help/hc/en-us/articles/4402614652569). Reduzidos: sem expressões, texturas em 512 px WebP.
+  - Efeitos de corte e aura das armas (public/assets/vfx/kenney.png): "Particle Pack" de Kenney (kenney.nl),
+    opengameart.org/content/particle-pack-80-sprites (CC0). Oito sprites juntados num atlas em tons de cinza.
   - Soldado e animações: "Universal Animation Library [Standard]" por Quaternius
     https://quaternius.itch.io/universal-animation-library  (CC0)
     (só o esqueleto e as animações, reduzidos; o corpo do soldado é modelado por código)
@@ -13,8 +18,7 @@ Assets de terceiros, todos em domínio público (CC0 1.0 Universal):
   - Cenário, as dez armas com acessórios, as três facas, luvas, uniformes e equipamentos:
     modelados por código (public/js/forma.js, cenario.js, armas3d.js, arsenal.js, facas.js, viewmodel.js, characters.js, efeitos.js, skins.js).
   - Estampas das skins e todas as texturas: desenhadas por código (public/js/skins.js, cenario.js).
-  - Sons (tiros, passos, recarga, explosões, ambiente): sintetizados por código
-    com a Web Audio API, sem nenhum arquivo de áudio.
+  - Explosões, recarga e ambiente: sintetizados por código com a Web Audio API.
   - Céu e iluminação ambiente: shader próprio.
 
 Bibliotecas de terceiros
@@ -56,10 +60,17 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------
 SONS (public/assets/sons)
-- AK-47, de "The Free Firearm Sound Library" (opengameart.org/content/the-free-firearm-sound-library). CC0.
-- CZ-52, Mosin Nagant, SKS e escopeta, por Vincent Sevedge, "Gunshot Sounds" (opengameart.org/content/gunshot-sounds).
-  A pagina indica CC0 e o arquivo indica CC BY 3.0 (creativecommons.org/licenses/by/3.0/). Cortados e equalizados para o jogo.
-- Magnum, de "Gunshots" (opengameart.org/content/gunshots). CC0.
+- Tiros (fuzil_*, smg_*, escopeta_*, dmr_*, sniper_*, pistola_*, metralhadora_*, rajada_*, compacta_*, revolver_*):
+  "The Free Firearm Sound Library" (opengameart.org/content/the-free-firearm-sound-library). CC0.
+  Gravações de AR-15, PPSh, Mossberg, Benelli Nova, SKS, Tikka T3, Savage 10, Walther PPQ, AK-47, Carl Gustav M45,
+  Bersa e Smith & Wesson 642, cortadas no primeiro disparo, com grave reforçado e compressão.
+- Locutor (v_*.ogg, menos os três abaixo): "WARLORD - Video Game Announcer", de VoiceBosch / SoundBiter
+  (opengameart.org/content/warlord-video-game-announcer). Licença CC BY-SA 4.0
+  (creativecommons.org/licenses/by-sa/4.0/). Alterações: cortes de silêncio, compressão e conversão para OGG mono;
+  os arquivos alterados seguem sob a mesma licença CC BY-SA 4.0.
+- Locutor (v_sequencia, v_godlike, v_mega): "Announcer kill sounds" de Arkhados / TripleSnail
+  (opengameart.org/content/announcer-kill-sounds). Licença CC BY 3.0 (creativecommons.org/licenses/by/3.0/).
+  Alterações: cortes de silêncio, compressão e conversão para OGG mono.
 - Facas, passos, moedas e interface: Kenney (kenney.nl), pacotes "50 RPG sound effects" e "Interface Sounds". CC0.
 
 BIBLIOTECAS

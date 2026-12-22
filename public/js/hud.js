@@ -14,7 +14,7 @@ import { liveNades } from './fx.js';
 import { send } from './net.js';
 import { menuOpen, usarClasse } from './menu.js';
 import { hitSfx, uiSfx } from './audio.js';
-import { depoisDoLento, jogadaDaPartida, emCameraLenta } from './destaques.js';
+import { depoisDoLento, jogadaDaPartida, emCameraLenta, locutor } from './destaques.js';
 import { mira, aplicaMira } from './mira.js';
 aplicaMira($('cross'));
 on('settings', () => aplicaMira($('cross')));
@@ -403,6 +403,7 @@ on('end', m => {
 });
 function telaFim(m) {
   const won = iWon(m), tie = G.teams && !m.team, mvp = m.mvp;
+  if (!tie && G.mode !== 'treino') locutor(won ? 'vitoria' : 'derrota', '', true);
   $('board').className = 'end cena ' + (tie ? '' : won ? 'win' : 'loss');
   renderBoard(`<h2>${tie ? 'Empate' : won ? 'Vitória!' : G.teams ? 'Derrota' : 'Fim de jogo'}</h2><p>${tie || (won && !G.teams) ? '' : `${esc(m.win)} ${G.teams ? 'venceram' : 'venceu'}. `}${mvp?.k && mvp.id !== m.wid ? `Destaque: ${esc(mvp.name)}, ${mvp.k} abates` : ''}` +
               `${m.vote ? '' : `<br>A seguir: ${esc(m.next?.mode || '')} em ${esc(m.next?.map || '')}`}</p>${jogadaDaPartida()}`);

@@ -16,6 +16,7 @@ import { preset } from './settings.js';
 import { montaArma, uneArma } from './armas3d.js';
 import { efeitoSoldado } from './efeitos.js';
 import { iniciaTombo, passoTombo, poseTombo } from './boneco.js';
+import { vesteAnime, poseAnime } from './anime.js';
 
 export const COR_INIMIGO = 0xff5a4d, COR_ALIADO = 0x2f8cff;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -80,7 +81,7 @@ export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   const zumbi = !vitrine && G.mode === 'inf' && team === 2;   // Infectado: zumbi brilha verde, com aura de gosma, qualquer que seja a skin
   const lado = vitrine ? skin.cols[2] ?? skin.cols[1] ?? 0xffb52e : zumbi ? COR_ZUMBI : ally ? COR_ALIADO : COR_INIMIGO;
   const mat = roupa(skin, lado, vitrine);
-  const auraCor = zumbi ? AURA_ZUMBI : skin.aura, comAura = auraCor && preset().particles > 0.5;   // no Baixo não há aura
+  const auraCor = zumbi ? AURA_ZUMBI : skin.aura, comAura = auraCor && preset().particles > 0.5 && !skin.anime;   // no Baixo não há aura
   const rig = R.createRig(A.soldier, corpo(vitrine, skin), [mat, ...(vitrine ? [] : [matContorno(lado)]), ...(comAura ? [matAura(auraCor, zumbi ? 'gosma' : skin.estiloAura)] : [])]);
   corpo(!vitrine, skin);   // a outra versão já fica pronta: aproximar-se de alguém não engasga
   const aura = comAura ? rig.meshes.at(-1) : null, contorno = vitrine ? null : rig.meshes[1]; if (aura) aura.renderOrder = 4;
@@ -90,7 +91,9 @@ export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   const label = nameSprite(name || '', team ? (ally ? 0x9cc9ff : TEAM_COLORS[team]) : PLAYER_COLORS[colorIdx] ?? 0xffffff); label.visible = !!ally; root.add(label);
   const marker = markerSprite(); root.add(marker);
   scene.add(root);
-  return { kind: 'rig', aura, contorno, alta: vitrine, root, body, rig, mat, label, marker, gunId: -1, gun: null, at: [0, 0, 0], faca: 0, facaCm: 0, saque: 1, camo: cm, skin: sk, ally, deadT: 0, far: Math.random() * 0.05, an: novoAnim(), flash: 0, vel: { x: 0, y: 0, z: 0 } };
+  const m = { kind: 'rig', aura, contorno, alta: vitrine, root, body, rig, mat, label, marker, gunId: -1, gun: null, at: [0, 0, 0], faca: 0, facaCm: 0, saque: 1, camo: cm, skin: sk, ally, deadT: 0, far: Math.random() * 0.05, an: novoAnim(), flash: 0, vel: { x: 0, y: 0, z: 0 } };
+  if (skin.anime) vesteAnime(m, skin.anime, lado);   // personagem anime por cima do mesmo esqueleto
+  return m;
 }
 export function setGun(m, w) {
   if (m.gunId === w) return;
@@ -124,6 +127,7 @@ export function setAttachments(m, a) {
 export function removeSoldier(m) {
   soltaArma(m); scene.remove(m.root);
   m.label.material.map.dispose(); m.label.material.dispose(); m.mat.dispose(); m.rig.meshes[0].skeleton.dispose();
+  m.animeId = null; if (m.anime) { for (const x of m.anime.malhas) x.material.dispose(); m.anime.malhas[0].skeleton.dispose(); m.anime = null; }   // a malha e as texturas ficam (são do modelo)
 }
 // reação ao tiro: o tronco cede na direção da bala e o corpo pisca claro
 export function atinge(m, dir, forte = 1) { m.an.dor = Math.min(1.4, m.an.dor * 0.5 + forte); m.an.dorDir = dir; m.flash = 1; }
@@ -172,7 +176,13 @@ export function animateSoldier(m, st, speed, dt) {
     const w = m.gunId; m.gunId = -1; if (w >= 0) setGun(m, w);
     m.label.visible = !!m.ally; if (m.contorno) m.contorno.visible = true; u.aroForca.value = m.ally === null ? 0 : 0.85;
   }
-  m.root.visible = true;
+  // câmera dentro ou colada no boneco (alguém atravessou você): o contorno é uma casca virada para dentro e,
+  // visto por dentro, pinta a tela inteira de preto. Perto some o contorno; dentro, o boneco todo.
+  const cx = camera.position.x - st.x, cz = camera.position.z - st.z, cy = camera.position.y - st.y, dh = Math.hypot(cx, cz), noCorpo = cy > -0.3 && cy < 2.1 && m.ally !== null;
+  const dentro = noCorpo && dh < 0.42, colado = noCorpo && dh < 0.85;
+  m.root.visible = !dentro;
+  if (m.contorno) m.contorno.visible = !colado;
+  if (m.aura && colado) m.aura.visible = false;
   // fora da tela ou distante: a pose é refeita com menos frequência; a posição anda em todo quadro
   m.far += dt;
   _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -181,12 +191,13 @@ export function animateSoldier(m, st, speed, dt) {
   if (m.prevPos && m.far < (!_fr.intersectsSphere(_esf) ? 0.1 : d > 45 ? 0.03 : 0)) { m.root.position.set(st.x, st.y, st.z); return; }
   const perto = d < 14 || m.ally === null; if (m.gun && m.gun.sombra !== perto) { m.gun.sombra = perto; m.gun.modelo.traverse(o => { if (o.isMesh) o.castShadow = perto; }); }   // de longe, a sombra do corpo basta
   const alta = d < (m.alta ? 13 : 11) || m.ally === null; if (alta !== m.alta) { m.alta = alta; const g = corpo(alta, SKINS[m.skin]); for (const x of rig.meshes) if (x !== m.aura || m.ally === null) x.geometry = g; }   // de longe, corpo com menos triângulos
-  if (m.aura) m.aura.visible = d < 18 || m.ally === null;
+  if (m.aura) m.aura.visible = (d < 18 && !colado) || m.ally === null;
   const step = m.far, prev = m.prevPos || st; m.far = 0;
   if (step > 0) { m.vel.x = (st.x - prev.x) / step; m.vel.y = (st.y - prev.y) / step; m.vel.z = (st.z - prev.z) / step; if (Math.hypot(m.vel.x, m.vel.z) > 14) m.vel.x = m.vel.y = m.vel.z = 0; }
   m.prevPos = { x: st.x, y: st.y, z: st.z };
   if (m.saque < 1) { m.saque = Math.min(1, m.saque + step / 0.8); if (m.an.golpe > 0) m.saque = 1; m.gun?.modelo.userData.posa?.(m.saque, 'saca'); }
   anima(m.an, rig, m.root, m.body, A.soldier, st, step, m.ally === null ? () => st.y : chaoEm);   // na vitrine o piso é o pedestal, não o mapa
+  if (m.anime) poseAnime(m);
   efeitoSoldado(m, step);
 }
 function cai(m, st, dt) {
@@ -204,5 +215,5 @@ function cai(m, st, dt) {
   const some = m.deadT > 2.8;
   if (some) m.tombo.p.forEach(p => { p.y -= dt * 0.75; });   // afunda no chão e some
   else passoTombo(m.tombo, dt);
-  if (some || !m.tombo.feito) { poseTombo(m.tombo); m.tombo.feito = m.tombo.parado; }
+  if (some || !m.tombo.feito) { poseTombo(m.tombo); m.tombo.feito = m.tombo.parado; if (m.anime) poseAnime(m); }
 }

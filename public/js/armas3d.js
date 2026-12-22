@@ -7,6 +7,7 @@ import { matPintado, estampa } from './skins.js';
 import { ARSENAL } from './arsenal.js';
 import { montaFaca } from './facas.js';
 import { CAMOS } from '../shared/weapons.js';
+import { vesteVfx } from './vfx.js';
 
 // Zonas: 0 corpo (recebe a estampa) | 1 segunda cor | 2 detalhe vivo | 3 metal | 4 borracha | 5 ponto luminoso | 6 metal claro | 7 lente
 const PAL_PADRAO = [[0x4d6179, 0.6], [0xffb52e, 0.5], [0x8793a1, 0.36, 0.55], [0x36404d, 0.85], [0xff3b30, 0.4, 0, 2.2], [0xd6dde3, 0.3, 0.6], [0x2b4a5e, 0.12, 0.3]];
@@ -161,11 +162,12 @@ export function montaArma(id, cm = 0, at = [0, 0, 0], f = 0) {
   const g = id === 'fuzil' ? montaFuzil(camo, a) : id === 'faca' ? montaFaca(cm, f) : montaArsenal(ARSENAL[id] ? id : 'smg', camo, a);
   g.userData.id = id;
   for (const [k, p] of Object.entries(g.userData.pts)) { const o = new THREE.Object3D(); o.position.set(...p); g.add(o); g.userData[k] = o; }
+  vesteVfx(g, camo);   // camuflagens com aura: partículas e adesivo animado (vfx.js)
   return g;
 }
 // Nas mãos dos outros soldados ninguém vê peça correndo: a arma vira uma malha só (uma chamada de desenho em vez de seis).
 export function uneArma(g, chave) {
-  const ms = g.children.filter(o => o.isMesh); if (ms.length < 2) return g;
+  const ms = g.children.filter(o => o.isMesh && !o.userData.fx); if (ms.length < 2) return g;
   const geom = geo('una_' + chave, () => mergeGeometries(ms.map(o => { o.updateMatrix(); return o.geometry.clone().applyMatrix4(o.matrix); })));
   for (const o of ms) g.remove(o); g.add(new THREE.Mesh(geom, ms[0].material)); return g;
 }
