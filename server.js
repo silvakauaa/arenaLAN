@@ -1470,9 +1470,10 @@ server.on('upgrade', (req, socket) => {
   handleConn(c);
 });
 
+const PRONTOS = SKINS.map((s, i) => (s.anime ? i : -1)).filter(i => i >= 0);   // bots só usam os personagens modelados por artistas
 function botLoadout(i) {
   const E = ESTILOS[NOMES_ESTILO[i % NOMES_ESTILO.length]], pref = PRIMARIES.filter(k => E.armas.includes(WEAPONS[k].id));
-  return { p: Math.random() < 0.8 && pref.length ? pick(pref) : pick(PRIMARIES), s: pick(SECONDARIES), g: Math.random() < 0.8 ? 0 : 1, k: i % PERKS.length, sk: (i * 3) % SKINS.length, cm: (i * 7) % CAMOS.length,
+  return { p: Math.random() < 0.8 && pref.length ? pick(pref) : pick(PRIMARIES), s: pick(SECONDARIES), g: Math.random() < 0.8 ? 0 : 1, k: i % PERKS.length, sk: PRONTOS[(i * 5) % PRONTOS.length], cm: (i * 7) % CAMOS.length,
            f: i % KNIVES.length, fm: (i * 5 + 3) % CAMOS.length, cd: (i * 5) % CARTOES.length, tt: (i * 3 + 1) % TITULOS.length, sp: i % SPRAYS.length,
            a: ATTACHMENTS.map(l => (Math.random() < 0.5 ? 0 : Math.floor(Math.random() * l.length))) };
 }

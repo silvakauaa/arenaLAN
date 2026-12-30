@@ -55,7 +55,7 @@ export const preCarregaAnime = ids => ids.forEach(carrega);
 // uma malha por material (o glTF vem com dezenas de pedaços) e uma casca só para o contorno
 function prepara(gltf) {
   const cena = gltf.scene, porMat = new Map(), casca = [];
-  let esq = null;
+  let esq = null, vroid = false; cena.traverse(o => { vroid ||= /_SKIN|FaceEye/.test(o.material?.name || ''); });
   cena.updateMatrixWorld(true);
   cena.traverse(o => {
     if (!o.isSkinnedMesh) return;
@@ -69,23 +69,38 @@ function prepara(gltf) {
   const malhas = [];
   for (const { mat, gs, dono } of porMat.values()) {
     const g = gs.length > 1 ? mergeGeometries(gs, false) : gs[0];
-    malhas.push({ g, mat, nome: mat.name, sombra: /CLOTH|HAIR|Body_00_SKIN/.test(mat.name), bind: dono.bindMatrix.clone() });
+    malhas.push({ g, mat, nome: mat.name, sombra: !vroid || /CLOTH|HAIR|Body_00_SKIN/.test(mat.name), bind: dono.bindMatrix.clone() });
   }
   const so = n => casca.map(g => { const c = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'skinIndex', 'skinWeight']) c.setAttribute(a, g.getAttribute(a)); c.setIndex(g.index); return c; });
   const contorno = mergeGeometries(so(), false); contorno.setAttribute('suave', contorno.getAttribute('normal'));
   const ossos = esq.bones.map(b => b.name);
-  return { cena, malhas, contorno, ossos, inversas: esq.boneInverses };
+  return { cena, malhas, contorno, ossos, inversas: esq.boneInverses, vroid, cabeca: vroid ? 0 : tamanhoCabeca(malhas, esq) };
+}
+
+// tamanho da cabeça em repouso (o menor entre altura e largura, para orelha e chifre não contarem)
+function tamanhoCabeca(malhas, esq) {
+  const dela = new Set(), caixa = new THREE.Box3(), v = new THREE.Vector3();
+  esq.bones.find(b => b.name === 'J_Bip_C_Head')?.traverse(o => { const i = esq.bones.indexOf(o); if (i >= 0) dela.add(i); });
+  for (const { g } of malhas) { const p = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+    for (let i = 0; i < p.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (dela.has(si.getComponent(i, k))) w += sw.getComponent(i, k); if (w > 0.6) caixa.expandByPoint(v.fromBufferAttribute(p, i)); } }
+  if (caixa.isEmpty()) return 0;
+  caixa.getSize(v); return Math.min(v.x, v.y);
 }
 
 function toon(mat, u, rosto) {
   const m = new THREE.MeshToonMaterial({
     map: mat.map, color: mat.color, gradientMap: GRAD, transparent: mat.transparent, alphaTest: mat.alphaTest || 0,
     side: mat.side, depthWrite: mat.depthWrite,
+    ...(mat.emissiveMap ? { emissive: mat.emissive, emissiveMap: mat.emissiveMap, emissiveIntensity: 1.6 } : {}),
   });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 aroCor; uniform float aroForca, clarao;')
-      .replace('#include <opaque_fragment>', `float aroK = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+      .replace('#include <opaque_fragment>', `
+        { vec3 base = max(diffuseColor.rgb, vec3(0.02)), luz = (outgoingLight - totalEmissiveRadiance) / base;   // sol forte não estoura nem amarela a pintura
+          float k = dot(luz, vec3(0.2126, 0.7152, 0.0722)), kk = k < 0.7 ? k : 0.7 + (k - 0.7) * 0.22;
+          outgoingLight = base * mix(vec3(kk), luz * (kk / max(k, 1e-4)), 0.4) + totalEmissiveRadiance; }
+        float aroK = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         outgoingLight = mix(outgoingLight, vec3(1.0), clarao) + aroCor * aroK * aroForca * ${rosto ? '0.15' : '0.6'};
         #include <opaque_fragment>`);
   };
@@ -93,6 +108,28 @@ function toon(mat, u, rosto) {
   return m;
 }
 
+// modelo parado, sem soldado por baixo, para o retrato: { grupo, topo, solta } com os pés em y = 0 e olhando para +z
+export async function modeloParado(id) {
+  const T = await carrega(id); if (!T) return null;
+  const raiz = clonaEsq(T.cena), ossos = {}; raiz.traverse(o => { if (o.isBone) ossos[o.name] = o; });
+  const esq = new THREE.Skeleton(T.ossos.map(n => ossos[n]), T.inversas), u = { aroCor: { value: new THREE.Color(0xffffff) }, aroForca: { value: 0.25 }, clarao: { value: 0 } };
+  const mats = T.malhas.map(x => { const s = new THREE.SkinnedMesh(x.g, toon(x.mat, u, /FACE|EYE|_SKIN/.test(x.nome))); s.bind(esq, x.bind); s.frustumCulled = false; raiz.add(s); return s.material; });
+  raiz.updateMatrixWorld(true);
+  const p = n => V().setFromMatrixPosition(ossos[n].matrixWorld);
+  if (p('J_Bip_L_Hand').x < 0) { raiz.rotation.y = Math.PI; raiz.updateMatrixWorld(true); }
+  for (const s of ['L', 'R']) {   // braços soltos ao lado do corpo, em vez de abertos em T
+    const de = p(`J_Bip_${s}_LowerArm`).sub(p(`J_Bip_${s}_UpperArm`)).normalize();
+    gira(ossos[`J_Bip_${s}_UpperArm`], de, V().set(Math.sign(de.x) * 0.45, -1, 0.05).normalize());
+  }
+  const cabeca = p('J_Bip_C_Head'), pescoco = p('J_Bip_C_Neck'), caixa = new THREE.Box3(), v = V();
+  // tamanho real da cabeça: pontos presos ao osso dela ou aos filhos dele
+  const daCabeca = new Set(); ossos.J_Bip_C_Head.traverse(o => { const i = T.ossos.indexOf(o.name); if (i >= 0) daCabeca.add(i); });
+  for (const s of raiz.children) if (s.isSkinnedMesh) { const g = s.geometry, si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+    for (let i = 0; i < si.count; i += 3) { let w = 0; for (let k = 0; k < 4; k++) if (daCabeca.has(si.getComponent(i, k))) w += sw.getComponent(i, k); if (w > 0.6) caixa.expandByPoint(s.applyBoneTransform(i, v.fromBufferAttribute(g.getAttribute('position'), i)).applyMatrix4(s.matrixWorld)); } }
+  const min = Math.max(0.1, cabeca.y) * 0.3; if (!caixa.isEmpty() && caixa.max.y - caixa.min.y < min) { caixa.min.y = cabeca.y - min * 0.35; caixa.max.y = Math.max(caixa.max.y, cabeca.y + min * 0.9); }
+  if (caixa.isEmpty()) caixa.setFromCenterAndSize(cabeca, v.setScalar(0.3));
+  return { raiz, caixa, pescoco, solta() { for (const m of mats) m.dispose(); esq.dispose(); } };
+}
 // veste o soldado m (de characters.js) com o modelo anime id; lado: cor do time para o aro e o contorno
 export function vesteAnime(m, id, lado) {
   m.animeId = id;
@@ -129,6 +166,14 @@ function monta(m, T, lado) {
     const ls = posS(fs).distanceTo(posS(s)), lv = V().setFromMatrixPosition(rel(ossos[fv])).distanceTo(V().setFromMatrixPosition(rel(ossos[v])));
     ossos[fv].position.multiplyScalar(THREE.MathUtils.clamp(ls / Math.max(lv, 1e-4), 0.8, 1.35));
   }
+  // criaturas e robôs têm proporções muito diferentes: tronco no comprimento do soldado e cabeça com tamanho máximo,
+  // para o que se vê bater com a área de acerto, que é igual para todos
+  if (!T.vroid) {
+    rig.root.updateMatrixWorld(true);
+    const alt = n => V().setFromMatrixPosition(rel(ossos[n])).y, k = THREE.MathUtils.clamp((posS('Head').y - posS('pelvis').y) / Math.max(0.1, alt('J_Bip_C_Head') - alt('J_Bip_C_Hips')), 0.5, 1.4);
+    for (const n of ['Spine', 'Chest', 'UpperChest', 'Neck', 'Head']) ossos['J_Bip_C_' + n].position.multiplyScalar(k);
+    if (T.cabeca) ossos.J_Bip_C_Head.scale.setScalar(Math.min(1, posS('Head').y * 0.26 / (T.cabeca * esc)));
+  }
   rig.root.updateMatrixWorld(true);
   // dedos fechados na empunhadura (o VRoid descansa de mão aberta, palma para baixo)
   const baixo = V().set(0, -1, 0);
@@ -151,7 +196,7 @@ function monta(m, T, lado) {
     if (fs && fv && ossos[fv] && S.indice[fs] !== undefined) {
       const ds = posS(fs).sub(posS(s)).normalize(), dv = V().setFromMatrixPosition(rel(ossos[fv])).sub(V().setFromMatrixPosition(rel(bv))).normalize();
       aj = Q().setFromUnitVectors(dv, ds);
-    } else aj = ajPescoco || Q();
+    } else aj = (T.vroid && ajPescoco) || Q();   // pescoços de criatura têm inclinação própria: a cabeça não a herda
     if (v === 'J_Bip_C_Neck') ajPescoco = aj;
     pares.push({ bs, bv, base: aj.multiply(qv0), invS0: qs0.invert(), pai: null, q: Q() });
   }

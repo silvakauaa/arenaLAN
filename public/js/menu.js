@@ -1,6 +1,6 @@
 // Menu: a vitrine 3D ocupa a tela e cada assunto tem a sua folha (arsenal, skins, missões, ajustes). JOGAR está sempre à mão.
 import { G, $, esc, hex, emit, on, clamp } from './state.js';
-import { S, saveSettings, PRESETS, KEY_LABELS, keyName, DEFAULT_KEYS } from './settings.js';
+import { S, saveSettings, PRESETS, KEY_LABELS, keyName, DEFAULT_KEYS, EFEITOS, efeitos } from './settings.js';
 import { WEAPONS, PRIMARIES, SECONDARIES, GRENADES, PERKS, SKINS, CAMOS, KNIVES, KNIFE, ATTACHMENTS, tuned, COLECOES, NIVEIS_COLECAO, indiceColecao, colecaoDe } from '../shared/weapons.js';
 import { PLAYER_COLORS, MAP_LIST, PROTO } from '../shared/map.js';
 import { leCodigo, mostraCodigo } from '../shared/sala.js';
@@ -224,14 +224,14 @@ function paintSwatch(cv, def) {
 const EFEITO = { brasas: 'Solta brasas.', faiscas: 'Solta faíscas.', petalas: 'Deixa cair pétalas.', vagalumes: 'Vaga-lumes acompanham.', pixels: 'Solta pixels.', estrelas: 'Estrelas em volta.' };
 // Folha de decalques: agrupa por raridade, com no máximo quatro por fileira e fileiras sempre cheias
 function decals(list, sel, can) {
-  const gente = list === SKINS;
-  return `<div class="decals${gente ? ' gente' : ''}">${Object.keys(RARITY).map(r => {
-    const g = list.map((x, i) => [x, i]).filter(([x]) => x.rar === r && !x.col).sort((a, b) => a[0].unlock - b[0].unlock), rows = Math.ceil(g.length / 4);
+  const gente = list === SKINS, ordem = gente ? Object.keys(RARITY).reverse() : Object.keys(RARITY);
+  return `<div class="decals${gente ? ' gente' : ''}">${(gente ? [[1, 'Personagens'], [0, 'Clássicos']] : [[-1, '']]).map(([novo, titulo]) => (titulo ? `<h3 style="grid-column:1/-1">${titulo}</h3>` : '') + ordem.map(r => {
+    const g = list.map((x, i) => [x, i]).filter(([x]) => x.rar === r && !x.col && (novo < 0 || !!x.anime === !!novo)).sort((a, b) => a[0].unlock - b[0].unlock), rows = Math.ceil(g.length / 4);
     return g.map(([x, i], j) => {
       const row = Math.floor(j * rows / g.length), n = g.filter((_, q) => Math.floor(q * rows / g.length) === row).length;
       return `<button data-i="${i}" style="--n:${12 / n}" class="r-${r} ${i === sel ? 'on' : ''} ${can(i) ? '' : 'lock'}" aria-pressed="${i === sel}"><canvas width="${gente ? 250 : Math.round(640 / n)}" height="${gente ? 192 : r === 'comum' ? 60 : 84}"></canvas><b>${esc(x.name)}${x.fx ? icon('brilho', 'fx') : ''}</b>${can(i) ? '' : need(x)}</button>`;
     }).join('');
-  }).join('')}</div>`;
+  }).join('')).join('')}</div>`;
 }
 function skins(root, at) {
   if (skinTab === 'colecao') return colecoes(root, at);
@@ -406,6 +406,7 @@ const CFG = {
   imagem: ['Imagem', () => `<div class="quality">${Object.entries(PRESETS).map(([k, p], i) => `<button data-p="${k}" class="${k === S.preset ? 'on' : ''}" aria-pressed="${k === S.preset}"><i style="--q:${i + 1}"></i><b>${p.label}</b><span>${QUALITY[k]}</span></button>`).join('')}</div>
     <p class="note">Trocar a qualidade recarrega a página.</p>
     <h3 class="filtroT">Filtro de imagem</h3><div class="filtros">${Object.entries(FILTROS).map(([k, x]) => `<button data-filtro="${k}" class="${k === (S.filtro || 'nenhum') ? 'on' : ''}" aria-pressed="${k === (S.filtro || 'nenhum')}"><i class="f-${k}"></i><b>${x.nome}</b></button>`).join('')}</div>
+    <h3 class="filtroT">Efeitos</h3><div class="checks fx">${Object.entries(EFEITOS).map(([k, [n, d]]) => `<label class="chk" title="${d}"><input type="checkbox" data-fx="${k}" ${efeitos()[k] ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
     <div class="checks">${check('resAuto', 'Resolução automática para manter o jogo rápido')}${check('showFps', 'Mostrar FPS (F3)')}</div>`],
   som: ['Som', () => `<div class="mixer">${fader('volMaster', 'Geral')}${fader('volFx', 'Efeitos')}${fader('volUi', 'Interface')}${fader('volAmb', 'Ambiente')}</div>
     <div class="checks">${check('narrador', 'Narrador (Primeiro sangue! Abate duplo!)')}${check('camLenta', 'Câmera lenta no abate final')}</div>`],
@@ -425,9 +426,10 @@ function ajustes(root) {
     S[el.id] = +el.value; $(el.id + 'V').textContent = (shows[el.id] || (v => v.toFixed(+el.step < 1 ? 2 : 0)))(+el.value);
     setVolumes(); emit('settings'); saveSettings();
   }; });
-  each(root, 'input[type=checkbox]', el => { el.onchange = () => { S[el.id] = el.checked; saveSettings(); }; });
+  each(root, 'input[type=checkbox]:not([data-fx]):not([data-mira])', el => { el.onchange = () => { S[el.id] = el.checked; saveSettings(); }; });
   each(root, '[data-filtro]', b => { b.onclick = () => { S.filtro = b.dataset.filtro; saveSettings(); trocaFiltro(S.filtro); uiSfx('escolhe'); render(); }; });
-  each(root, '[data-p]', b => { b.onclick = () => { if (b.dataset.p === S.preset) return; S.preset = b.dataset.p; saveSettings(); location.reload(); }; });
+  each(root, '[data-fx]', el => { el.onchange = () => { S.fx = { ...S.fx, [el.dataset.fx]: el.checked }; saveSettings(); uiSfx('tick'); }; });
+  each(root, '[data-p]', b => { b.onclick = () => { if (b.dataset.p === S.preset) return; S.preset = b.dataset.p; S.fx = null; saveSettings(); location.reload(); }; });
   if (cfgTab === 'reticula') {
     const atualiza = () => { for (const c of root.querySelectorAll('.miraPrev .cruz')) { aplicaMira(c); c.style.setProperty('--gap', mira().gap + 'px'); } emit('settings'); saveSettings(); };
     const poe = (k, v) => { S.mira = { ...mira(), [k]: v }; atualiza(); };

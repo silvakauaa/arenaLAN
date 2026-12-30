@@ -193,6 +193,21 @@ export const SKINS = [
   { id: 'sakura', name: 'Sakura', anime: 'f', main: 0x3a2a4a, joints: 0x1c1426, pat: 'solido', cols: [0x3a2a4a, 0xffb3d1, 0xfff5fa], rar: 'lendaria', unlock: 1 },
   { id: 'yuki', name: 'Yuki', anime: 'g', main: 0x26324a, joints: 0x121826, pat: 'solido', cols: [0x26324a, 0x7fd4ff, 0xf2fbff], rar: 'lendaria', unlock: 1 },
   { id: 'kaze', name: 'Kaze', anime: 'd', main: 0x2a2a2e, joints: 0x141416, pat: 'solido', cols: [0x2a2a2e, 0xffc93c, 0xfff6d8], rar: 'lendaria', unlock: 1 },
+  // --- Quinta leva: criaturas e robôs da coleção 100Avatars R3 (Polygonal Mind, CC0), convertidos por ferramentas/converte-vrm.py
+  { id: 'p_tigre', name: 'Tigre', anime: 'tigre', main: 0xf08a24, joints: 0x3a3f4a, pat: 'solido', cols: [0xf08a24, 0xfff0dc, 0x2a2a30], rar: 'lendaria', unlock: 1 },
+  { id: 'p_lobo', name: 'Lobo Cinzento', anime: 'lobo', main: 0x7f93a3, joints: 0x33404c, pat: 'solido', cols: [0x7f93a3, 0xc4d2dc, 0x2b343d], rar: 'lendaria', unlock: 1 },
+  { id: 'p_sentinela', name: 'Sentinela', anime: 'sentinela', main: 0x25272e, joints: 0x15161b, pat: 'solido', cols: [0x25272e, 0xe8e8ec, 0xff4a3a], rar: 'epica', unlock: 1 },
+  { id: 'p_coelho', name: 'Coelho-Bot', anime: 'coelho', main: 0x3f4f8f, joints: 0x232a4c, pat: 'solido', cols: [0x3f4f8f, 0xc8d2e6, 0x57e0ff], rar: 'epica', unlock: 1 },
+  { id: 'p_cyber', name: 'Cyber', anime: 'cyber', main: 0x1f2a2a, joints: 0x121818, pat: 'solido', cols: [0x1f2a2a, 0x27d07a, 0xf0f4f2], rar: 'epica', unlock: 1 },
+  { id: 'p_coringa', name: 'Coringa', anime: 'coringa', main: 0x2f8f86, joints: 0x1c2a33, pat: 'solido', cols: [0x2f8f86, 0xe05a3a, 0xe8d8bc], rar: 'epica', unlock: 1 },
+  { id: 'p_naja', name: 'Naja', anime: 'naja', main: 0xcfd6de, joints: 0x3a4048, pat: 'solido', cols: [0xcfd6de, 0xff8a2a, 0x6fd4ff], rar: 'lendaria', unlock: 1 },
+  { id: 'p_mecha', name: 'Mecha Dourado', anime: 'mecha', main: 0xe0a92a, joints: 0x3a2a10, pat: 'solido', cols: [0xe0a92a, 0xffe08a, 0xb06aff], rar: 'lendaria', unlock: 1 },
+  { id: 'p_robopirata', name: 'Corsário', anime: 'robopirata', main: 0x9a9aa8, joints: 0x4a4a58, pat: 'solido', cols: [0x9a9aa8, 0xd8d8e2, 0x8a7ac0], rar: 'epica', unlock: 1 },
+  { id: 'p_abissal', name: 'Abissal', anime: 'abissal', main: 0x7a6ad0, joints: 0x2f2a6a, pat: 'solido', cols: [0x7a6ad0, 0xb8b0f0, 0x6fe8ff], rar: 'lendaria', unlock: 1 },
+  { id: 'p_cosmico', name: 'Cósmico', anime: 'cosmico', main: 0x2a2a6a, joints: 0x16163a, pat: 'solido', cols: [0x2a2a6a, 0xb08ae8, 0x5fd2ff], rar: 'lendaria', unlock: 1 },
+  { id: 'p_toxico', name: 'Tóxico', anime: 'toxico', zoom: 2.3, main: 0x6a4a30, joints: 0x2f2218, pat: 'solido', cols: [0x6a4a30, 0xe0b030, 0xb070ff], rar: 'epica', unlock: 1 },
+  { id: 'p_agua', name: 'Água-viva', anime: 'agua', main: 0x8a90c0, joints: 0x3f4470, pat: 'solido', cols: [0x8a90c0, 0xe8ecff, 0x5a7ae0], rar: 'epica', unlock: 1 },
+  { id: 'p_kiba', name: 'Kiba', anime: 'kiba', main: 0xe8e2da, joints: 0x5a5550, pat: 'solido', cols: [0xe8e2da, 0x3fa89a, 0xffc04a], rar: 'rara', unlock: 1 },
 ];
 export const CAMOS = [
   { id: 'fabrica', name: 'De fábrica', color: null, pat: 'solido', cols: [], rar: 'comum', unlock: 1 },

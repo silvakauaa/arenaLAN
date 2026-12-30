@@ -6,6 +6,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { caixa, torno, tubo, esfera } from './forma.js';
 import { sorteio } from './skins.js';
 import { rayBox } from '../shared/map.js';
+import { relevo } from './natureza.js';
 
 // ---------- Acabamentos: [metros por repetição, desenho]. 204 (0xcc) = cor do vértice sem alteração.
 const T = 512, cinza = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
@@ -87,7 +88,18 @@ function texturaCamadas() {
   return t;
 }
 // Pintura do cenário: luz difusa simples (barata em vídeo integrado), com a oclusão de cada vértice tingindo a sombra de quente.
-let matCen = null;
+// No Alto e no Ultra o material é PBR: brilho do sol por GGX e reflexo do céu por Fresnel, sem mapa de ambiente (era o mais caro). Cada acabamento tem rugosidade, metal e relevo próprios [rugosidade, metal, altura em m].
+const FISICO = { liso: [0.62, 0, 0], tijolo: [0.88, 0, 0.010], madeira: [0.6, 0, 0.006], pedra: [0.72, 0, 0.012], calcada: [0.5, 0, 0.003], telha: [0.7, 0, 0.012], reboco: [0.92, 0, 0.004], azulejo: [0.16, 0, 0.002], ladrilho: [0.42, 0, 0.004], concreto: [0.85, 0, 0.005], asfalto: [0.9, 0, 0.006], terra: [0.97, 0, 0.012], ondulado: [0.42, 0.45, 0.010], ripas: [0.65, 0, 0.008] };
+const BRILHO = `
+        { vec3 v = normalize(vViewPosition), l = normalize((viewMatrix * vec4(solMundo, 0.0)).xyz), h = normalize(v + l); float nv = max(dot(normal, v), 0.02), nh = max(dot(normal, h), 0.0);
+          float ru = clamp(fis.x + (0.7 - tomP) * 0.25, 0.10, 1.0), a2 = pow(ru, 4.0), q = nh * nh * (a2 - 1.0) + 1.0; vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, fis.y);
+          vec3 F = f0 + (1.0 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0), luz = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.03));
+          vec3 r = inverseTransformDirection(reflect(-v, normal), viewMatrix); float liso = (1.0 - ru) * (1.0 - ru);
+          vec3 ceu = mix(vec3(0.80, 0.70, 0.58), mix(vec3(0.95, 0.90, 0.82), vec3(0.40, 0.68, 0.92), smoothstep(0.05, 0.7, r.y)), smoothstep(-0.25, 0.1, r.y));
+          vec3 Fc = f0 + (max(vec3(1.0 - ru), f0) - f0) * pow(1.0 - nv, 5.0);
+          reflectedLight.directDiffuse *= 1.0 - fis.y * 0.6; reflectedLight.directDiffuse += min(luz * F * a2 / (q * q) * 0.25 / max(nv, 0.25), vec3(4.0)) + ceu * Fc * (0.25 + 0.75 * liso) * vOc * vOc; }`;
+let matCen = null, pbr = false;
+export function usaPBR(v) { pbr = v; }
 export function materialCenario() {
   if (matCen) return matCen;
   matCen = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -98,9 +110,18 @@ export function materialCenario() {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray camadas; varying vec3 vPint; varying float vOc;')
       .replace('#include <map_fragment>', 'diffuseColor.rgb *= texture(camadas, vec3(vPint.xy, floor(vPint.z + 0.5))).rgb * 1.25;')
       .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= mix(vec3(0.52, 0.42, 0.40), vec3(1.0), vOc);
-        reflectedLight.directDiffuse *= 0.72 + 0.28 * vOc;`);
+        reflectedLight.directDiffuse *= 0.72 + 0.28 * vOc;${pbr ? BRILHO : ''}`);
+    if (!pbr) return;
+    s.uniforms.fisico = { value: NOMES.map(n => new THREE.Vector3(...(FISICO[n] || [0.75, 0, 0.004]))) };
+    s.uniforms.solMundo = { value: new THREE.Vector3(-0.42, 0.62, 0.56).normalize() };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 fisico[${NOMES.length}], solMundo; vec3 fis; float tomP;`)
+      .replace('* 1.25;', '* 1.25; fis = fisico[int(floor(vPint.z + 0.5))]; tomP = dot(diffuseColor.rgb, vec3(0.3333));')
+      .replace('#include <normal_fragment_maps>', `if (fis.z > 0.0 && vViewPosition.z < 26.0) {   // relevo tirado do próprio desenho: rejunte fundo, tijolo alto
+        vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
+        vec2 dh = clamp(vec2(dFdx(tomP), dFdy(tomP)), -0.25, 0.25) * fis.z * 2.5 * smoothstep(26.0, 6.0, vViewPosition.z);
+        normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }`);
   };
-  matCen.customProgramCacheKey = () => 'cenario';
+  matCen.customProgramCacheKey = () => 'cenario' + pbr;
   return matCen;
 }
 
@@ -720,17 +741,22 @@ function chao(M, mundo) {
   }
 }
 // ---------- Fundo (fora do mapa, sem colisão e sem sombra)
-function fundo(mundo, r) {
-  const M = new Malha(new Oclusao([]), 90), H = mundo.half, mar = mundo.detail.some(d => d.t === 'mar'), laje = mundo.detail.some(d => d.t === 'morro'), N = laje ? -26 : mundo.cais ? -1.3 : -7, costa = laje ? 120 : 40.2, solo = laje ? -18 : 0;   // nível da água
-  const morro = (x, y, z, R, h, cor) => { const g = new THREE.IcosahedronGeometry(1, 2); g.deleteAttribute('uv'); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(p.getX(i) * 5 + x) * Math.cos(p.getZ(i) * 4 + z) * 0.08; p.setXYZ(i, p.getX(i) * R * k, p.getY(i) * h * k, p.getZ(i) * R * k); } g.computeVertexNormals(); M.em(g, x, y, z, cor, 'liso', false); };
+// onde ficam mar, costa e solo de fora; meia: só há terra na metade norte
+export function geografia(mundo) {
+  const mar = mundo.detail.some(d => d.t === 'mar'), laje = mundo.detail.some(d => d.t === 'morro');
+  return { mar, laje, meia: mar || laje, agua: mar || laje, nivel: laje ? -26 : mundo.cais ? -1.3 : -7, costa: laje ? 120 : 40.2, solo: laje ? -18 : 0 };
+}
+function fundo(mundo, r, rico, morros) {
+  const M = new Malha(new Oclusao([]), 90), H = mundo.half, { mar, laje, nivel: N, costa, solo } = geografia(mundo);
+  const morro = (x, y, z, R, h, cor) => { let g = new THREE.IcosahedronGeometry(1, rico ? 8 : 2); g.deleteAttribute('uv'); g.deleteAttribute('normal'); if (rico) g = mergeVertices(g); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = relevo(p.getX(i), p.getY(i), p.getZ(i), x); p.setXYZ(i, p.getX(i) * R * k, p.getY(i) * h * k, p.getZ(i) * R * k); } g.computeVertexNormals(); M.em(g, x, y, z, cor, 'liso', false); };
   const casas = [0xeadbb9, 0xb4c6a6, 0xdfb88e, 0xa9c4c6, 0xdabab2, 0xe9cf95, 0xc9b3c4];
   if (laje) vizinhanca(M, H, r);
   for (let i = 0; i < 13; i++) {   // morros com casinhas empilhadas
     const a = mar || laje ? Math.PI * (0.93 + i / 12 * 1.14) : i / 13 * 6.283, d = H + 62 + (i % 3) * 22, x = Math.cos(a) * d, z = Math.sin(a) * d, R = 34 + r() * 14, h = (24 + r() * 16) * (laje ? 1.5 : 1);
-    morro(x, -4 + solo, z, R, h, [0x9fb887, 0x8fab80, 0xabc091][i % 3]);
+    morro(x, -4 + solo, z, R, h, [0x9fb887, 0x8fab80, 0xabc091][i % 3]); morros.push({ x, y: -4 + solo, z, R, h, s: x });
     for (let k = 0; k < 16; k++) {
-      const b = Math.atan2(-z, -x) + (r() - 0.5) * 2.2, t = 0.35 + r() * 0.5, q = Math.cos(Math.asin(Math.min(0.98, t))) * R * 1.0, s = 3 + r() * 2.4;
-      const px = x + Math.cos(b) * q, pz = z + Math.sin(b) * q, py = -4 + solo + t * h;
+      const b = Math.atan2(-z, -x) + (r() - 0.5) * 2.2, t = 0.35 + r() * 0.5, cs = Math.cos(Math.asin(Math.min(0.98, t))), kk = relevo(Math.cos(b) * cs, t, Math.sin(b) * cs, x), q = cs * R * kk, s = 3 + r() * 2.4;
+      const px = x + Math.cos(b) * q, pz = z + Math.sin(b) * q, py = -4 + solo + t * h * kk;
       M.em(caixa(s, 5, s, 0.1), px, py, pz, casas[r() * 7 | 0], 'liso', false, -b); M.em(caixa(s + 0.5, 0.4, s + 0.5, 0.1), px, py + 2.6, pz, 0xc98f6b, 'liso', false, -b);
       const jan = caixa(0.06, 1, 0.9, 0.01); jan.translate(s / 2 + 0.02, 0.6, (r() - 0.5) * 1.2); M.em(jan, px, py, pz, 0x6a8791, 'liso', false, -b);
     }
@@ -743,7 +769,7 @@ function fundo(mundo, r) {
       M.em(caixa(5 * s, 0.6, 1.6 * s, 0.2), x, N + 0.4, z, 0xb08a66, 'liso', false);
       M.pano([x - 1.6 * s, N + 1, z], [x + 1.8 * s, N + 1.4, z], [x + 0.2 * s, 0.2 * s + N + 1 + 7 * s, z + 0.4], [x - 0.5 * s, N + 5, z], 0xfaf2df);
     }
-    const ag = new THREE.PlaneGeometry(900, 700, 24, 24); ag.rotateX(-Math.PI / 2); ag.deleteAttribute('uv'); M.em(ag, 0, N, 350 + costa, 0x79b7bd, 'liso', false);
+    if (!rico) { const ag = new THREE.PlaneGeometry(900, 700, 24, 24); ag.rotateX(-Math.PI / 2); ag.deleteAttribute('uv'); M.em(ag, 0, N, 350 + costa, 0x79b7bd, 'liso', false); }
     if (mundo.cais) {   // cargueiro no horizonte e boias do canal
       casco(M, 70, N, 210, 46, 9, 12, 0x6f8fa0, 0xf3ead6); M.bloco(30, 10, 203, 40, 26, 217, 0xf3ead6, 'liso', 0.2, false); M.bloco(32, 26, 206, 38, 31, 214, 0xc8694f, 'liso', 0.2, false);
       for (let i = 0; i < 14; i++) M.bloco(46 + (i % 7) * 8, 10 + (i / 7 | 0) * 4.6, 204, 53 + (i % 7) * 8, 14.4 + (i / 7 | 0) * 4.6, 216, [0x5fa08c, 0xe6b85c, 0xc97f5c, 0x8f86b8, 0xd9d0bc][(i * 3) % 5], 'liso', 0.15, false);
@@ -781,7 +807,8 @@ function vizinhanca(M, H, r) {
 
 const PADRAO = { concreto: 'concreto', tijolo: 'tijolo', metal: 'ondulado', madeira: 'madeira', asfalto: 'asfalto', terra: 'terra' };
 // monta o mapa ativo; devolve as malhas prontas para a cena
-export function montarCenario(mundo) {
+// rico: o mar e a natureza vêm de natureza.js; morros recebe a posição de cada morro
+export function montarCenario(mundo, rico = false, morros = []) {
   const r = sorteio(mundo.id), M = new Malha(new Oclusao(mundo.boxes));
   chao(M, mundo);
   for (const b of mundo.boxes) {
@@ -791,7 +818,7 @@ export function montarCenario(mundo) {
     M.caixaMapa(b, b[9] || PADRAO[b[7]] || 'liso', cor);
   }
   for (const d of mundo.detail) ENFEITE[d.t]?.(M, d, r);
-  return [...M.malhas(), ...fundo(mundo, r)];
+  return [...M.malhas(), ...fundo(mundo, r, rico, morros)];
 }
 // normais contínuas entre os anéis do caju
 function suaviza(g, an, i) {
