@@ -63,6 +63,18 @@ export async function recebeResposta(r) {
 }
 const abriu = (pc, dc) => new Promise(ok => { let n = 0; const t = setInterval(() => { if (dc?.readyState === 'open' || pc.connectionState === 'failed' || ++n > 100) { clearInterval(t); ok(dc?.readyState === 'open'); } }, 200); });
 
+// quem entrou pelo link pede para se ligar direto; a página do anfitrião responde sozinha, sem ninguém copiar código
+let atendendo = false;
+const ponteApi = o => fetch('/api/ponte', { cache: 'no-store', headers: { 'x-arena': '1' }, ...(o ? { method: 'POST', body: JSON.stringify(o) } : {}) }).then(r => r.json());
+export async function atendePonte(nome, viva) {
+  if (atendendo) return; atendendo = true;
+  while (viva()) {
+    try { for (const m of await ponteApi()) { if (!m.c) ponteApi({ para: m.de, c: await criaConvite(nome()) }); else { const r = leConvite(m.c); if (r?.tipo === 'R') recebeResposta({ ...r, nome: m.nome }).then(e => { if (e) { convites.get(r.id)?.pc.close(); convites.delete(r.id); } }); } } } catch { /* tenta na próxima volta */ }
+    await new Promise(ok => setTimeout(ok, 1500));
+  }
+  atendendo = false;
+}
+
 // ---------- amigo
 export async function aceitaConvite(c, nome) {   // devolve o código de resposta
   if (c.v !== PROTO) throw new Error('A sala do amigo está com outra versão do jogo. Atualizem os dois.');
@@ -80,7 +92,7 @@ export async function aceitaConvite(c, nome) {   // devolve o código de respost
 export function desligaDireto() { const c = cliente; cliente = null; try { c?.pc.close(); } catch { /* */ } }
 // mesma cara de um WebSocket, para o net.js não precisar saber por onde passa
 export function soqueteDireto() {
-  const { dc } = cliente, s = { readyState: 0, onopen: null, onmessage: null, onclose: null,
+  const { dc } = cliente, s = { direto: true, readyState: 0, onopen: null, onmessage: null, onclose: null,
     send: t => { if (s.readyState === 1 && dc.readyState === 'open') dc.send(t); },
     abre: () => { if (s.readyState === 0) { s.readyState = 1; s.onopen?.(); } }, cai: () => { if (s.readyState !== 3) { s.readyState = 3; s.onclose?.(); } },
     close: () => { if (s.readyState !== 3 && dc.readyState === 'open') dc.send(FECHA); s.cai(); } };

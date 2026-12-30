@@ -16,7 +16,8 @@ export function connected() { return ws && ws.readyState === 1; }
 let destino = ''; try { destino = sessionStorage.getItem('arenaDestino') || ''; } catch { /* */ }
 export const servidor = () => destino || location.host;
 // pela internet (túnel) tudo é cifrado: https e wss
-const cifrado = h => /\.trycloudflare\.com$/i.test(h) || (location.protocol === 'https:' && h === location.host);
+export const ehPonte = h => /\.(trycloudflare\.com|pinggy\.net|pinggy-free\.link|pinggy\.link|pinggy\.online)$/i.test(h);
+const cifrado = h => ehPonte(h) || (location.protocol === 'https:' && h === location.host);
 export const urlServidor = (h = servidor()) => `${cifrado(h) ? 'https' : 'http'}://${h}`;
 export const salaRemota = () => !!destino || ligadoDireto();
 export function setServidor(h) { desligaDireto(); destino = h && h !== location.host ? h : ''; try { destino ? sessionStorage.setItem('arenaDestino', destino) : sessionStorage.removeItem('arenaDestino'); } catch { /* */ } }
@@ -52,6 +53,8 @@ function dropped() {
   const old = ws;
   ws = null; clockOff = null;
   try { old?.close(); } catch { /* */ }
+  // a direta emudeceu: quem veio pelo link volta por ele; quem veio por código não tem outro caminho (senão cairia na própria sala)
+  if (old?.direto) { if (ehPonte(servidor())) { desligaDireto(); tries = 0; } else if (!ligadoDireto()) tries = MAX_TRIES; }
   if (inGame && tries < MAX_TRIES) {
     const wait = Math.min(4000, 500 * 2 ** tries++);
     emit('reconnecting', { n: tries, max: MAX_TRIES });
@@ -61,6 +64,11 @@ function dropped() {
   const was = inGame;
   inGame = false; tries = 0;
   emit('disconnect', { was });
+}
+// entrou pela ponte da internet e a conexão direta abriu: passa a partida para ela. O token devolve time e placar; se a direta
+// cair depois, a volta automática usa a ponte de novo.
+export function passaParaDireto() {
+  if (!inGame || !ligadoDireto()) return; const velho = ws; ws = null; clockOff = null; connect(...joinArgs); velho.onclose = null; try { velho.close(); } catch { /* */ }
 }
 export function disconnect() { inGame = false; token = ''; clearTimeout(retryTimer); try { ws?.close(); } catch { /* */ } }
 setInterval(() => {

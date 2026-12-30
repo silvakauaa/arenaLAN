@@ -11,8 +11,8 @@ import { gunSvg, icon, knifeId } from './icones.js';
 import { setVolumes, uiSfx } from './audio.js';
 import { trocaFiltro } from './world.js';
 import { FILTROS } from './filtro.js';
-import { criaConvite, leConvite, recebeResposta, aceitaConvite, aoMudar, amigosDiretos, ligadoDireto, nomeDireto } from './direto.js';
-import { send, servidor, salaRemota, setServidor, urlServidor } from './net.js';
+import { atendePonte, criaConvite, leConvite, recebeResposta, aceitaConvite, aoMudar, amigosDiretos, ligadoDireto, nomeDireto } from './direto.js';
+import { ehPonte, passaParaDireto, send, servidor, salaRemota, setServidor, urlServidor } from './net.js';
 import { retrato, quandoPronto } from './retratos.js';
 import { telaRoleta, ocupada } from './roleta.js';
 import { mira, aplicaMira, CORES_MIRA } from './mira.js';
@@ -490,11 +490,12 @@ function ajustes(root) {
 
 // ---------- Convite: código da sala para os amigos + entrar na sala de outro PC pelo código
 // Pela internet: só quem abriu o jogo neste PC liga o túnel (server.js, apiInternet); os amigos só abrem o link
-const dono = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), visita = /\.trycloudflare\.com$/.test(location.hostname);
+const dono = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), visita = ehPonte(location.hostname);
 let netz = { estado: 'desligado', url: '', erro: '', pct: 0 }, vigia = 0;
 async function internet(v) {
   clearTimeout(vigia);
   try { netz = await (await fetch('/api/internet' + (v === undefined ? '' : `?v=${v}`), v === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'x-arena': '1' } })).json(); } catch { netz = { estado: 'erro', url: '', erro: 'O jogo não respondeu.' }; }
+  if (netz.estado === 'ligado') atendePonte(() => S.name || 'Soldado', () => netz.estado === 'ligado');
   if (menuOpen()) renderRooms();
   vigia = setTimeout(internet, netz.estado === 'baixando' || netz.estado === 'abrindo' ? 1000 : 15000);
 }
@@ -514,9 +515,9 @@ function netHtml() {
   const passo = conv ? `<div class="net on"><p><i></i>${conv[0]}</p><textarea readonly rows="2" aria-label="Código para mandar">${esc(dir.codigo)}</textarea><div><button class="copiaDir">Copiar código</button><button class="fechaDir">Cancelar</button></div><small>${conv[1]}</small></div>` : dir.passo ? `<div class="net"><p>${dir.passo === 'ligando' ? 'Ligando os dois PCs...' : 'Preparando a conexão...'}</p></div>` : '';
   if (salaRemota()) return passo;
   if (!dono) return lista + passo + (visita && !paused ? `<div class="net"><button class="copiaLink">Copiar o link da sala</button></div>` : '');
-  const e = netz.estado, tun = e === 'ligado' ? `<div class="net on"><p><i></i>Sala aberta na internet</p><b>${esc(netz.url.replace('https://', '').replace('.trycloudflare.com', ''))}</b><div><button class="copiaLink">Copiar link</button><button class="desliga">Fechar</button></div><small>Quem abrir o link já joga, sem instalar nada.</small></div>`
-    : e === 'baixando' || e === 'abrindo' ? `<div class="net"><p>${e === 'baixando' ? `Baixando o túnel da Cloudflare: ${netz.pct | 0}%` : 'Abrindo e testando o link...'}</p><div class="bar"><i style="transform:scaleX(${e === 'baixando' ? (netz.pct | 0) / 100 : 1})"></i></div></div>` : '';
-  const botoes = dir.passo || paused && tun ? '' : `<div class="net"><button class="direto">${icon('sala')} ${amigos.length ? 'Chamar outro amigo' : 'Jogar pela internet'}</button>${tun ? '' : `<button class="liga" title="Baixa o cloudflared, programa grátis da Cloudflare (uns 55 MB), e cria um link">Criar um link, para quem não tem o jogo</button>`}${e === 'erro' ? `<p class="erro" role="alert">${esc(netz.erro)}</p>` : ''}</div>`;
+  const e = netz.estado, tun = e === 'ligado' ? `<div class="net on"><p><i></i>Sala aberta na internet</p><b>${esc(netz.url.replace('https://', '').split('.')[0])}</b><div><button class="copiaLink">Copiar link</button><button class="desliga">Fechar</button></div><small>Mande o link: o amigo abre no Chrome ou Edge e joga, sem instalar nada.${netz.via === 'pinggy' ? ' Na primeira vez aparece uma tela de aviso do Pinggy; ele clica em "Enter site". O link dura 60 minutos.' : ''} Deixe esta página aberta.</small></div>`
+    : e === 'baixando' || e === 'abrindo' ? `<div class="net"><p>${e === 'baixando' ? `Criando o link: ${netz.pct | 0}%` : 'Criando o link...'}</p><div class="bar"><i style="transform:scaleX(${e === 'baixando' ? (netz.pct | 0) / 100 : 1})"></i></div></div>` : '';
+  const botoes = dir.passo || paused && tun ? '' : `<div class="net">${tun ? '' : `<button class="liga" title="Usa os serviços grátis Pinggy e Cloudflare. Na primeira vez baixa o cloudflared, da Cloudflare (uns 55 MB)">${icon('sala')} Jogar pela internet</button>`}<button class="direto">${amigos.length ? 'Chamar outro com código' : 'Convite por código, se o link falhar'}</button>${e === 'erro' ? `<p class="erro" role="alert">${esc(netz.erro)}</p>` : ''}</div>`;
   return lista + passo + tun + botoes;
 }
 let rooms = [], roomsOpen = false, minha = null, erroSala = '', entrando = false, salaAberta = false;
@@ -582,7 +583,7 @@ on('lob', m => { G.lobby = m.l; if (menuOpen()) renderRooms(); });
 const comPrazo = (url, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(url, { signal: c.signal, cache: 'no-store' }).finally(() => clearTimeout(t)); };
 async function entraPorCodigo(txt) {
   const c = leConvite(txt); if (c) return usaDireto(c);
-  const link = String(txt).toLowerCase().match(/([a-z0-9]+(?:-[a-z0-9]+)+)(?:\.trycloudflare\.com|\s*$)/), pelaNet = link && (/trycloudflare/i.test(txt) || link[1].split('-').length > 2) ? `${link[1]}.trycloudflare.com` : '';
+  const inteiro = (String(txt).toLowerCase().match(/[a-z0-9-]+(?:\.[a-z0-9-]+)+/) || [''])[0], link = String(txt).toLowerCase().match(/^\s*([a-z0-9]+(?:-[a-z0-9]+){2,})\s*$/), pelaNet = ehPonte(inteiro) ? inteiro : link ? `${link[1]}.trycloudflare.com` : '';
   const alvo = pelaNet ? {} : leCodigo(txt);
   if (!alvo) { erroSala = 'Código inválido. Confira as letras e os números.'; uiSfx('nega'); renderRooms(); return; }
   const host = pelaNet || `${alvo.host}:${alvo.porta}`;
@@ -597,6 +598,18 @@ async function entraPorCodigo(txt) {
   } catch { erroSala = pelaNet ? 'O link não respondeu. O amigo ainda está com o jogo aberto? O link muda toda vez que ele abre.' : 'Sala não encontrada. Vocês estão na mesma rede? O jogo do amigo está aberto?'; uiSfx('nega'); }
   finally { entrando = false; renderRooms(); }
 }
+// entrou pela ponte: tenta passar para a conexão direta (ping menor). Troca logo no começo ou na próxima vez que for eliminado
+let entrouEm = 0, direta = 0;   // direta: 0 não tentou | 1 pedindo | 2 pronta, esperando a hora
+let pediu = 0;
+function pedeDireta() {   // até 3 vezes: quem piscou na entrada volta com outro número e perde o convite que estava a caminho
+  if (direta > 1 || pediu >= 3 || !G.joined || ligadoDireto() || !ehPonte(servidor()) || !window.RTCPeerConnection) return;
+  direta = 1; pediu++; send({ t: 'dir', c: '' }); setTimeout(pedeDireta, 30000);
+}
+on('w', () => { entrouEm = performance.now(); setTimeout(pedeDireta, 2500); });
+on('dir', async m => { const c = leConvite(m.c); if (direta !== 1 || c?.tipo !== 'C') return; try { send({ t: 'dir', c: await aceitaConvite(c, S.name || 'Soldado') }); } catch { /* segue pela ponte */ } });
+const viraDireto = () => { if (direta !== 2) return; direta = 3; if (ligadoDireto()) passaParaDireto(); };
+aoMudar(() => { if (direta === 1 && ligadoDireto()) { direta = 2; if (performance.now() - entrouEm < 20000) viraDireto(); } else if (direta === 3 && !ligadoDireto()) direta = 4; });
+on('kill', m => { if (m.v === G.myId) viraDireto(); }); on('end', viraDireto);
 const leCodigoBruto = t => String(t).toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
 function trocaSala(host) {
   setServidor(host); erroSala = ''; minha = null;

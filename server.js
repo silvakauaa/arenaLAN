@@ -115,6 +115,7 @@ function serveStatic(req, res) {
     return res.end(JSON.stringify(i));
   }
   if (route === '/api/internet') return apiInternet(req, res);
+  if (route === '/api/ponte') return apiPonte(req, res);
   const data = loadFile(route);
   if (!data) { res.writeHead(404); return res.end('404'); }
   const ext = path.extname(route === '/' ? '/index.html' : route);
@@ -129,12 +130,17 @@ function serveStatic(req, res) {
 const etiquetas = new Map(), resumo = d => crypto.createHash('sha1').update(d).digest('hex').slice(0, 20);
 
 // ---------- Jogar pela internet, sem mesma rede, VPN nem porta aberta no roteador
-// Um túnel rápido do cloudflared (programa oficial da Cloudflare) dá um endereço https://….trycloudflare.com que chega neste servidor.
+// Duas pontes ao mesmo tempo, cada uma dá um endereço https que chega neste servidor:
+//   1) Pinggy, pelo ssh que já vem no Windows, na porta 443 (a mesma dos sites, então passa em rede de empresa). Abre em segundos;
+//      a versão grátis dura 60 minutos por link e mostra uma tela de aviso antes do jogo.
+//   2) Cloudflare (cloudflared). Mais perto do Brasil, mas o endereço pode levar minutos para existir, ou nem aparecer. Quando chega, vira o link.
+// Quem entra pela ponte tenta sozinho passar para a conexão direta (apiPonte e direto.js), que tem ping menor.
 // Só quem abriu o jogo neste PC liga e desliga; o endereço muda a cada vez e morre quando o jogo fecha.
 const doTunel = req => !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray']);
-const deFora = req => doTunel(req) || /\.trycloudflare\.com$/i.test(String(req.headers.host || ''));
+const PONTES = /\.(trycloudflare\.com|pinggy\.(net|link|io|online)|pinggy-free\.link)(:\d+)?$/i;
+const deFora = req => doTunel(req) || PONTES.test(String(req.headers.host || '')) || PONTES.test(String(req.headers['x-forwarded-host'] || ''));
 const ehLocal = req => !deFora(req) && /^(::1|(::ffff:)?127\.\d+\.\d+\.\d+)$/.test(req.socket.remoteAddress || '') && /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host || '');
-const net = { estado: 'desligado', url: '', erro: '', pct: 0 }; let tunel = null, vezNet = 0;
+const net = { estado: 'desligado', url: '', via: '', erro: '', pct: 0 }, pontes = new Map(); let vezNet = 0;   // pontes: nome -> { t: processo, url }
 const CF_DIR = path.join(process.env.LOCALAPPDATA || process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'ArenaLAN'), CF_BASE = 'https://github.com/cloudflare/cloudflared/releases/latest/download/';
 function apiInternet(req, res) {
   const responde = (c, o) => { res.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
@@ -145,7 +151,21 @@ function apiInternet(req, res) {
   }
   responde(200, net);
 }
-function desligaNet() { vezNet++; const t = tunel; tunel = null; try { t?.kill(); } catch { /* */ } Object.assign(net, { estado: 'desligado', url: '', erro: '', pct: 0 }); }
+function desligaNet() { vezNet++; for (const p of pontes.values()) try { p.t.kill(); } catch { /* */ } pontes.clear(); recados.length = 0; Object.assign(net, { estado: 'desligado', url: '', via: '', erro: '', pct: 0 }); }
+// ---------- recados entre quem entrou pela ponte e a página do anfitrião, para os dois se ligarem direto (WebRTC)
+const recados = [];   // { de, c, nome }: c vazio = "quer ligar direto"; senão, a resposta ao convite
+function recebeRecado(me, conn, m) {
+  if (!conn.fora || typeof m.c !== 'string' || m.c.length > 7000 || (m.c && !m.c.startsWith('ARENAR.')) || (conn.recados = (conn.recados || 0) + 1) > 6) return;
+  if (recados.length < 60) recados.push({ de: me.id, c: m.c, nome: me.name });
+}
+function apiPonte(req, res) {
+  const responde = (c, o) => { res.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+  if (!ehLocal(req) || req.headers['x-arena'] !== '1') return responde(403, []);
+  if (req.method !== 'POST') return responde(200, recados.splice(0));
+  let txt = ''; req.setEncoding('utf8');
+  req.on('data', d => { txt += d; if (txt.length > 8000) req.destroy(); });
+  req.on('end', () => { try { const m = JSON.parse(txt), p = players.get(m.para); if (p?.conn && typeof m.c === 'string') p.conn.send({ t: 'dir', c: m.c }); responde(200, []); } catch { responde(400, []); } });
+}
 const roda = (cmd, a, o = {}) => new Promise((ok, nao) => execFile(cmd, a, { windowsHide: true, timeout: 60000, ...o }, (e, out) => (e ? nao(e) : ok(String(out)))));
 async function assinado(arq) {   // Windows: só executa se a assinatura digital for válida e da própria Cloudflare
   if (process.platform !== 'win32') return true;
@@ -159,36 +179,64 @@ async function pegaCloudflared(vez) {
   if (!win) { try { await roda('cloudflared', ['--version']); return 'cloudflared'; } catch { /* não instalado */ } }
   const arqs = { win32: { x64: 'windows-amd64.exe', ia32: 'windows-386.exe', arm64: 'windows-amd64.exe' }, linux: { x64: 'linux-amd64', arm64: 'linux-arm64', arm: 'linux-arm' } }, nome = arqs[process.platform]?.[process.arch];
   if (!nome) throw new Error('Instale o cloudflared (no Mac: brew install cloudflared) e tente de novo.');
-  net.estado = 'baixando'; const r = await fetch(CF_BASE + 'cloudflared-' + nome); if (!r.ok) throw new Error(`Não deu para baixar o programa da Cloudflare (${r.status}).`);
+  if (net.estado === 'abrindo') net.estado = 'baixando'; const r = await fetch(CF_BASE + 'cloudflared-' + nome); if (!r.ok) throw new Error(`Não deu para baixar o programa da Cloudflare (${r.status}).`);
   const total = Number(r.headers.get('content-length')) || 6e7, partes = []; let n = 0;
   for await (const p of r.body) { if (vez !== vezNet) throw new Error('cancelado'); partes.push(p); n += p.length; net.pct = Math.min(99, Math.round(n / total * 100)); if (n > 2e8) throw new Error('O arquivo baixado é grande demais.'); }
   fs.mkdirSync(CF_DIR, { recursive: true }); const tmp = path.join(CF_DIR, win ? 'baixando.exe' : 'baixando'); fs.writeFileSync(tmp, Buffer.concat(partes), { mode: 0o755 });
   if (!await assinado(tmp)) { fs.rmSync(tmp, { force: true }); throw new Error('O programa baixado não tem a assinatura da Cloudflare, então não foi aberto.'); }
   fs.renameSync(tmp, arq); return arq;
 }
-async function ligaNet() {
-  const vez = ++vezNet; Object.assign(net, { estado: 'abrindo', url: '', erro: '', pct: 0 });
-  try {
-    const exe = await pegaCloudflared(vez); if (vez !== vezNet) return; net.estado = 'abrindo';
-    fs.mkdirSync(CF_DIR, { recursive: true }); const conf = path.join(CF_DIR, 'tunel.yml'); fs.writeFileSync(conf, '# vazio de propósito: o túnel do jogo não usa a configuração de outros túneis\n');
-    const t = tunel = abreProcesso(exe, ['tunnel', '--config', conf, '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-    let url = '', ligado = false, txt = '';
-    t.stderr.on('data', d => { txt = (txt + d).slice(-6000); url ||= (txt.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/) || [''])[0]; ligado ||= /Registered tunnel connection/.test(txt); });
-    t.on('error', e => { if (tunel === t) { tunel = null; Object.assign(net, { estado: 'erro', erro: `O túnel não abriu: ${e.message}` }); } });
-    t.on('exit', () => { if (tunel === t) { tunel = null; Object.assign(net, { estado: 'erro', url: '', erro: 'O túnel fechou. A internet caiu ou a Cloudflare recusou; tente de novo.' }); } });
-    for (let i = 0; i < 90 && !(url && ligado); i++) { await new Promise(r => setTimeout(r, 500)); if (vez !== vezNet || tunel !== t) return; }
-    if (!url || !ligado) { tunel = null; t.kill(); throw new Error('A Cloudflare não respondeu. A rede pode estar bloqueando o túnel; tente de novo ou use o 4G do celular.'); }
-    // nem todo túnel criado fica acessível: só mostra o link depois que a borda da Cloudflare chega de verdade neste servidor.
-    // Pergunta direto à borda, para o Windows não guardar um "não existe" do nome recém-criado.
-    const host = new URL(url).hostname, chega = () => new Promise(ok => { const q = https.get({ host: 'trycloudflare.com', servername: host, path: '/api/sala', headers: { host }, timeout: 5000 }, r => { r.resume(); ok(r.statusCode === 200); }); q.on('timeout', () => q.destroy()); q.on('error', () => ok(false)); });
-    let foi = false;
-    for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 2000)); if (vez !== vezNet || tunel !== t) return; if (foi = await chega()) break; }
-    if (vez !== vezNet || tunel !== t) return;
-    if (!foi) { tunel = null; t.kill(); throw new Error('A Cloudflare criou o link, mas ele não está abrindo agora. Use o convite direto ou tente mais tarde.'); }
-    Object.assign(net, { estado: 'ligado', url }); console.log(`\n  Amigos pela INTERNET: ${url}\n`);
-  } catch (e) { if (vez === vezNet) Object.assign(net, { estado: 'erro', erro: e.message === 'fetch failed' ? 'Sem internet para abrir o túnel.' : e.message }); }
+const espera = ms => new Promise(ok => setTimeout(ok, ms));
+// a melhor ponte viva vira o link: Cloudflare primeiro (servidor no Brasil), depois Pinggy
+function escolhePonte() {
+  const via = ['cloudflare', 'pinggy'].find(k => pontes.get(k)?.url); if (!via) return false;
+  const { url } = pontes.get(via); if (net.url !== url) console.log(`\n  Amigos pela INTERNET: ${url}\n`);
+  Object.assign(net, { estado: 'ligado', url, via, erro: '' }); return true;
 }
-process.on('exit', () => { try { tunel?.kill(); } catch { /* */ } });
+function guardaPonte(nome, t, vez, aoCair) {
+  const p = { t, url: '' }; pontes.set(nome, p); let foi = false;
+  const caiu = () => { if (foi) return; foi = true; if (pontes.get(nome) !== p) return; pontes.delete(nome); if (vez !== vezNet || !p.url) return; if (!escolhePonte()) Object.assign(net, { estado: 'abrindo', url: '', via: '' }); aoCair?.(); };
+  t.on('error', caiu); t.on('exit', caiu); return p;
+}
+async function pontePinggy(vez) {
+  const win = process.platform === 'win32', dir = win ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH') : '', ssh = win ? path.join(dir, 'ssh.exe') : 'ssh';
+  if (win && !fs.existsSync(ssh)) throw new Error('Este Windows não tem o ssh.');
+  // chave descartável, criada neste PC só para o serviço aceitar a entrada; nenhuma chave da pessoa é usada
+  fs.mkdirSync(CF_DIR, { recursive: true }); const chave = path.join(CF_DIR, 'ponte'); if (!fs.existsSync(chave)) await roda(win ? path.join(dir, 'ssh-keygen.exe') : 'ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', '', '-f', chave]);
+  if (vez !== vezNet) return;
+  const t = abreProcesso(ssh, ['-T', '-F', win ? 'NUL' : '/dev/null', '-i', chave, '-o', 'IdentitiesOnly=yes', '-o', 'NumberOfPasswordPrompts=0', '-o', 'StrictHostKeyChecking=accept-new', '-o', `UserKnownHostsFile="${path.join(CF_DIR, 'ponte_hosts')}"`,
+    '-o', 'ExitOnForwardFailure=yes', '-o', 'ConnectTimeout=12', '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=3', '-p', '443', '-R', `0:127.0.0.1:${PORT}`, 'arena@free.pinggy.io'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  t.stdin.on('error', () => {});
+  // passou da hora grátis ou a rede piscou: abre outro link sozinho (o endereço muda)
+  const p = guardaPonte('pinggy', t, vez, async () => { for (let i = 0; i < 5 && vez === vezNet && !pontes.has('pinggy'); i++) { await espera(1500 * 2 ** i); if (vez !== vezNet) return; try { await pontePinggy(vez); return; } catch { /* tenta de novo */ } } if (vez === vezNet && !escolhePonte()) Object.assign(net, { estado: 'erro', erro: 'A internet caiu e o link fechou. Crie outro.' }); });
+  let txt = ''; for (const s of [t.stdout, t.stderr]) s.on('data', d => { txt = (txt + d).slice(-8000); });
+  let url = ''; for (let i = 0; i < 50 && !url; i++) { await espera(400); if (vez !== vezNet) return; if (pontes.get('pinggy') !== p) break; url = (txt.match(/https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.pinggy\.net/) || txt.match(/https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.pinggy(?:-free)?\.(?:link|online)/) || [''])[0]; }
+  if (!url) { if (pontes.get('pinggy') === p) pontes.delete('pinggy'); t.kill(); throw new Error('O Pinggy não respondeu.'); }
+  p.url = url; escolhePonte();
+}
+async function ponteCloudflare(vez) {
+  const exe = await pegaCloudflared(vez); if (vez !== vezNet) return; if (net.estado === 'baixando') net.estado = 'abrindo';
+  fs.mkdirSync(CF_DIR, { recursive: true }); const conf = path.join(CF_DIR, 'tunel.yml'); fs.writeFileSync(conf, '# vazio de propósito: o túnel do jogo não usa a configuração de outros túneis\n');
+  const t = abreProcesso(exe, ['tunnel', '--config', conf, '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }), p = guardaPonte('cloudflare', t, vez);
+  let url = '', ligado = false, txt = '';
+  t.stderr.on('data', d => { txt = (txt + d).slice(-6000); url ||= (txt.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/) || [''])[0]; ligado ||= /Registered tunnel connection/.test(txt); });
+  for (let i = 0; i < 90 && !(url && ligado); i++) { await espera(500); if (vez !== vezNet) return; if (pontes.get('cloudflare') !== p) throw new Error('A Cloudflare recusou o link agora.'); }
+  const desiste = m => { if (pontes.get('cloudflare') === p) pontes.delete('cloudflare'); t.kill(); throw new Error(m); };
+  if (!url || !ligado) desiste('A Cloudflare não respondeu.');
+  // nem todo túnel criado fica acessível: só vira o link depois que a borda da Cloudflare chega de verdade neste servidor.
+  // Pergunta direto à borda, para o Windows não guardar um "não existe" do nome recém-criado. Pode levar vários minutos.
+  const host = new URL(url).hostname, chega = () => new Promise(ok => { const q = https.get({ host: 'trycloudflare.com', servername: host, path: '/api/sala', headers: { host }, timeout: 5000 }, r => { r.resume(); ok(r.statusCode === 200); }); q.on('timeout', () => q.destroy()); q.on('error', () => ok(false)); });
+  for (let i = 0; i < 90; i++) { await espera(i < 15 ? 2000 : 8000); if (vez !== vezNet || pontes.get('cloudflare') !== p) return; if (await chega()) { if (vez === vezNet && pontes.get('cloudflare') === p) { p.url = url; escolhePonte(); } return; } }
+  desiste('A Cloudflare criou o link, mas ele não abriu.');
+}
+async function ligaNet() {
+  const vez = ++vezNet; Object.assign(net, { estado: 'abrindo', url: '', via: '', erro: '', pct: 0 });
+  const r = await Promise.allSettled([pontePinggy(vez), ponteCloudflare(vez)]);
+  if (vez !== vezNet || escolhePonte() || pontes.size) return;
+  const m = r.map(x => (x.reason?.message === 'fetch failed' ? 'Sem internet para baixar o programa da Cloudflare.' : x.reason?.message)).filter(Boolean).join(' ');
+  Object.assign(net, { estado: 'erro', erro: `Não deu para criar o link. ${m} A rede pode estar bloqueando: tente pelo 4G do celular.` });
+}
+process.on('exit', () => { for (const p of pontes.values()) try { p.t.kill(); } catch { /* */ } });
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, () => process.exit(0));
 
 // ---------- WebSocket mínimo (RFC 6455)
@@ -1425,6 +1473,7 @@ function handleConn(rawConn) {
       case 'rc': onReloadCancel(me, m); break;
       case 'ml': onMelee(me, m); break;
       case 'vt': onVote(me, m.i); break;
+      case 'dir': recebeRecado(me, rawConn, m); break;
       case 'time': me.querTime = [1, 2].includes(m.v) ? m.v : 0; if (!me.alive && escolhaTime(me)) me.team = escolhaTime(me); broadcast({ t: 'lob', ...lobby() }); break;
       case 'pronto': me.pronto = !!m.v; broadcast({ t: 'lob', ...lobby() }); confereProntos(); break;
       case 'sala': escolhePartida(me, m); break;
@@ -1542,7 +1591,7 @@ server.on('upgrade', (req, socket) => {
   const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
                `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  const c = new Conn(socket);
+  const c = new Conn(socket); c.fora = deFora(req);
   conns.add(c);
   handleConn(c);
 });

@@ -48,3 +48,23 @@ test('a sala tem limite de conexões', async t => {
   const l = []; for (let i = 0; i < 45; i++) l.push(new Promise(ok => { const w = new WebSocket(`ws://127.0.0.1:${port}`); w.onopen = () => ok(w); w.onerror = () => ok(null); }));
   const r = await Promise.all(l); assert.equal(r.filter(Boolean).length, 39); for (const w of r) w?.close();
 });
+
+test('quem entra pela ponte troca recados com o anfitrião, e só o anfitrião lê', async t => {
+  const { port } = await startServer(t), PINGGY = 'abcde-203-0-113-9.free.pinggy.net', X = { 'x-arena': '1' };
+  assert.deepEqual(JSON.parse((await pede(port, '/api/sala', { headers: { host: PINGGY } })).corpo).codigos, [], 'pelo Pinggy também não vaza o IP');
+  assert.equal((await pede(port, '/api/ponte', { headers: { ...X, host: PINGGY } })).status, 403);
+  assert.equal((await pede(port, '/api/ponte')).status, 403, 'sem o cabeçalho, outro site aberto no navegador não lê');
+  const entra = host => new Promise((ok, no) => {
+    const s = http.request({ host: '127.0.0.1', port, headers: { Host: host, Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13' } });
+    s.on('error', no); s.on('upgrade', (_, k) => { let b = Buffer.alloc(0); k.on('data', d => { b = Buffer.concat([b, d]).subarray(-400000); }); t.after(() => k.destroy());
+      ok({ manda: o => { const p = Buffer.from(JSON.stringify(o)), h = p.length < 126 ? Buffer.from([0x81, 0x80 | p.length, 0, 0, 0, 0]) : Buffer.from([0x81, 0xfe, p.length >> 8, p.length & 255, 0, 0, 0, 0]); k.write(Buffer.concat([h, p])); }, leu: () => b.toString() }); }); s.end();
+  });
+  const zzz = ms => new Promise(r => setTimeout(r, ms)), join = { t: 'join', v: M.PROTO, name: 'Amigo', color: 1, lo: {} }, le = async () => JSON.parse((await pede(port, '/api/ponte', { headers: X })).corpo);
+  const fora = await entra(PINGGY), casa = await entra(`127.0.0.1:${port}`);
+  fora.manda(join); casa.manda({ ...join, name: 'Local' }); await zzz(300);
+  fora.manda({ t: 'dir', c: '' }); casa.manda({ t: 'dir', c: '' }); fora.manda({ t: 'dir', c: 'lixo' }); await zzz(300);
+  const r = await le(); assert.equal(r.length, 1, 'só o pedido válido de quem veio de fora'); assert.equal(r[0].nome, 'Amigo'); assert.deepEqual(await le(), [], 'cada recado é lido uma vez');
+  await new Promise((ok, no) => { const q = http.request({ host: '127.0.0.1', port, path: '/api/ponte', method: 'POST', headers: X }, x => { x.resume(); x.on('end', ok); }); q.on('error', no); q.end(JSON.stringify({ para: r[0].de, c: 'ARENAC.teste' })); });
+  await zzz(200); assert.match(fora.leu(), /ARENAC\.teste/); assert.doesNotMatch(casa.leu(), /ARENAC\.teste/);
+  for (let i = 0; i < 12; i++) fora.manda({ t: 'dir', c: '' }); await zzz(300); assert.ok((await le()).length <= 5, 'pedidos em excesso são ignorados');
+});

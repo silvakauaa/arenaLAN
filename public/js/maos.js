@@ -64,7 +64,9 @@ export const POSES = {
   // mão relaxada, aberta (pegar pente, largar, gesto)
   aberta: P([[8, 6, 18, 12], [6, 0, 16, 12], [8, -6, 18, 14], [10, -12, 22, 16]], [-33, 13, -15, -8]),
   // segurando o pente novo
-  pega: P([[34, 2, 52, 34], [38, 0, 58, 38], [42, -3, 62, 40], [46, -6, 66, 42]], [-30, 8, -26, -24]),
+  pega: P([[20, 2, 56, 36], [22, 0, 60, 38], [24, -3, 62, 40], [28, -6, 64, 42]], [-46, 22, -12, -14]),
+  // cartucho entre o polegar e os dois primeiros dedos
+  cartucho: P([[46, 0, 44, 26], [50, -2, 48, 28], [58, -5, 74, 52], [62, -8, 78, 54]], [-24, 6, -30, -18]),
   // pinça na alavanca/ferrolho
   pinca: P([[30, 0, 58, 44], [52, 0, 86, 70], [56, -4, 88, 70], [60, -8, 90, 70]], [-21, 4, -37, -32]),
   // apoio sob o guarda-mão (mão esquerda): dedos sobem pela lateral, mais abertos que no punho
@@ -80,7 +82,7 @@ export const POSES = {
 };
 
 const TEMPO_DEDO = [1.12, 1, 0.9, 0.8], PONTA = [1, 1, 0.92, 0.82];
-const _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
+const _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 export class Mao {
   constructor(espelha = false) {
     const { ossos, inversas } = esqueleto();
@@ -150,6 +152,8 @@ export class Mao {
     o[14].quaternion.setFromEuler(_e.set(0, t1, 0));
     o[15].quaternion.setFromEuler(_e.set(0, t2, 0));
   }
+  // meio entre as pontas do indicador e do polegar, no espaço da mão: onde vai o que ela segura com os dedos
+  pinca(out) { const m = this.malha; m.updateMatrixWorld(true); _p1.set(0, 0, -CADEIAS[0].L[2] * 0.6).applyMatrix4(this.ossos[3].matrixWorld); _p2.set(0, 0, -CADEIAS[4].L[2] * 0.6).applyMatrix4(this.ossos[15].matrixWorld); return m.worldToLocal(out.addVectors(_p1, _p2).multiplyScalar(0.5)); }
   // osso do indicador (1 = base, 2 = meio, 3 = ponta)
   indicador(k = 2) { return this.ossos[k]; }
 }

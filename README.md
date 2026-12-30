@@ -4,7 +4,7 @@ FPS tático original para jogar em rede local (LAN) pelo navegador — ou como u
 
 - **Modos:** Mata-mata em equipe, Corrida Armada, Dominação, Todos contra todos e Confirmação (em rotação, com votação).
 - **Mapas:** Cais da Garoupa, Feira do Caju, Laje das Pipas, Pátio dos Contêineres e Ladeira do Pelô.
-- **Pela internet:** convite direto entre os PCs (WebRTC) ou link temporário da Cloudflare, sem VPN nem porta no roteador.
+- **Pela internet:** um link temporário (Pinggy ou Cloudflare) que passa sozinho para conexão direta (WebRTC) quando dá, sem VPN nem porta no roteador.
 - **Armas:** 11 com funções diferentes (8 primárias, 2 pistolas e faca), granadas de fragmentação e fumaça.
 - **Acessórios:** mira, cano e carregador, cada um com uma vantagem e uma desvantagem.
 - **Movimento:** correr, corrida tática, agachar, deslizar, deitar, escalar bordas e inclinar.
@@ -26,9 +26,8 @@ npm install
 npm start            # servidor em http://localhost:3000
 ```
 
-**Com amigos fora da sua rede:** no menu, clique em **Jogar pela internet**, mande o convite, receba a resposta do amigo e cole no
-mesmo campo. Os dois precisam do jogo aberto. Para quem não tem o jogo, use **Criar um link** (depende do serviço grátis da Cloudflare,
-sem garantia). Passo a passo em [LEIA-ME.txt](LEIA-ME.txt).
+**Com amigos fora da sua rede:** no menu, clique em **Convidar ou entrar em uma sala** e em **Jogar pela internet**, e mande o link. O amigo abre
+no navegador, sem instalar nada (na primeira vez, clica em "Enter site" no aviso do Pinggy). O link grátis dura 60 minutos. Se falhar, use **Convite por código**.
 
 Argumentos opcionais: `node server.js <porta> <bots> <facil|normal|dificil> --modo=gg --mapa=vila --tempo=300 --tick=30`.
 Modos: `tdm`, `gg` (Corrida Armada), `dom`, `ffa` e `kc`. A dificuldade também aceita `--dificuldade=facil`.
