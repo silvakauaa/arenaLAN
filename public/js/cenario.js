@@ -9,6 +9,7 @@ import { rayBox } from '../shared/map.js';
 import { relevo } from './natureza.js';
 import { RUA, cola, malhaAdesivos, marcaDe } from './rua.js';
 import { CIDADE, pisoCentro } from './cidade.js';
+import { GI, GLSL_GI } from './luzgi.js';
 
 // ---------- Acabamentos: [metros por repetição, desenho]. 204 (0xcc) = cor do vértice sem alteração.
 const T = 512, cinza = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
@@ -83,7 +84,39 @@ function desenhaCamada() {   // pinta o próximo acabamento; falso quando acabou
   if (!desenho) { const cv = document.createElement('canvas'); cv.width = cv.height = T; desenho = { dados: new Uint8Array(T * T * 4 * NOMES.length), g: cv.getContext('2d', { willReadFrequently: true }), i: 0 }; }
   const { dados, g, i } = desenho, k = NOMES[i]; if (!k) return false;
   g.save(); g.globalAlpha = 1; g.fillStyle = cinza(204); g.fillRect(0, 0, T, T); ESTILO[k][1](g, sorteio(k)); dados.set(g.getImageData(0, 0, T, T).data, i * T * T * 4); g.restore();
+  fazFisico(k, i, desenho.dados.subarray(i * T * T * 4, (i + 1) * T * T * 4));
   return ++desenho.i < NOMES.length;
+}
+// Mapa de materiais, uma camada por acabamento: R = altura (parallax), G e B = inclinação, A = desgaste (até a metade ferrugem, dali em diante metal exposto).
+// A altura sai do próprio desenho (rejunte fundo, tijolo alto): [cinza do fundo, cinza do topo]. Sem faixa = liso.
+const TF = 256, ALTURAS = { tijolo: [176, 196], madeira: [130, 192], pedra: [170, 190], telha: [128, 214], ondulado: [168, 218], ripas: [96, 190], grade: [138, 210], ladrilho: [170, 180], concreto: [158, 196], asfalto: [168, 226], terra: [170, 226], reboco: [178, 222], calcada: [186, 214] };
+const GASTO = { ondulado: 0.80, grade: 0.77 };   // metal pintado: a partir de que ruído a tinta lascou
+let fisicos = null, fisTex = null;
+const nuvem = sem => {   // ruído de valor em 4 oitavas que se repete nas bordas
+  const r = sorteio(sem), g = [7, 14, 28, 56].map(n => ({ n, v: Float32Array.from({ length: n * n }, () => r()) })), f = t => t * t * (3 - 2 * t);
+  return (x, y) => { let s = 0, w = 0, a = 1; for (const { n, v } of g) { const X = x * n, Y = y * n, i = Math.floor(X), j = Math.floor(Y), u = f(X - i), q = f(Y - j), I = i % n, J = j % n, I1 = (I + 1) % n, J1 = (J + 1) % n; s += a * ((v[J * n + I] * (1 - u) + v[J * n + I1] * u) * (1 - q) + (v[J1 * n + I] * (1 - u) + v[J1 * n + I1] * u) * q); w += a; a *= 0.8; } return s / w; };
+};
+function fazFisico(k, i, cor) {
+  fisicos ||= new Uint8Array(TF * TF * 4 * NOMES.length); const L = T / TF, h = ALTURAS[k], g = GASTO[k], a = g && nuvem(k + 'metal'), nu = g && new Float32Array(TF * TF), alts = new Float32Array(TF * TF), W = (x, y) => ((y + TF) % TF) * TF + (x + TF) % TF, sm = (x, y, v) => { v = Math.max(0, Math.min(1, (v - x) / (y - x))); return v * v * (3 - 2 * v); };
+  for (let y = 0; y < TF; y++) for (let x = 0; x < TF; x++) {
+    const o = ((i * TF + y) * TF + x) * 4; let v = 0; for (let q = 0; q < L; q++) for (let w = 0; w < L; w++) v += cor[((y * L + q) * T + x * L + w) * 4 + 1];
+    const alt = h ? sm(h[0], h[1], v / L / L) : 1; alts[y * TF + x] = alt; fisicos[o] = alt * 255;
+    if (g) { nu[y * TF + x] = sm(g - 0.02, g + 0.02, a(x / TF, y / TF) * 1.18 + (alt - 0.5) * 0.10); }
+  }
+  for (let y = 0; y < TF; y++) for (let x = 0; x < TF; x++) { const o = ((i * TF + y) * TF + x) * 4; fisicos[o + 1] = 128 + (alts[W(x + 1, y)] - alts[W(x - 1, y)]) * 0.75 * 127; fisicos[o + 2] = 128 + (alts[W(x, y + 1)] - alts[W(x, y - 1)]) * 0.75 * 127; }
+  // ferrugem: contorna a lasca e escorre para baixo dela
+  if (g) {
+    const tmp = new Float32Array(TF * TF), falha = nuvem(k + 'escorre');
+    for (let y = 0; y < TF; y++) for (let x = 0; x < TF; x++) {   // halo redondo em volta + escorrido que some aos poucos, mais comprido em umas colunas do que em outras
+      let v = 0; for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const d = Math.hypot(a, b); if (d < 4.5) v = Math.max(v, nu[W(x + a, y + b)] * (1 - d / 4.8)); }
+      const L = 6 + 34 * sm(0.45, 0.7, falha(x / TF, 0.5)); for (let q = 0; q < L; q++) v = Math.max(v, nu[W(x, y + q)] * (1 - q / L) ** 1.4 * 0.7); tmp[y * TF + x] = v;
+    }
+    for (let y = 0; y < TF; y++) for (let x = 0; x < TF; x++) { let s = 0, m = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const w = (2 - Math.abs(a)) * (2 - Math.abs(b)) / 16, c = W(x + a, y + b); s += tmp[c] * w; m += nu[c] * w; } const o = ((i * TF + y) * TF + x) * 4; fisicos[o + 3] = Math.min(1, s * 0.5 + m * 0.5) * 255; }
+  }
+}
+function texturaFisica() {
+  if (fisTex) return fisTex; texturaCamadas(); const t = fisTex = new THREE.DataArrayTexture(fisicos, TF, TF, NOMES.length);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 // aos poucos, enquanto a placa de vídeo prepara os shaders, para a página não congelar
 export async function preparaCamadas() { while (desenhaCamada()) await new Promise(r => setTimeout(r)); }
@@ -98,6 +131,10 @@ function texturaCamadas() {
 // Pintura do cenário: luz difusa simples (barata em vídeo integrado), com a oclusão de cada vértice tingindo a sombra de quente.
 // No Alto e no Ultra o material é PBR: brilho do sol por GGX e reflexo do céu por Fresnel, sem mapa de ambiente (era o mais caro). Cada acabamento tem rugosidade, metal e relevo próprios [rugosidade, metal, altura em m].
 const FISICO = { liso: [0.62, 0, 0], tijolo: [0.88, 0, 0.010], madeira: [0.6, 0, 0.006], pedra: [0.72, 0, 0.012], calcada: [0.5, 0, 0.003], telha: [0.7, 0, 0.012], reboco: [0.92, 0, 0.004], azulejo: [0.16, 0, 0.002], ladrilho: [0.42, 0, 0.004], concreto: [0.85, 0, 0.005], asfalto: [0.9, 0, 0.006], terra: [0.97, 0, 0.012], ondulado: [0.42, 0.45, 0.010], ripas: [0.65, 0, 0.008] };
+// no Médio só o metal exposto brilha: reflexo do céu e do sol sem a conta inteira do PBR
+const METAL = `
+        if (metalP > 0.02) { vec3 v = normalize(vViewPosition), r = (vec4(reflect(-v, normal), 0.0) * viewMatrix).xyz; vec3 ceu = mix(vec3(0.50, 0.42, 0.34), mix(vec3(0.95, 0.90, 0.82), vec3(0.40, 0.68, 0.92), smoothstep(0.05, 0.7, r.y)), smoothstep(-0.2, 0.15, r.y));
+          reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, reflectedLight.directDiffuse * (0.45 + 9.0 * pow(max(dot(r, solMundo), 0.0), 24.0)) + ceu * diffuseColor.rgb * vOc * 0.55, metalP); }`;
 const BRILHO = `
         { vec3 v = normalize(vViewPosition), l = normalize((viewMatrix * vec4(solMundo, 0.0)).xyz), h = normalize(v + l); float nv = max(dot(normal, v), 0.02), nh = max(dot(normal, h), 0.0);
           float ru = clamp(fis.x + (0.7 - tomP) * 0.25, 0.10, 1.0), a2 = pow(ru, 4.0), q = nh * nh * (a2 - 1.0) + 1.0; vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, fis.y);
@@ -106,30 +143,55 @@ const BRILHO = `
           vec3 ceu = mix(vec3(0.80, 0.70, 0.58), mix(vec3(0.95, 0.90, 0.82), vec3(0.40, 0.68, 0.92), smoothstep(0.05, 0.7, r.y)), smoothstep(-0.25, 0.1, r.y));
           vec3 Fc = f0 + (max(vec3(1.0 - ru), f0) - f0) * pow(1.0 - nv, 5.0);
           reflectedLight.directDiffuse *= 1.0 - fis.y * 0.6; reflectedLight.directDiffuse += min(luz * F * a2 / (q * q) * 0.25 / max(nv, 0.25), vec3(4.0)) + ceu * Fc * (0.25 + 0.75 * liso) * vOc * vOc; }`;
-let matCen = null, pbr = false;
-export function usaPBR(v) { pbr = v; }
+// Relevo de verdade por parallax (displacement no pixel): quanto cada acabamento afunda, em metros
+const FUNDO = { tijolo: 0.026, madeira: 0.010, pedra: 0.032, telha: 0.045, ondulado: 0.036, ripas: 0.030, grade: 0.030, ladrilho: 0.007, concreto: 0.012, asfalto: 0.006, terra: 0.014, reboco: 0.004, calcada: 0.003 };
+export const RELEVO = { relOn: { value: 1 }, relAlc: { value: 14 } };
+let matCen = null, pbr = false, passos = 0;
+export function usaPBR(v, n = 0) { pbr = v; passos = n; }
 export function materialCenario() {
   if (matCen) return matCen;
   matCen = new THREE.MeshLambertMaterial({ vertexColors: true });
   matCen.onBeforeCompile = s => {
     s.uniforms.camadas = { value: texturaCamadas() };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 pint; varying vec3 vPint; varying float vOc;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPint = pint.xyz; vOc = pint.w;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray camadas; varying vec3 vPint; varying float vOc;')
-      .replace('#include <map_fragment>', 'diffuseColor.rgb *= texture(camadas, vec3(vPint.xy, floor(vPint.z + 0.5))).rgb * 1.25;')
-      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= mix(vec3(0.52, 0.42, 0.40), vec3(1.0), vOc);
-        reflectedLight.directDiffuse *= 0.72 + 0.28 * vOc;${pbr ? BRILHO : ''}`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 pint; varying vec3 vPint, vMundo; varying float vOc;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPint = pint.xyz; vOc = pint.w; vMundo = (modelMatrix * vec4(position, 1.0)).xyz;');
+    Object.assign(s.uniforms, GI, RELEVO, { fisTex: { value: texturaFisica() }, solMundo: { value: new THREE.Vector3(-0.42, 0.62, 0.56).normalize() },
+      fundo: { value: NOMES.map(n => new THREE.Vector3(FUNDO[n] || 0, ESTILO[n][0], GASTO[n] ? 1 : 0)) } });
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      precision highp sampler2DArray; uniform sampler2DArray camadas, fisTex; uniform vec3 fundo[${NOMES.length}]; uniform vec3 solMundo; uniform float relOn, relAlc; varying vec3 vPint, vMundo; varying float vOc; ${GLSL_GI}
+      vec3 relN; float relS, relH;`)
+      .replace('#include <map_fragment>', `
+      { float cam = floor(vPint.z + 0.5); int ci = int(cam); vec2 uvR = vPint.xy, dx = dFdx(uvR), dy = dFdy(uvR); vec3 fd = fundo[ci], tinta = texture(camadas, vec3(uvR, cam)).rgb;
+        vec3 vM = vMundo - cameraPosition, gN = normalize(cross(dFdx(vMundo), dFdy(vMundo))), aN = abs(gN); float dV = length(vM), perto = relOn * smoothstep(relAlc, relAlc * 0.5, dV); if (dot(gN, vM) > 0.0) gN = -gN; perto *= smoothstep(0.06, 0.30, -dot(gN, vM) / dV);
+        bool eX = aN.x >= aN.y && aN.x >= aN.z, eY = !eX && aN.y >= aN.z; vec2 vt = eX ? vM.zy : eY ? vM.xz : vM.xy; float vn = max(abs(eX ? vM.x : eY ? vM.y : vM.z), dV * 0.2);
+        relN = vec3(0.0); relS = 1.0; relH = 1.0; metalP = ferrugem = 0.0;
+        if (fd.x > 0.0 && perto > 0.0) {
+          ${passos ? `vec2 P = vt / vn * fd.x / fd.y * perto; float st = 1.0 / float(${passos}), t = 0.0, nivel = max(0.0, log2(max(length(dx), length(dy)) * ${TF}.0)), fu = 1.0 - textureLod(fisTex, vec3(uvR, cam), nivel).r, an = fu;
+          for (int i = 0; i < ${passos}; i++) { if (t >= fu) break; t += st; an = fu; fu = 1.0 - textureLod(fisTex, vec3(uvR + P * t, cam), nivel).r; }
+          { float a = max(t - fu, 0.0), b = max(an - (t - st), 0.0); t = max(0.0, t - st * a / max(a + b, 1e-4)); } uvR += P * t;` : ''}
+          // inclinação da altura vira a direção da superfície
+          const float E = 1.5 / ${TF}.0; vec3 fi = textureGrad(fisTex, vec3(uvR, cam), dx, dy).rgb; float h0 = fi.r;
+          vec2 g = clamp((fi.gb * 255.0 - 128.0) / 127.0 * fd.x / (E * fd.y), -1.4, 1.4) * perto; relH = mix(1.0, h0, perto);
+          relN = eX ? vec3(0.0, g.y, g.x) : eY ? vec3(g.x, 0.0, g.y) : vec3(g, 0.0);
+          ${passos > 8 ? `// o relevo faz sombra em si mesmo
+          float ns = dot(gN, solMundo); if (ns > 0.02) { vec2 S = (eX ? solMundo.zy : eY ? solMundo.xz : solMundo.xy) / max(ns, 0.25) * fd.x / fd.y; float s = 0.0; for (int i = 1; i <= 4; i++) { float a = float(i) * 0.25 * (1.0 - h0); s = max(s, textureLod(fisTex, vec3(uvR + S * a, cam), nivel).r - h0 - a - 0.05); } relS = 1.0 - smoothstep(0.0, 0.22, s) * 0.75 * perto; }` : ''}
+          tinta = textureGrad(camadas, vec3(uvR, cam), dx, dy).rgb;
+        }
+        diffuseColor.rgb *= tinta * 1.25;
+        if (fd.z > 0.0) { float w = textureGrad(fisTex, vec3(uvR * 0.47, cam), dx * 0.47, dy * 0.47).a; metalP = smoothstep(0.55, 0.92, w); ferrugem = min(w * 2.0, 1.0) * (1.0 - metalP); }   /* em escala maior: não repete a cada onda */ }`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.078, 0.032), ferrugem * 0.72); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.235, 0.25, 0.275), metalP * 0.9);')
+      .replace('vec3 relN; float relS, relH;', 'vec3 relN; float relS, relH, metalP, ferrugem;')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal - (viewMatrix * vec4(relN, 0.0)).xyz);')
+      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= mix(vec3(0.52, 0.42, 0.40), vec3(1.0), vOc) * (0.72 + 0.28 * relH);
+        reflectedLight.directDiffuse *= (0.72 + 0.28 * vOc) * relS; reflectedLight.indirectDiffuse = giSoma(reflectedLight.indirectDiffuse, diffuseColor.rgb, vMundo, (vec4(normal, 0.0) * viewMatrix).xyz);${pbr ? BRILHO : METAL}`);
     if (!pbr) return;
     s.uniforms.fisico = { value: NOMES.map(n => new THREE.Vector3(...(FISICO[n] || [0.75, 0, 0.004]))) };
-    s.uniforms.solMundo = { value: new THREE.Vector3(-0.42, 0.62, 0.56).normalize() };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 fisico[${NOMES.length}], solMundo; vec3 fis; float tomP;`)
-      .replace('* 1.25;', '* 1.25; fis = fisico[int(floor(vPint.z + 0.5))]; tomP = dot(diffuseColor.rgb, vec3(0.3333));')
-      .replace('#include <normal_fragment_maps>', `if (fis.z > 0.0 && vViewPosition.z < 26.0) {   // relevo tirado do próprio desenho: rejunte fundo, tijolo alto
-        vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
-        vec2 dh = clamp(vec2(dFdx(tomP), dFdy(tomP)), -0.25, 0.25) * fis.z * 2.5 * smoothstep(26.0, 6.0, vViewPosition.z);
-        normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 fisico[${NOMES.length}]; vec3 fis; float tomP;`)
+      .replace('#include <normal_fragment_maps>', '')
+      .replace('normal = normalize(normal - ', `fis = fisico[int(floor(vPint.z + 0.5))]; tomP = dot(diffuseColor.rgb, vec3(0.3333)); fis.x = mix(mix(fis.x, 0.95, ferrugem), 0.28, metalP); fis.y = mix(fis.y * (1.0 - ferrugem), 0.92, metalP);
+        normal = normalize(normal - `);
   };
-  matCen.customProgramCacheKey = () => 'cenario' + pbr;
+  matCen.customProgramCacheKey = () => 'cenario' + pbr + passos;
   return matCen;
 }
 

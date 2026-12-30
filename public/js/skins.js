@@ -342,7 +342,7 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying float vZona; uniform vec4 pal[10]; uniform vec2 ma[10]; uniform float tempo, brilho, anima, aroForca, clarao, vfx, trama, gasto; uniform vec3 base, aro, cB, cC, cFx; uniform float ruidoE; varying vec3 vMolde;
       ${RUIDO}
-      vec3 luzPropria = vec3(0.0); float quinaG = 0.0, poroG = 0.0;
+      vec3 luzPropria = vec3(0.0); float quinaG = 0.0, poroG = 0.0, acoG = 0.0;
       float longeT() { return smoothstep(6.0, 18.0, length(vViewPosition)); }   // cor do time: discreta de perto, para a skin aparecer, e cheia de longe`)
       .replace('#include <map_fragment>', `
       int zi = int(vZona + 0.5); vec4 pz = pal[zi];
@@ -425,11 +425,13 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
         quinaG = smoothstep(90.0, 330.0, curvaG) * (0.35 + 0.65 * mancha) * saturate(2.2 - passoG);
         if (zi == 4) { float q = max(sin((qG.y + qG.z) * 2.1), sin((qG.y - qG.z) * 2.1)); diffuseColor.rgb *= 1.0 + 0.3 * q * pertoG; quinaG *= 0.25; }
         diffuseColor.rgb *= 1.0 + 0.05 * poroG + 0.07 * (mancha - 0.5);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.7 + 0.035, quinaG * 0.6);
+        // mapa de metal: onde a mão e o coldre gastam a tinta (quinas e riscos finos) aparece o aço
+        if (zi == 0 || ma[zi].y > 0.3) { float ri = smoothstep(0.74, 0.86, snoise(vec3(qG.y * 5.0 + qG.x * 3.0, qG.z * 0.55, qG.x * 4.0)) * 0.5 + 0.5) * smoothstep(0.55, 0.8, mancha) * pertoG; acoG = clamp(smoothstep(0.42, 0.85, quinaG) + ri * 0.55, 0.0, 1.0); }
+        diffuseColor.rgb = mix(mix(diffuseColor.rgb, diffuseColor.rgb * 1.7 + 0.035, quinaG * 0.6), vec3(0.60, 0.61, 0.64), acoG * 0.6);
       }
       diffuseColor.rgb *= trama > 0.5 && zi == 7 ? mix(vec3(1.0), vec3(0.66, 0.46, 0.40), smoothstep(0.25, 1.0, sombraZ) * 0.32) : vec3(1.0 - 0.72 * sombraZ);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(ma[zi].x - quinaG * 0.18 + poroG * 0.07, 0.06, 1.0); if (trama > 0.5) roughnessFactor = clamp(roughnessFactor + 0.12 * snoise(vMolde * 420.0), 0.08, 1.0);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = ma[zi].y;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(ma[zi].y, 0.96, acoG * 0.85); roughnessFactor = mix(roughnessFactor, 0.30, acoG * 0.7);')
       .replace('#include <opaque_fragment>', `
       outgoingLight += luzPropria;
       if (vfx > 0.5 && zi == 0) {

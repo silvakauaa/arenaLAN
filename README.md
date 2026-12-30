@@ -41,6 +41,8 @@ npm run build        # gera dist/ArenaLAN.exe (Node Single Executable Applicatio
 
 Todo arquivo de `public/` é embutido automaticamente.
 
+Mexeu na geometria de um mapa? Rode `npm run luz` (uns 15 s): recalcula a luz que rebate nas paredes, guardada em `public/assets/luz`. O teste acusa se ficou velha.
+
 Mexeu em material, luz ou efeito? Rode `npm run shaders` antes: regrava a lista que prepara os gráficos em paralelo na primeira visita.
 Se a lista ficar velha nada quebra, só carrega mais devagar.
 

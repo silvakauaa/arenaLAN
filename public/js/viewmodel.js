@@ -17,6 +17,8 @@ import { PEGADAS } from './pegadas.js';
 import { monotona } from './facas.js';
 import { corteFaca, passoVfx, rastroGiro } from './vfx.js';
 import { montaGranada } from './granada.js';
+import { Clarao } from './clarao.js';
+import { Mola, COICE } from './coice.js';
 
 export const VM = { root: new THREE.Group(), guns: new Map(), cur: -1, flash: null, flashT: 0, cabeca: { x: 0, y: 0, z: 0 } };   // cabeca: giro que as animações pedem à câmera
 // arremesso da granada, em segundos desde a tecla: pino, saída da mão, arma de volta e fim da animação
@@ -29,19 +31,9 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const maoD = new Mao(false), maoE = new Mao(true);
 const geos = {}, geo = (k, fn) => (geos[k] ||= fn());
 
-// clarão: estrela desenhada por código
-const texClarao = (() => {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64);
-  for (let i = 0; i < 6; i++) {
-    const L = i % 2 ? 34 : 60, w = i % 2 ? 9 : 12; g.save(); g.rotate(i / 6 * 6.283 + (i % 2 ? 0.2 : 0));
-    const gr = g.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, 'rgba(255,214,120,1)'); gr.addColorStop(0.6, 'rgba(255,150,50,.75)'); gr.addColorStop(1, 'rgba(255,110,30,0)');
-    g.fillStyle = gr; g.beginPath(); g.moveTo(0, -w); g.quadraticCurveTo(L * 0.5, -w * 0.5, L, 0); g.quadraticCurveTo(L * 0.5, w * 0.5, 0, w); g.fill(); g.restore();
-  }
-  const r = g.createRadialGradient(0, 0, 0, 0, 0, 30); r.addColorStop(0, '#fff'); r.addColorStop(0.4, 'rgba(255,240,190,.95)'); r.addColorStop(1, 'rgba(255,170,60,0)'); g.fillStyle = r; g.fillRect(-64, -64, 128, 128);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-})();
-VM.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: texClarao, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
-VM.flash.visible = false; VM.flash.scale.setScalar(0.2);
+// clarão do cano (clarao.js)
+VM.flash = new Clarao(0.31);
+const luzTiro = new THREE.PointLight(0xffb066, 0, 1.6, 1.6); VM.root.add(luzTiro);   // o tiro ilumina a arma e as mãos
 
 // ---------- Montagem
 function vesteBracos(sk) {
@@ -180,25 +172,25 @@ export function showWeapon(i) {
 }
 
 // ---------- Molas: x = valor, v = velocidade; k = rigidez, c = amortecimento
-class Mola { constructor(k, c) { this.k = k; this.c = c; this.x = this.v = 0; }
-  passo(dt, alvo = 0) { const n = Math.ceil(dt / 0.006), h = dt / n; for (let i = 0; i < n; i++) { this.v += (-this.k * (this.x - alvo) - this.c * this.v) * h; this.x += this.v * h; } return this.x; } }
 // balanço do mouse e do passo lateral: molas um pouco abaixo do amortecimento crítico (passam do ponto e voltam, dá peso)
 const MS = { x: new Mola(150, 15), y: new Mola(150, 15), lado: new Mola(90, 13), ar: new Mola(70, 11) };
 // cotovelos e pulso: chegam depois da arma e balançam; é o que separa a mão do antebraço em vez de tudo andar num bloco só
 const CO = { x: new Mola(120, 11), y: new Mola(110, 10), z: new Mola(150, 14) }, PU = { x: new Mola(190, 15), y: new Mola(170, 14), z: new Mola(180, 14) }, _pa = V(), _va = V(), _hq = new THREE.Quaternion(), _h0 = new THREE.Matrix4(), _h1 = new THREE.Matrix4(), _um = V(1, 1, 1);
 const M = { z: new Mola(420, 26), rx: new Mola(300, 20), ry: new Mola(260, 19), rz: new Mola(210, 15), y: new Mola(240, 20), chao: new Mola(170, 17) };
-const E = { sx: 0, sy: 0, bob: 0, corre: 0, inc: 0, baixa: 0, desliza: 0, bomba: 0, bombaT: 0.5, k: 0, fer: 0, ultimaR: -1 };
-// personalidade do coice por arma: [para trás, sobe o cano, torce, solavanco]
-const COICE = { fuzil: [1, 1, 1], smg: [0.65, 0.6, 1.3], compacta: [0.5, 0.5, 1.5], metralhadora: [1.25, 0.8, 1.2], rajada: [0.9, 0.9, 0.6], escopeta: [2.6, 2.6, 1.6], dmr: [1.8, 1.7, 0.8], sniper: [2.9, 2.4, 1], pistola: [0.9, 2.2, 0.8], revolver: [1.5, 4, 1.2], faca: [0, 0, 0] };
+// cotovelos no coice: o direito vai para trás e abre, o esquerdo cede para baixo; rajada: quanto tempo o dedo está no gatilho
+const KD = { x: new Mola(130, 12), y: new Mola(120, 11), z: new Mola(150, 13) }, KE = { x: new Mola(115, 11), y: new Mola(105, 10), z: new Mola(140, 12) };
+const E = { rajada: 0, sx: 0, sy: 0, bob: 0, corre: 0, inc: 0, baixa: 0, desliza: 0, bomba: 0, bombaT: 0.5, k: 0, fer: 0, ultimaR: -1 };
 export function vmKick(W) {
   const [a, b, c] = COICE[W.id] || COICE.fuzil, r = () => rand(0.82, 1.18);
   M.z.v += 1.05 * a * r(); M.rx.v += 0.95 * b * r(); M.ry.v += rand(-0.5, 0.5) * c; M.rz.v += (rand(-1, 1) + 0.35) * 0.85 * c; M.y.v += 0.1 * b;
-  E.fer = 0.07;
+  E.fer = 0.07; E.rajada = Math.min(1, E.rajada + 0.14 + 0.05 * a);
+  KD.z.v += 0.85 * a * r(); KD.x.v += rand(0.1, 0.45) * a; KD.y.v += rand(-0.35, 0.1) * b; KE.z.v += 0.5 * a * r(); KE.x.v += rand(-0.4, 0.15) * c; KE.y.v -= rand(0.1, 0.45) * a;
+  PU.x.v += 0.5 * b * r(); PU.z.v += rand(-0.7, 0.7) * c;
   if (W.id === 'escopeta') E.bomba = E.bombaT = 0.5; if (W.id === 'sniper') E.bomba = E.bombaT = 0.8; if (W.id === 'revolver') E.tambA = (E.tambA || 0) + 1.0472;
 }
 export function muzzleFlash() {
   const abafa = FP.arma?.userData.abafado;
-  VM.flashT = abafa ? 0.022 : 0.042; VM.flash.visible = true; VM.flash.material.rotation = rand(0, 6.28); VM.flash.scale.setScalar(abafa ? 0.07 : rand(0.17, 0.27)); VM.flash.material.opacity = abafa ? 0.5 : 1;
+  VM.flash.acende(WEAPONS[VM.cur]?.id, CAMOS[FP.camo]?.tiro, !!abafa); VM.flashT = VM.flash.dur; luzTiro.userData.pico = abafa ? 0 : 2.6 * (COICE[WEAPONS[VM.cur]?.id]?.[0] > 2 ? 1.6 : 1);
 }
 
 // ---------- Quadros-chave: [[t, valores...], ...] com transição suave
@@ -378,8 +370,8 @@ export function updateViewmodel(dt, s, time) {
   const corte = houveCorte(s);
   const u = g.userData, W = WEAPONS[VM.cur], ads = suave(clamp(s.ads, 0, 1)), hip = 1 - ads;
   VM.root.visible = s.visible && !s.scoped;
-  if (VM.flashT > 0) { VM.flashT -= dt; if (VM.flashT <= 0) VM.flash.visible = false; }
-  const luz = VM.flashT > 0 && !u.abafado ? 0.16 : 0; FP.matBraco.userData.u.clarao.value = luz * 0.8; for (const m of u.mats) if (m.userData.u) m.userData.u.clarao.value = luz * 0.6;
+  VM.flash.passo(dt); if (VM.flashT > 0) VM.flashT -= dt; { const k = clamp(VM.flashT / VM.flash.dur, 0, 1); luzTiro.intensity = k * (luzTiro.userData.pico || 0); if (k > 0) { VM.flash.updateWorldMatrix(true, false); VM.root.worldToLocal(luzTiro.position.setFromMatrixPosition(VM.flash.matrixWorld)); luzTiro.position.z -= 0.02; luzTiro.position.y += 0.05; } }
+  const luz = VM.flashT > 0 && !u.abafado ? 0.05 : 0; FP.matBraco.userData.u.clarao.value = luz * 0.8; for (const m of u.mats) if (m.userData.u) m.userData.u.clarao.value = luz * 0.6;
   // atraso em relação ao mouse, passo, corrida
   const pesoArma = W.id === 'faca' ? 0.7 : W.slot === 0 ? 1 : 0.8;   // fuzil arrasta mais que pistola e faca
   E.sx = MS.x.passo(dt, clamp(-s.lookDX * 0.0033 * pesoArma, -0.115, 0.115)); E.sy = MS.y.passo(dt, clamp(s.lookDY * 0.003 * pesoArma, -0.1, 0.1));
@@ -388,6 +380,10 @@ export function updateViewmodel(dt, s, time) {
   const amp = (s.ground && !s.slide ? Math.min(1, s.speed / 5.4) : 0) * (0.08 + 0.92 * hip); E.amp = damp(E.amp || 0, amp, 9, dt);
   E.corre = damp(E.corre, s.sprint, 13, dt); E.inc = damp(E.inc, s.lean, 10, dt); E.desliza = damp(E.desliza, s.slide ? 1 : 0, 11, dt); E.baixa = damp(E.baixa, s.baixa ? 1 : 0, 14, dt);
   if (s.land) M.chao.v -= s.land * 9;
+  if (E.rajada > 0) {   // rajada longa: a arma fica viva na mão, puxando devagar para os lados
+    E.rajada = Math.max(0, E.rajada - dt * 1.5); const q = E.rajada * Math.min(dt, 0.05), n = (a, b) => Math.sin(time * a) * 0.6 + Math.sin(time * b + 1.7) * 0.4;
+    M.ry.v += n(11.3, 17.9) * q * 3.2; M.rz.v += n(9.1, 14.7) * q * 3.6; KD.y.v += n(12.7, 19.3) * q * 3; KE.x.v += n(10.1, 16.1) * q * 3;
+  }
   const kz = M.z.passo(dt), krx = M.rx.passo(dt), kry = M.ry.passo(dt), krz = M.rz.passo(dt), ky = M.y.passo(dt), ch = M.chao.passo(dt);
   const rec = s.reload >= 0; const propria = RECARGA[W.id]; VMid = W.id; curva(rec ? (propria ? propria[0] : s.reloadEmpty ? POSE_VAZIA : POSE_TATICA) : s.inspect >= 0 ? INSPECOES[W.id] || INSPECAO : POSE_TATICA, rec ? s.reload : s.inspect >= 0 ? s.inspect : 0, pose);
   const rk = rec ? 1 - ads * 0.5 : hip;
@@ -567,9 +563,9 @@ export function updateViewmodel(dt, s, time) {
   if (u.pingente) balanca(u.pingente, dt, kz, krz);
   arruma(); if (VM.root.visible) efeitoArma(vmScene, g, CAMOS[faca ? FP.facaCm : FP.camo], dt, ads);
   passoVfx(dt); if (u.auraFx) u.auraFx.visible = ads < 0.3;   // a aura some ao mirar (não atrapalha a visão)
-  const cx = clamp((CO.x.passo(dt, _p.x) - _p.x) * 1.5, -0.12, 0.12), cy = clamp((CO.y.passo(dt, _p.y) - _p.y) * 1.5, -0.12, 0.12), cz = clamp((CO.z.passo(dt, _p.z) - _p.z) * 1.2, -0.1, 0.1), gira = E.sx * 0.5 * hip, vivo = 0.25 + 0.75 * hip;
-  poeBraco(FP.bracoD, FP.dir, PUNHO_D, _p.x + 0.12 + c * 0.05 + (cx + gira + b1 * 0.03 * c * E.amp) * vivo, _p.y - 0.2 + (cy - b2 * 0.02 * E.amp) * vivo, _p.z + 0.46 + cz * vivo, faca ? 0.12 + 0.5 * Math.min(1, Math.abs(mlG) + armaG + estocaG) : 0.3); FP.bracoD.scale.z = FP.bracoE.scale.z = faca ? 1.3 : 1;
-  if (FP.esq.visible) poeBraco(FP.bracoE, FP.esq, PUNHO_E, -0.24 + _p.x * 0.4 + (cx + gira + b1 * 0.04 * c * E.amp) * vivo, -0.42 + ads * 0.02 + (cy + b2 * 0.02 * E.amp) * vivo, -0.06 + cz * vivo, gemeas ? 0.12 + 0.5 * Math.min(1, Math.abs(mlG) + armaG + estocaG) : u.pistola && !rec && !pl ? 0.3 : 0.55 + 0.15 * (novo ? 1 : 0) + 0.65 * Math.max(pl, rec && !novo ? 1 : 0));
+  const cx = clamp((CO.x.passo(dt, _p.x) - _p.x) * 1.5, -0.12, 0.12), cy = clamp((CO.y.passo(dt, _p.y) - _p.y) * 1.5, -0.12, 0.12), cz = clamp((CO.z.passo(dt, _p.z) - _p.z) * 1.2, -0.1, 0.1), gira = E.sx * 0.5 * hip, vivo = 0.25 + 0.75 * hip, lim = (m, a) => clamp(m.passo(dt), -a, a), dx = lim(KD.x, 0.07), dy = lim(KD.y, 0.07), dz = lim(KD.z, 0.1), ex = lim(KE.x, 0.06), ey = lim(KE.y, 0.07), ez = lim(KE.z, 0.08);
+  poeBraco(FP.bracoD, FP.dir, PUNHO_D, dx + _p.x + 0.12 + c * 0.05 + (cx + gira + b1 * 0.03 * c * E.amp) * vivo, dy + _p.y - 0.2 + (cy - b2 * 0.02 * E.amp) * vivo, dz + _p.z + 0.46 + cz * vivo, faca ? 0.12 + 0.5 * Math.min(1, Math.abs(mlG) + armaG + estocaG) : 0.3); FP.bracoD.scale.z = FP.bracoE.scale.z = faca ? 1.3 : 1;
+  if (FP.esq.visible) poeBraco(FP.bracoE, FP.esq, PUNHO_E, ex - 0.24 + _p.x * 0.4 + (cx + gira + b1 * 0.04 * c * E.amp) * vivo, ey - 0.42 + ads * 0.02 + (cy + b2 * 0.02 * E.amp) * vivo, ez - 0.06 + cz * vivo, gemeas ? 0.12 + 0.5 * Math.min(1, Math.abs(mlG) + armaG + estocaG) : u.pistola && !rec && !pl ? 0.3 : 0.55 + 0.15 * (novo ? 1 : 0) + 0.65 * Math.max(pl, rec && !novo ? 1 : 0));
   // a cabeça acompanha o gesto: recarga, inspeção e arremesso mexem de leve a câmera
   const cb = VM.cabeca, kc = rec ? 0.05 : 0.03; cb.x = damp(cb.x, cab[0] + pose[3] * rk * kc * 0.6 + baixo * -0.012, 16, dt); cb.y = damp(cb.y, cab[1] + pose[4] * rk * kc * 0.4, 16, dt); cb.z = damp(cb.z, cab[2] + pose[5] * rk * kc, 16, dt);
   vmCamera.fov = lerp(61, W.scope ? 38 : u.luneta ? 46 : 45, ads);

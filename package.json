@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "shaders": "node ferramentas/shaders.mjs",
+    "luz": "node ferramentas/luz.mjs",
     "build": "node build-exe.js",
     "test": "node --test --test-concurrency=4 \"testes/*.test.js\""
   },

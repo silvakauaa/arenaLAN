@@ -9,6 +9,10 @@ import { montarCenario, geografia, usaPBR } from './cenario.js';
 import { montaNatureza } from './natureza.js';
 import { GLSL_CEU, criaNuvens } from './ceu.js';
 import { TEMPO } from './skins.js';
+import { carregaLuz, liga, luzEm } from './luzgi.js';
+import { RELEVO } from './cenario.js';
+import { temFumo, passaFumo, limpaFumo } from './fumo.js';
+import { gradacaoDoMapa } from './gradacao.js';
 
 const P = preset();
 const POS = S.preset === 'alto' || S.preset === 'ultra';   // sombra mais macia e suavização dentro do pós
@@ -74,7 +78,7 @@ let algodao;
 let nuvensVol = null;
 const AR = { tempo: TEMPO, sol: SUN_DIR, tela: { value: 1080 } }, RICO = S.preset !== 'baixo';
 let natureza = null;
-usaPBR(POS);
+usaPBR(POS, { baixo: 0, medio: 4, alto: 9, ultra: 16 }[S.preset]); RELEVO.relAlc.value = { baixo: 6, medio: 7.5, alto: 14, ultra: 20 }[S.preset];
 scene.add(new THREE.HemisphereLight(0xc6ddff, 0xe6c8a6, 2.75));
 const sun = new THREE.DirectionalLight(0xffe0b4, 2.75);
 sun.castShadow = P.shadows > 0;
@@ -83,7 +87,7 @@ sun.shadow.mapSize.set(SOMBRA, SOMBRA);
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.intensity = 0.9;
 scene.add(sun, sun.target);
 // luzes da cena da arma: principal quente por cima do ombro, contraluz azulada para recortar o volume
-vmScene.add(new THREE.HemisphereLight(0xd6e6fa, 0xc9a684, 1.7));
+const vmCeu = new THREE.HemisphereLight(0xd6e6fa, 0xc9a684, 1.7); vmScene.add(vmCeu);
 const vmSol = new THREE.DirectionalLight(0xffe6c0, 2.5), vmContra = new THREE.DirectionalLight(0xa9cdf5, 1.1);
 vmSol.position.set(-0.6, 1, 0.75); vmContra.position.set(0.9, 0.35, -0.8);
 vmScene.add(vmSol, vmContra);
@@ -101,6 +105,7 @@ export function buildMap() {
   for (const m of montarCenario(WORLD, RICO, morros)) mapGroup.add(m);
   natureza?.solta(); natureza = null;
   if (RICO) { natureza = montaNatureza(WORLD, geografia(WORLD), morros, AR, CEU, S.preset); scene.add(natureza.grupo); }
+  carregaLuz(WORLD.id); gradacaoDoMapa(WORLD.id); limpaFumo();
   ajustaSol(); sombraPronta = !shadowsOn;   // no Baixo não há sombra para assar
 }
 // A cidade não se mexe: a sombra dela é desenhada uma vez. Depois, o mapa de sombra nunca é limpo por inteiro
@@ -201,6 +206,15 @@ function ajustaEscala(time) {
   } else if (ms < 17.2 && ESCALA.k < ESCALA.teto - 0.01 && ++ESCALA.calma >= 2) { ESCALA.calma = 0; ESCALA.subiu = time; aplicaEscala(Math.min(ESCALA.teto, ESCALA.k + 0.1)); }
 }
 
+// a arma em 1ª pessoa mora noutra cena: recebe a luz rebatida do lugar onde o jogador está
+const giVm = [0, 0, 0, 1], CEU_VM = [vmCeu.color.clone(), vmCeu.groundColor.clone()], _vm = new THREE.Vector3();
+function luzDaArma(dt) {
+  _vm.setFromMatrixPosition(camera.matrixWorld); const g = luzEm(_vm.x, _vm.y - 0.2, _vm.z), k = dt > 0 ? 1 - Math.exp(-dt * 7) : 1; for (let i = 0; i < 4; i++) giVm[i] += (g[i] - giVm[i]) * k;
+  const c = 0.55 + 0.45 * Math.min(1, giVm[3] / 0.75), R = 1.1; vmCeu.color.copy(CEU_VM[0]).multiplyScalar(c); vmCeu.groundColor.copy(CEU_VM[1]).multiplyScalar(c);
+  for (const [x, f] of [[vmCeu.color, 0.6], [vmCeu.groundColor, 1]]) { x.r += giVm[0] * R * f; x.g += giVm[1] * R * f; x.b += giVm[2] * R * f; }
+  vmSol.intensity = 2.5 * (0.6 + 0.4 * Math.min(1, giVm[3] / 0.6)); scene.environmentIntensity = 0.55; vmScene.environmentIntensity = 0.65 * c;
+}
+
 renderer.info.autoReset = false;
 const info = { calls: 0, triangles: 0, points: 0, lines: 0 };
 export function render(dt, time) {
@@ -212,11 +226,12 @@ export function render(dt, time) {
   scene.userData.antes?.();   // gancho dos testes: reposiciona a câmera para as fotos
   sky.position.copy(camera.position);
   const on = efeitos();
+  liga(on.gi); luzDaArma(dt); RELEVO.relOn.value = on.relevo ? 1 : 0; passaFumo(Math.min(scene.userData.camera0 ? scene.userData.camera0(dt) : dt, 0.1));
   AR.tela.value = renderer.domElement.height; natureza?.passo(TEMPO.value);
   CEU.nOn.value = on.nuvens ? 1 : 0; algodao.visible = !on.nuvens;
   if (on.nuvens) (nuvensVol ||= criaNuvens(renderer, SUN_DIR, CEU)).passo(Math.min(dt, 0.1));
-  if (on.ao || on.borrao || on.brilho || on.raios || on.lente || on.reflexo || on.vapor) {
-    pos ||= criaPos({ renderer, scene, camera, vmScene, vmCamera, sol: SUN_DIR, ceu: CEU, sombra: () => (sombraFixa ? { mapa: sombraFixa.texture, matriz: sun.shadow.matrix } : null), amostras: S.preset === 'ultra' ? 4 : 2, toques: S.preset === 'ultra' ? 14 : 9 });
+  if (on.ao || on.borrao || on.brilho || on.raios || on.lente || on.reflexo || on.vapor || on.contato || on.grad || on.fumo && temFumo()) {
+    pos ||= criaPos({ renderer, scene, camera, vmScene, vmCamera, sol: SUN_DIR, ceu: CEU, sombra: () => (sombraFixa ? { mapa: sombraFixa.texture, matriz: sun.shadow.matrix } : null), amostras: S.preset === 'ultra' ? 4 : 2, toques: S.preset === 'ultra' ? 14 : 9, passosFumo: { ultra: 34, alto: 24 }[S.preset] || 16, passosContato: { ultra: 16, alto: 11 }[S.preset] || 6, escFumo: S.preset === 'ultra' ? 2 : S.preset === 'alto' ? 2 : 3 });
     pos.render(dt, on, post.damage);
   } else {
     pos?.esquece();
@@ -230,6 +245,7 @@ export function render(dt, time) {
     veuMat.uniforms.dano.value = post.damage; veuMat.uniforms.clarao.value = post.flash;
     renderer.autoClear = false; renderer.render(veu, veuCam);
   }
+  liga(false);   // o menu e os retratos usam os mesmos materiais, fora do mapa
   renderer.autoClear = true;   // o menu desenha com o mesmo renderer e precisa da tela limpa
 }
 export function stats() { return info; }

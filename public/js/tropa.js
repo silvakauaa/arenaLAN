@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { A } from './assets.js';
 import RUIDO, { RUIDOS } from './ruido.js';
 import { TEMPO } from './skins.js';
+import { GI, GLSL_GI, GLSL_MUNDO } from './luzgi.js';
 
 // zonas: 0 farda | 1 colete | 2 lona | 3 casco | 4 ferragem | 5 luz | 6 pele | 7 pano do rosto | 8 luva | 9 bota | 10 cor viva | 11 visor | 12 cabelo
 export const N_ZONAS = 13;
@@ -49,11 +50,11 @@ export function matTropa(skin, { lado = 0xffffff, aro = 0, mao = false, zumbi = 
   if (mao) { const l = u.tinta.value[8]; l.lerp(_claro, 0.1).multiplyScalar(1.25); }   // de perto a luva precisa aparecer contra a arma escura
   if (zumbi) { u.tinta.value[6].set(0x6fbf4a); u.tinta.value[5].set(0x9dff5a); u.tinta.value[12].set(0x1c2a14); u.olho.value.set(0xd8ff2a); }   // Infectado: pele verde e olho aceso
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, u, RUIDOS);
+    Object.assign(s.uniforms, u, RUIDOS, GI); if (mao) s.uniforms.giOn = { value: 0 };   // os braços moram na cena da arma: quem ilumina é world.js (luzDaArma)
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zona; attribute vec2 marca; flat varying float vZ; varying vec2 vMarca; varying vec3 vMolde;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvZ = zona; vMarca = marca; vMolde = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       flat varying float vZ; varying vec2 vMarca; varying vec3 vMolde; uniform vec3 tinta[${N_ZONAS}], tinta2, tinta3, olho, aro; uniform vec2 prop[${N_ZONAS}]; uniform float tempo, fase, luzF, aroForca, clarao, rosto, escala, noCasco; uniform int padrao, mascara, capa;
-      ${RUIDO}
+      ${RUIDO} ${GLSL_GI}
       vec3 brilhoC; float lisoC;
       float h1(float n){ return fract(sin(n * 91.17) * 4371.3); }
       float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -136,7 +137,7 @@ export function matTropa(skin, { lado = 0xffffff, aro = 0, mao = false, zumbi = 
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = prop[zi].y;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 pl = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); pl *= sign(dot(pl, normal)); normal = normalize(mix(normal, pl, zi == 6 || zi == 11 ? 0.12 : 0.5)); }   // meio facetado: planos visíveis sem virar pedra`)
-      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nfloat luzD = zi == 6 ? mix(vMarca.x, 1.0, 0.55) : vMarca.x; reflectedLight.indirectDiffuse *= mix(0.5, 1.2, luzD); reflectedLight.indirectSpecular *= vMarca.x * vMarca.x; reflectedLight.directDiffuse *= mix(0.65, 1.0, luzD);')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nfloat luzD = zi == 6 ? mix(vMarca.x, 1.0, 0.55) : vMarca.x; reflectedLight.indirectDiffuse *= mix(0.5, 1.2, luzD); reflectedLight.indirectSpecular *= vMarca.x * vMarca.x; reflectedLight.directDiffuse *= mix(0.65, 1.0, luzD);\n{ ' + GLSL_MUNDO + ' reflectedLight.indirectDiffuse = giSoma(reflectedLight.indirectDiffuse, diffuseColor.rgb * vMarca.x, giP, giN); }')
       .replace('#include <opaque_fragment>', `outgoingLight += brilhoC + diffuseColor.rgb * lisoC * 0.16;
         { float fr = 1.0 - saturate(dot(normal, normalize(vViewPosition))), lg = smoothstep(6.0, 18.0, length(vViewPosition)); outgoingLight += vec3(0.62, 0.8, 1.0) * pow(fr, 3.5) * 0.2 * vMarca.x; if (aroForca > 0.0) outgoingLight = mix(outgoingLight, aro * 1.15, saturate(pow(fr, 3.0) * aroForca * mix(0.1, 0.9, lg))); }
         outgoingLight = mix(outgoingLight, vec3(1.3, 1.25, 1.17), clarao);

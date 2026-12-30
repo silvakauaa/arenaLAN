@@ -45,8 +45,10 @@ export const EFEITOS = {
   borrao: ['Motion blur', 'Borra o cenário ao girar rápido'], raios: ['Raios de sol', 'Feixes de luz ao olhar para o sol'], lente: ['Lente de câmera', 'Leve granulado e cor nas bordas'],
   nuvens: ['Nuvens volumétricas', 'Nuvens de verdade, que andam e deixam a luz passar'], reflexo: ['Reflexos', 'Poças que refletem a rua e o céu'],
   vapor: ['Vapor volumétrico', 'Névoa baixa cortada pela luz do sol'], anam: ['Lente anamórfica', 'Risco de luz horizontal, como no cinema (precisa do Bloom)'],
+  gi: ['Iluminação global', 'Luz que rebate nas paredes e colore o que está perto'], contato: ['Sombra de contato', 'Prende pés e objetos no chão'],
+  relevo: ['Relevo (displacement)', 'Tijolo, pedra, telha e contêiner com fundura de verdade'], fumo: ['Fumaça volumétrica', 'Fumaça em 3D, com luz por dentro; a bala abre um furo'], grad: ['Gradação de cor', 'Tom de cinema próprio de cada mapa'],
 };
-const PADRAO_FX = { baixo: '', medio: 'brilho', alto: 'ao brilho borrao raios lente nuvens reflexo vapor anam', ultra: 'ao brilho borrao raios lente nuvens reflexo vapor anam' };
+const PADRAO_FX = { baixo: 'gi', medio: 'brilho gi contato relevo fumo grad raios', alto: 'ao brilho borrao raios lente nuvens reflexo vapor anam gi contato relevo fumo grad', ultra: 'ao brilho borrao raios lente nuvens reflexo vapor anam gi contato relevo fumo grad' };
 export function efeitos() {
   const base = PADRAO_FX[S.preset].split(' '), o = {};
   for (const k in EFEITOS) o[k] = S.fx?.[k] ?? base.includes(k);

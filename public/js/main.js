@@ -44,7 +44,7 @@ renderVitrine(0); $('loading').classList.add('hide');
 
 function applyMap(m) {
   Object.assign(G, { mode: m.mode, modeName: m.modeName, teams: m.teams, lim: m.lim, tn: m.tn || null });
-  if (G.mapId !== m.map) { setMap(m.map); buildMap(); G.mapId = m.map; }
+  if (G.mapId !== m.map) { setMap(m.map); buildMap(); FX.limpaMarcas(); G.mapId = m.map; }
   G.endInfo = null;
   emit('mapready', m);
 }
@@ -132,7 +132,8 @@ on('fx', m => {
       FX.impact(e, h.n, mat); if (!i && mat !== 'ar') AU.impactSfx(mat, e, 0.85);
     }
   });
-  if (!m.q) FX.flashLight(_from, 3, 0.05, 8);
+  if (!m.q) FX.flashLight(_from, 3.4, 0.06, 9);
+  if (m.e[0] && !Wd.melee) { _to.set(...m.e[0]).sub(_from).normalize(); FX.claraoTiro(_from, _to.toArray(), Wd.id, CAMOS[o?.cm]?.tiro, !!m.q); }
   AU.shot(Wd.sound, m.o, false, !!m.q);   // q: tiro com silenciador
   // estalo de bala passando perto
   const me = G.me.pos, e0 = m.e[0];

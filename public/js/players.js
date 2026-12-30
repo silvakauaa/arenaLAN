@@ -39,7 +39,7 @@ on('mapready', () => { for (const o of G.others.values()) removeSoldier(o.model)
 
 // ---------- Reação aos tiros (só visual)
 on('fx', m => {
-  const dono = G.others.get(m.i); if (dono?.alive && m.m) atira(dono.model);
+  const dono = G.others.get(m.i); if (dono?.alive && m.m) atira(dono.model, WEAPONS[m.w]?.id);
   m.m?.forEach((mat, i) => {
     if (mat !== 'carne') return;
     const e = m.e[i], d = [e[0] - m.o[0], e[1] - m.o[1], e[2] - m.o[2]], L = Math.hypot(...d) || 1;

@@ -2,8 +2,12 @@
 import { geoGranada, matGranada } from './granada.js';
 import * as THREE from 'three';
 import { scene, camera, renderer } from './world.js';
-import { preset } from './settings.js';
-import { stepGrenade } from '../shared/map.js';
+import { preset, efeitos } from './settings.js';
+import { stepGrenade, rayWorldHit } from '../shared/map.js';
+import RUIDO, { RUIDOS } from './ruido.js';
+import { criaMarcas } from './marcas.js';
+import { Clarao } from './clarao.js';
+import { soltaFumo, furaFumo, limpaFumo } from './fumo.js';
 import { rand } from './state.js';
 
 const P = preset();
@@ -16,19 +20,23 @@ class Particles {
     this.col = new Float32Array(max * 4); this.size = new Float32Array(max);
     this.life = new Float32Array(max); this.maxLife = new Float32Array(max);
     this.s0 = new Float32Array(max); this.s1 = new Float32Array(max); this.a0 = new Float32Array(max);
-    this.grav = new Float32Array(max); this.drag = new Float32Array(max);
+    this.grav = new Float32Array(max); this.drag = new Float32Array(max); this.aux = new Float32Array(max * 2);   // aux: semente e idade, para o desenho da nuvenzinha
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('col', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aux', new THREE.BufferAttribute(this.aux, 2).setUsage(THREE.DynamicDrawUsage));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { scale: { value: 600 } }, transparent: true, depthWrite: false,
+      uniforms: { scale: { value: 600 }, ...(additive ? {} : RUIDOS) }, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: `attribute float size; attribute vec4 col; varying vec4 vCol; uniform float scale;
-        void main(){ vCol = col; vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp(size * scale / -mv.z, 1.0, 256.0); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying vec4 vCol; void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d);
-          if (r > 0.5) discard; gl_FragColor = vec4(vCol.rgb, vCol.a * smoothstep(0.5, 0.05, r)); }`,
+      vertexShader: `attribute float size; attribute vec4 col; attribute vec2 aux; varying vec4 vCol; varying vec2 vAux; uniform float scale;
+        void main(){ vCol = col; vAux = aux; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = clamp(size * scale / -mv.z, 1.0, 512.0); vCol.a *= smoothstep(0.15, 0.15 + size * 0.7, -mv.z); gl_Position = projectionMatrix * mv; vec4 pz = projectionMatrix * vec4(mv.xy, min(mv.z + min(size * 0.4, 0.16), -0.06), 1.0); gl_Position.z = pz.z / pz.w * gl_Position.w; }`,
+      // poeira: nuvenzinha de ruído que ferve e se desfaz, clara em cima e sombreada embaixo. Brilho: ponto macio de miolo quente
+      fragmentShader: additive ? `varying vec4 vCol; varying vec2 vAux; void main(){ float r = length(gl_PointCoord - 0.5); if (r > 0.5) discard; float m = smoothstep(0.5, 0.0, r); gl_FragColor = vec4(vCol.rgb * (1.0 + 1.6 * m * m), vCol.a * m * m * 1.35); }`
+        : `precision highp sampler3D; varying vec4 vCol; varying vec2 vAux; ${RUIDO}
+        void main(){ vec2 d = gl_PointCoord - 0.5; float a = vAux.x * 6.28 + vAux.y * (vAux.x - 0.5) * 2.0, c = cos(a), s = sin(a); vec2 q = mat2(c, -s, s, c) * d; vec3 m = vec3(q * 4.2, vAux.x * 31.0 + vAux.y * 1.6);
+          float n = r3(m) * 0.62 + r3(m * 2.4 + 3.1) * 0.38, r = length(d) + (n - 0.5) * 0.34, al = smoothstep(0.46, 0.14 + 0.12 * vAux.y, r); if (al < 0.01) discard;
+          float luz = 0.80 - d.y * 0.62 + (n - 0.5) * 0.45; gl_FragColor = vec4(vCol.rgb * mix(vec3(0.62, 0.60, 0.70), vec3(1.08, 1.04, 0.98), clamp(luz, 0.0, 1.0)), vCol.a * al); }`,
     });
     this.points = new THREE.Points(g, this.mat);
     this.points.frustumCulled = false;
@@ -40,7 +48,7 @@ class Particles {
     this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3);
     this.col.set([r, g, b, a], i * 4);
     this.life[i] = life; this.maxLife[i] = life; this.s0[i] = s0; this.s1[i] = s1; this.a0[i] = a;
-    this.grav[i] = grav; this.drag[i] = drag;
+    this.grav[i] = grav; this.drag[i] = drag; this.aux[i * 2] = Math.random(); this.aux[i * 2 + 1] = 0;
   }
   update(dt) {
     for (let i = 0; i < this.n; i++) {
@@ -49,7 +57,7 @@ class Particles {
         const j = --this.n;
         if (i !== j) {
           this.pos.copyWithin(i * 3, j * 3, j * 3 + 3); this.vel.copyWithin(i * 3, j * 3, j * 3 + 3);
-          this.col.copyWithin(i * 4, j * 4, j * 4 + 4);
+          this.col.copyWithin(i * 4, j * 4, j * 4 + 4); this.aux.copyWithin(i * 2, j * 2, j * 2 + 2);
           for (const a of [this.life, this.maxLife, this.s0, this.s1, this.a0, this.grav, this.drag]) a[i] = a[j];
           i--;
         }
@@ -58,12 +66,12 @@ class Particles {
       const k = 1 - this.life[i] / this.maxLife[i], dr = Math.exp(-this.drag[i] * dt);
       this.vel[i * 3] *= dr; this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * dr - this.grav[i] * dt; this.vel[i * 3 + 2] *= dr;
       this.pos[i * 3] += this.vel[i * 3] * dt; this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt; this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * k;
+      this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - (1 - k) ** 2); this.aux[i * 2 + 1] = k;   // abre rápido e vai parando
       this.col[i * 4 + 3] = this.a0[i] * (1 - k) * (k < 0.1 ? k * 10 : 1);
     }
     const g = this.points.geometry;
     g.setDrawRange(0, this.n);
-    g.attributes.position.needsUpdate = g.attributes.col.needsUpdate = g.attributes.size.needsUpdate = true;
+    g.attributes.position.needsUpdate = g.attributes.col.needsUpdate = g.attributes.size.needsUpdate = g.attributes.aux.needsUpdate = true;
     this.mat.uniforms.scale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
   }
 }
@@ -72,32 +80,30 @@ const dust = new Particles(Math.round(1600 * Q), false);
 const glow = new Particles(Math.round(1000 * Q), true);
 const n = k => Math.max(1, Math.round(k * Q));
 
-// ---------- Marcas de bala (InstancedMesh, mais antigas são reaproveitadas)
-const decalTex = (() => {   // furo escuro com a borda lascada mais clara
-  const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d'); g.translate(32, 32);
-  const lasca = (r0, r1, k, cor) => { g.fillStyle = cor; g.beginPath(); for (let i = 0; i < k; i++) { const a = i / k * 6.283, r = i % 2 ? r0 : r1 * (0.8 + Math.random() * 0.3); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); };
-  lasca(13, 27, 18, 'rgba(255,248,235,.55)'); lasca(10, 15, 14, 'rgba(70,58,52,.75)'); g.fillStyle = 'rgba(34,28,28,.95)'; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fill();
-  return new THREE.CanvasTexture(c);
+// ---------- Fagulhas: riscos incandescentes esticados na direção do voo, que caem, quicam no chão e esfriam
+const FAG = Math.round(120 + 260 * Q), fag = [], fagP = new Float32Array(FAG * 3), fagV = new Float32Array(FAG * 3), fagC = new Float32Array(FAG * 4);
+const fagulhas = (() => {
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, 1, 0, 1, -1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  for (const [k, a, t] of [['ip', fagP, 3], ['iv', fagV, 3], ['ic', fagC, 4]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(a, t).setUsage(THREE.DynamicDrawUsage)); g.instanceCount = 0;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: `attribute vec3 ip, iv; attribute vec4 ic; varying vec4 vC; varying vec2 vP; void main(){ vC = ic; vP = position.xy; vec3 a = (viewMatrix * vec4(ip, 1.0)).xyz, b = (viewMatrix * vec4(ip - iv * 0.026, 1.0)).xyz; vec3 q = mix(a, b, position.x); vec2 d = a.xy - b.xy; float l = length(d); d = l > 1e-5 ? d / l : vec2(1.0, 0.0);
+      q.xy += vec2(-d.y, d.x) * position.y * max(0.0045, -q.z * 0.0011); gl_Position = projectionMatrix * vec4(q, 1.0); }`,
+    fragmentShader: 'varying vec4 vC; varying vec2 vP; void main(){ gl_FragColor = vec4(vC.rgb * vC.a * (1.0 - abs(vP.y)) * (1.0 - vP.x) * 2.2, 1.0); }' }));
+  m.frustumCulled = false; scene.add(m); return m;
 })();
-const DECALS = P.decals;
-const decalMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.15, 0.15),
-  new THREE.MeshBasicMaterial({ map: decalTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), DECALS);
-decalMesh.count = 0; decalMesh.frustumCulled = false;
-scene.add(decalMesh);
-let decalNext = 0;
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1);
-function addDecal(p, nrm) {
-  _p.set(p[0] + nrm[0] * 0.01, p[1] + nrm[1] * 0.01, p[2] + nrm[2] * 0.01);
-  _q.setFromUnitVectors(_z, new THREE.Vector3(...nrm));
-  _q.multiply(new THREE.Quaternion().setFromAxisAngle(_z, Math.random() * 6.28));
-  const s = rand(0.7, 1.3);
-  _m.compose(_p, _q, _s.set(s, s, s));
-  decalMesh.setMatrixAt(decalNext, _m);
-  decalNext = (decalNext + 1) % DECALS;
-  decalMesh.count = Math.min(DECALS, decalMesh.count + 1);
-  decalMesh.instanceMatrix.needsUpdate = true;
+function fagulha(x, y, z, vx, vy, vz, vida, chao = -1e3, cor = [1, 0.62, 0.22]) { if (fag.length >= FAG) fag.shift(); fag.push({ x, y, z, vx, vy, vz, vida, t: vida, chao, cor }); }
+function passaFagulhas(dt) {
+  let k = 0; const ar = Math.exp(-1.3 * dt);
+  for (let i = fag.length - 1; i >= 0; i--) { const f = fag[i]; f.t -= dt; if (f.t <= 0) { fag.splice(i, 1); continue; } f.vy = f.vy * ar - 13 * dt; f.vx *= ar; f.vz *= ar; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; if (f.y < f.chao + 0.01) { f.y = f.chao + 0.01; f.vy = Math.abs(f.vy) * 0.42; f.vx *= 0.7; f.vz *= 0.7; } }
+  for (const f of fag) { const q = f.t / f.vida; fagP[k * 3] = f.x; fagP[k * 3 + 1] = f.y; fagP[k * 3 + 2] = f.z; fagV[k * 3] = f.vx; fagV[k * 3 + 1] = f.vy; fagV[k * 3 + 2] = f.vz; fagC[k * 4] = f.cor[0] * 2.4; fagC[k * 4 + 1] = f.cor[1] * 2.4 * (0.35 + 0.65 * q); fagC[k * 4 + 2] = f.cor[2] * 2.4 * q * q; fagC[k * 4 + 3] = Math.min(1, q * 1.8); k++; }   // esfria: amarelo, laranja, vermelho
+  const g = fagulhas.geometry; g.instanceCount = k; fagulhas.visible = k > 0; if (k) for (const a of ['ip', 'iv', 'ic']) g.attributes[a].needsUpdate = true;
 }
+const pisoSob = (p, max = 4) => { const h = rayWorldHit([p[0], p[1] + 0.05, p[2]], [0, -1, 0], max); return h.n ? p[1] + 0.05 - h.t : -1e3; };
+
+// ---------- Marcas de bala e de explosão (marcas.js)
+const marcas = criaMarcas(scene, P.decals), decalMesh = marcas.malha;
+export const limpaMarcas = () => { marcas.limpa(); limpaFumo(); };
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 
 // ---------- Cacos: pedacinhos sólidos que pulam e quicam (uma única chamada de desenho)
 const CACOS = Math.round(60 + 120 * Q);
@@ -139,10 +145,11 @@ export function impact(p, nrm, mat) {
   for (let i = 0; i < n(mat === 'metal' ? 2 : 6); i++)
     caco(p[0], p[1], p[2], nx * rand(1.5, 4) + rand(-1.3, 1.3), ny * rand(1.5, 4) + rand(0.4, 2.6), nz * rand(1.5, 4) + rand(-1.3, 1.3), rand(0.018, 0.045), cor, rand(0.35, 0.7));
   glow.spawn(p[0] + nx * 0.03, p[1] + ny * 0.03, p[2] + nz * 0.03, 0, 0, 0, 0.07, 0.26, 0.1, 1, 0.86, 0.55, 0.8);
-  for (let i = 0; i < n(mat === 'metal' ? 9 : 2); i++)
-    glow.spawn(p[0], p[1], p[2], nx * rand(2, 6) + rand(-3, 3), ny * rand(2, 6) + rand(0, 3), nz * rand(2, 6) + rand(-3, 3),
-               rand(0.1, 0.24), 0.045, 0.01, 1, 0.78, 0.35, 1, 14, 1);
-  if (nrm) addDecal(p, nrm);
+  const chao = mat === 'metal' ? pisoSob(p) : -1e3;
+  for (let i = 0; i < n(mat === 'metal' ? 13 : 2); i++)
+    fagulha(p[0], p[1], p[2], nx * rand(2, 7) + rand(-3, 3), ny * rand(2, 7) + rand(0, 3.4), nz * rand(2, 7) + rand(-3, 3), mat === 'metal' ? rand(0.25, 0.7) : rand(0.1, 0.22), chao);
+  if (mat !== 'metal' && mat !== 'madeira') dust.spawn(p[0] + nx * 0.05, p[1] + ny * 0.05, p[2] + nz * 0.05, nx * 0.5, ny * 0.5 + 0.15, nz * 0.5, rand(0.7, 1.2), 0.12, rand(0.5, 0.8), r, g, b, 0.28, -0.1, 2);   // o pó que fica no ar
+  if (nrm) marcas.bala(p, nrm, mat);
 }
 // acerto no corpo: estalo claro e cacos coral, sem sangue (nítido e fácil de ler de longe)
 export function blood(p, d = null) {
@@ -233,7 +240,7 @@ let tracerNext = 0;
 export function tracer(a, b, color = 0xffd08a) {
   const tr = tracers[tracerNext]; tracerNext = (tracerNext + 1) % tracers.length;
   tr.a.copy(a); tr.d.copy(b).sub(a); tr.len = tr.d.length(); tr.d.divideScalar(tr.len || 1); tr.t = 0;
-  tr.m.material.color.set(color); tr.m.visible = true;
+  tr.m.material.color.set(color); tr.m.visible = true; furaFumo([a.x, a.y, a.z], [b.x, b.y, b.z]);
 }
 function updateTracers(dt) {
   for (const tr of tracers) {
@@ -258,6 +265,11 @@ export function flashLight(p, intensity = 6, dur = 0.06, dist = 10, color = 0xff
 function updateLights(dt) {
   for (const L of lights) { if (L.t > 0) { L.t -= dt; L.l.intensity = L.peak * Math.max(0, L.t / L.dur); } else L.l.intensity = 0; }
 }
+
+// clarão no cano dos outros jogadores e fumacinha que fica na boca do cano
+const claroes = Array.from({ length: 6 }, () => { const c = new Clarao(0.42); scene.add(c); return c; }); let claraoNext = 0; const _alvoC = new THREE.Vector3();
+export function claraoTiro(p, d, arma, cor, abafado) { const c = claroes[claraoNext]; claraoNext = (claraoNext + 1) % claroes.length; c.position.copy(p); c.lookAt(_alvoC.set(p.x - d[0], p.y - d[1], p.z - d[2])); c.acende(arma, cor, abafado); fumacaCano(p, d, 1); }
+export function fumacaCano(p, d, q = 1) { dust.spawn(p.x + d[0] * 0.08, p.y + d[1] * 0.08, p.z + d[2] * 0.08, d[0] * rand(0.6, 1.6), d[1] + rand(0.15, 0.4), d[2] * rand(0.6, 1.6), rand(0.35, 0.7), 0.03, rand(0.18, 0.34), 0.78, 0.76, 0.76, 0.16 * q, -0.35, 3); }
 
 // ---------- Cápsulas ejetadas
 const shellGeo = new THREE.CylinderGeometry(0.0062, 0.0072, 0.032, 8);
@@ -292,11 +304,13 @@ export function explosion(p, big = false) {
     const a = rand(0, 6.28), e = rand(0.1, 1.4), sp = rand(4, 14) * k;
     glow.spawn(p[0], p[1] + 0.3, p[2], Math.cos(a) * Math.cos(e) * sp, Math.sin(e) * sp, Math.sin(a) * Math.cos(e) * sp, rand(0.15, 0.45), 0.5 * k, 0.1, 1, rand(0.45, 0.75), 0.2, 1, 6, 3);
   }
-  for (let i = 0; i < n(30 * k); i++) {
+  for (let i = 0; i < n((efeitos().fumo ? 14 : 30) * k); i++) {
     const a = rand(0, 6.28), sp = rand(1, 5) * k;
     dust.spawn(p[0] + rand(-0.5, 0.5), p[1] + rand(0, 1), p[2] + rand(-0.5, 0.5), Math.cos(a) * sp, rand(1, 5) * k, Math.sin(a) * sp,
                rand(1.5, 3.2), 0.8 * k, rand(2.5, 4.5) * k, ...(i % 3 ? [0.86, 0.78, 0.7] : [0.5, 0.46, 0.46]), 0.8, -0.6, 1.6);
   }
+  const chao = pisoSob(p); for (let i = 0; i < n(46 * k); i++) { const a = rand(0, 6.28), e = rand(0.15, 1.3), v = rand(5, 17) * k; fagulha(p[0], p[1] + 0.2, p[2], Math.cos(a) * Math.cos(e) * v, Math.sin(e) * v, Math.sin(a) * Math.cos(e) * v, rand(0.4, 1.1), chao); }
+  if (efeitos().fumo) soltaFumo(p, 2.3 * k, 2.4, 1); marcas.fuligem(p, 2.1 * k); onda([p[0], Math.max(p[1], chao) + 0.08, p[2]], 0xffb070, 5.5 * k, 0.32);
   for (let i = 0; i < n(16); i++)
     caco(p[0], p[1] + 0.2, p[2], rand(-8, 8), rand(4, 11), rand(-8, 8), rand(0.06, 0.15), i % 2 ? 0xb98a58 : 0x6d7480, rand(0.8, 1.6), p[1]);
 }
@@ -315,6 +329,7 @@ const smokeTex = (() => {
 })();
 const smokes = [];
 export function smokeCloud(p, radius, dur) {
+  if (efeitos().fumo) return soltaFumo(p, radius, dur);
   const group = [];
   const count = Math.round(14 + 14 * Q);
   for (let i = 0; i < count; i++) {
@@ -373,18 +388,18 @@ export function warmup(draw, extra = []) {
   const temp = [...nadeMats.map((m, k) => new THREE.Mesh(nadeGeo(k), m)),
                 new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, fog: true }))];
   for (const o of temp) { o.position.copy(at); scene.add(o); }
-  const objs = [tracers[0].m, shells[0].m, cacoMesh, ...temp, ...extra].map(o => [o, o.visible, o.frustumCulled]);
+  soltaFumo([at.x, at.y, at.z], 1, 9); furaFumo([at.x, at.y, at.z - 3], [at.x, at.y, at.z + 3]);
+  const objs = [tracers[0].m, shells[0].m, cacoMesh, fagulhas, ondas[0].m, claroes[0], ...temp, ...extra].map(o => [o, o.visible, o.frustumCulled]);
   for (const [o] of objs) { o.visible = true; o.frustumCulled = false; }
-  const count = decalMesh.count;
-  decalMesh.count = Math.max(1, count); const nc = cacoMesh.count; cacoMesh.count = 1;
-  draw(); cacoMesh.count = nc;
-  decalMesh.count = count;
+  fagulhas.geometry.instanceCount = 1; const nc = cacoMesh.count; cacoMesh.count = 1;
+  draw(); cacoMesh.count = nc; fagulhas.geometry.instanceCount = 0; limpaFumo();
   for (const [o, visible, culled] of objs) { o.visible = visible; o.frustumCulled = culled; }
   for (const o of temp) scene.remove(o);
   temp[temp.length - 1].material.dispose();
 }
 // fumaça saindo da granada de fumaça antes de estourar / rastro da frag
 export function update(dt) {
-  dust.update(dt); glow.update(dt);
+  if (scene.userData.camera0) dt = scene.userData.camera0(dt);   // testes: câmera lenta para fotografar
+  dust.update(dt); glow.update(dt); passaFagulhas(dt); for (const c of claroes) c.passo(dt);
   updateTracers(dt); updateOndas(dt); updateCacos(dt); updateLights(dt); updateShells(dt); updateSmokes(dt); updateNades(dt);
 }

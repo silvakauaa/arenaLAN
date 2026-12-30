@@ -4,6 +4,7 @@
 // andar de lado, de costas ou mudar de direção nunca exige trocar de animação nem girar o quadril de repente.
 import * as THREE from 'three';
 import { wp, wq, rotateBoneWorld, handsToGun, limpaPose } from './rig.js';
+import { CoiceCorpo } from './coice.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
@@ -36,7 +37,7 @@ const JUNTAS = ['thigh_', 'calf_', 'foot_'];
 const novoPe = () => ({ preso: false, p: V(), yaw: 0, e: V(), ey: 0, k: -1, de: V(), deYaw: 0, alto: 0, fim: V(), fimYaw: 0 });
 export function novoAnim() {
   return { pronto: false, fase: Math.random(), t: Math.random() * 5, v: V(), vb: V(), ac: V(), ant: V(), corpo: 0, mira: 0, pitch: 0, ps: 0, lean: 0, anda: false, vira: false,
-    ar: 0, noAr: false, vyAr: 0, pouso: 0, pousoV: 0, desl: 0, corre: 0, quedaQ: 0, coice: 0, troca: 0, recarga: 0, recT: 0, golpe: 0, joga: -1, jogaK: 0, dor: 0, dorDir: [0, 0, 0], pes: { l: novoPe(), r: novoPe() }, pesos: {} };
+    ar: 0, noAr: false, vyAr: 0, pouso: 0, pousoV: 0, desl: 0, corre: 0, quedaQ: 0, coice: new CoiceCorpo(), troca: 0, recarga: 0, recT: 0, golpe: 0, joga: -1, jogaK: 0, dor: 0, dorDir: [0, 0, 0], pes: { l: novoPe(), r: novoPe() }, pesos: {} };
 }
 
 // ---------- IK de perna: leva o tornozelo ao alvo com o joelho sempre para a frente
@@ -230,7 +231,7 @@ export function anima(an, rig, root, body, T, st, dt, chaoEm) {
   } else for (const s of LADOS) an.pes[s].vivo = false;
 
   // ---------- tronco: a torção entre pernas e mira é dividida pela coluna, e o peito fica estável apontando a arma
-  an.dor = aprox(an.dor, 0, 8, dt); an.coice = aprox(an.coice, 0, 13, dt); an.golpe = Math.max(0, an.golpe - dt / 0.42); an.troca = Math.max(0, an.troca - dt / 0.38);
+  an.dor = aprox(an.dor, 0, 8, dt); an.coice.passo(dt); an.golpe = Math.max(0, an.golpe - dt / 0.42); an.troca = Math.max(0, an.troca - dt / 0.38);
   if (an.joga >= 0) { an.joga += dt; if (an.joga > 0.95) an.joga = -1; }
   an.recT = Math.max(0, an.recT - dt); an.recarga = an.recDur ? 1 - an.recT / an.recDur : 0; if (an.recT <= 0) an.recDur = 0;
   if (reto > 0.02) {
@@ -240,8 +241,8 @@ export function anima(an, rig, root, body, T, st, dt, chaoEm) {
     const peito = peitoDe(an.pitch), olhar = (an.pitch * 0.72 - peito) * reto;
     // arremesso: o tronco abre para a esquerda, armando, e fecha com força na soltura
     const jt = an.joga, arma = jt >= 0 ? suave(clamp((jt - 0.1) / 0.24, 0, 1)) * (1 - suave(clamp((jt - 0.34) / 0.12, 0, 1))) : 0, solta = jt >= 0 ? suave(clamp((jt - 0.34) / 0.14, 0, 1)) * (1 - suave(clamp((jt - 0.55) / 0.35, 0, 1))) : 0;
-    _qb.setFromAxisAngle(Y, yawP + arma * 0.55 - solta * 0.5 + bal * (0.05 + 0.07 * an.corre) - gp * 0.35);
-    _q.setFromAxisAngle(X, -peito + inc - arma * 0.16 + solta * 0.3 + gp * 0.35 - an.coice * 0.07); _qb.multiply(_q);
+    _qb.setFromAxisAngle(Y, yawP + arma * 0.55 - solta * 0.5 + bal * (0.05 + 0.07 * an.corre) - gp * 0.35 - an.coice.o * 0.55 + an.coice.y * 0.3);   // o ombro da arma vai para trás
+    _q.setFromAxisAngle(X, -peito + inc - arma * 0.16 + solta * 0.3 + gp * 0.35 - an.coice.o * 0.6); _qb.multiply(_q);
     _q.setFromAxisAngle(Z, an.lean * -0.32 + bal * 0.03 * (1 + an.corre)); _qb.multiply(_q);
     if (an.dor > 0.01) { _m.set(an.dorDir[2], 0, -an.dorDir[0]); if (_m.lengthSq() > 0.01) { _q.setFromAxisAngle(_m.normalize(), an.dor * 0.34); _qb.premultiply(_q); } }
     // spine_01 e 02 fazem parte do caminho; spine_03 termina exatamente na orientação pedida
@@ -265,11 +266,11 @@ const _ea = new THREE.Euler(0, 0, 0, 'YXZ'), _qo = Q();
 function poseArma(an, rig, bob, sobe = 0) {   // sobe: ângulo da mira que os braços fazem, girando a arma em volta do ombro
   const g = rig.gun; if (!g || !rig.gunP) return;
   const c = suave(clamp(an.corre, 0, 1)), t = an.troca > 0 ? suave(an.troca) : 0, r = an.recDur ? Math.sin(clamp(an.recarga * 1.15, 0, 1) * Math.PI) : 0, rr = suave(clamp(r * 1.6, 0, 1)), gp = an.golpe > 0 ? Math.sin((1 - an.golpe) * Math.PI) : 0, p = rig.pistola || rig.faca ? 0.35 : 1;
-  _ea.set(0.52 * c * p + 0.85 * t - 0.28 * rr - an.coice * 0.05 + an.desl * 0.36, 0.75 * c * p + 0.3 * t + 0.18 * rr + gp * 0.55, 0.12 * c * p + 0.45 * rr);
+  _ea.set(0.52 * c * p + 0.85 * t - 0.28 * rr - an.coice.p + an.desl * 0.36, 0.75 * c * p + 0.3 * t + 0.18 * rr + gp * 0.55 + an.coice.y, 0.12 * c * p + 0.45 * rr + an.coice.r);
   if (an.pose === 'vence') { const s = Math.sin(an.t * 4.2); _ea.set((rig.faca ? -0.25 : -1.15) + s * 0.05, rig.faca ? 0.2 : 0.25, 0.1); }
   else if (an.pose === 'relaxa' || GESTOS.has(an.pose)) _ea.set(rig.pistola ? 1.05 : 0.62, rig.pistola ? 0.35 : 0.85, 0.22);
   g.quaternion.copy(rig.gunQ).multiply(_qa.setFromEuler(_ea));
-  _m.set(0.035 * c * p + gp * 0.04, -0.085 * c * p - 0.2 * t - 0.03 * rr + bob, -0.02 * c - 0.1 * t - an.coice * 0.035 + gp * 0.14).applyQuaternion(rig.gunQ);
+  _m.set(0.035 * c * p + gp * 0.04, -0.085 * c * p - 0.2 * t - 0.03 * rr + bob, -0.02 * c - 0.1 * t - an.coice.z + gp * 0.14).applyQuaternion(rig.gunQ);
   if (rig.faca && gp) {   // karambit engancha de lado; butterfly estoca; piranha corta na diagonal
     const f = rig.facaTipo; g.quaternion.multiply(_qa.setFromEuler(_ea.set(f === 2 ? -0.2 * gp : 0, f === 1 || f === 3 ? gp * 0.8 : 0, (f === 1 ? 1.1 : f === 3 ? 0.7 : f ? 0.2 : 0.6) * gp)));
     _d.set(f === 1 ? 0.22 * gp : 0.08 * gp, f === 2 ? 0.1 * gp : 0.04 * gp, f === 2 ? 0.16 * gp : 0.05 * gp).applyQuaternion(rig.gunQ); _m.add(_d);

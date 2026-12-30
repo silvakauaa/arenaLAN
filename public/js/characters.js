@@ -103,7 +103,7 @@ export function removeSoldier(m) {
 // reação ao tiro: o tronco cede na direção da bala e o corpo pisca claro
 export function atinge(m, dir, forte = 1) { m.an.dor = Math.min(1.4, m.an.dor * 0.5 + forte); m.an.dorDir = dir; m.flash = 1; }
 // gestos: coice do tiro, recarga (segundos) e golpe
-export const atira = m => { m.an.coice = Math.min(1.5, m.an.coice + 1); };
+export const atira = (m, arma) => m.an.coice.tiro(arma);
 export const recarrega = (m, dur) => { m.an.recT = m.an.recDur = dur; };
 // arremesso de granada: de = instante da animação (0 = arma o braço; 0,36 = já está soltando)
 export const arremessa = (m, de = 0, k = 0) => { const a = m.an; if (!(a.joga >= 0) || a.joga < de) { if (de > 0 && a.joga >= 0) return; a.joga = de; a.jogaK = k; } };
