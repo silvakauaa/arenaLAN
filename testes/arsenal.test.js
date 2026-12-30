@@ -69,11 +69,11 @@ test('cano longo mantém o dano mais longe que o silenciador', () => {
 
 test('dano usa a arma com acessórios: com silenciador a SMG enfraquece antes', async t => {
   const { a, v, yaw } = await duel(t, ffa, { p: 1, a: [0, 2, 0] });
-  // afasta A até uns 11 m com linha livre (a SMG perde dano depois de 12 m; silenciada, depois de 9,6 m)
+  // afasta A até quase 12 m com linha livre (a SMG perde dano depois de 12 m; silenciada, depois de 9,6 m)
   const { x, y, z } = v.pos;
   let spot = null;
   for (let k = 0; k < 64 && !spot; k++) {
-    const g = k / 64 * Math.PI * 2, px = x + Math.sin(g) * 11.2, pz = z + Math.cos(g) * 11.2;
+    const g = k / 64 * Math.PI * 2, px = x + Math.sin(g) * 11.9, pz = z + Math.cos(g) * 11.9;
     if (M.free(px, y + 0.05, pz) && M.los([px, y + 1.6, pz], [x, y + 1.15, z]) && Math.abs(px) < M.WORLD.half && Math.abs(pz) < M.WORLD.half) spot = [px, pz];
   }
   assert.ok(spot, 'sem linha livre de 11 m');
@@ -83,7 +83,7 @@ test('dano usa a arma com acessórios: com silenciador a SMG enfraquece antes', 
   a.send({ t: 'sh', w: 1, d: [[tx / L, ty / L, tz / L]] });
   const hm = await a.got('hm');
   assert.equal(hm.p, 'torso');
-  assert.ok(hm.d < 24 && hm.d >= 21, `dano ${hm.d} a 11 m`);
+  const cheio = WP.WEAPONS[1].dmg[0]; assert.ok(hm.d < cheio && hm.d >= cheio - 3, `dano ${hm.d} a 11 m`);
 });
 
 test('silenciador não marca no radar; a secundária continua marcando', async t => {

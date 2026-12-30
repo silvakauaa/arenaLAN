@@ -54,7 +54,7 @@ addEventListener('keydown', e => {
     case 'recarregar': reload(); break;
     case 'granada': throwNade(); break;
     case 'coronhada': melee(); break;
-    case 'inspecionar': if (!busy()) { W.inspectStart = t(); if (naFaca()) for (const [a, som] of (me.lo?.f | 0) === 3 ? [[0.19, 'bate'], [0.4, 'gira'], [0.5, 'gira'], [0.6, 'gira'], [0.72, 'gira']] : [[0.16, 'gira'], [0.27, 'gira'], [0.38, 'gira'], [0.54, 'gira']]) setTimeout(() => { if (naFaca() && t() - W.inspectStart < INSPECIONA) AU.facaSfx(som); }, a * INSPECIONA * 1000); } break;
+    case 'inspecionar': inspeciona(); break;
     case 'agachar': onCrouch(); break;
     case 'deitar': onProne(); break;
     case 'pular': puloEm = t(); break;
@@ -98,7 +98,9 @@ export function olhaToque(dx, dy) {
   const k = 0.0042 * S.sens * lerp(1, S.adsSens * zoom, W.adsK);
   me.yaw -= dx * k; me.pitch = clamp(me.pitch - dy * k, -1.5, 1.5);
 }
+function inspeciona() { if (!busy()) { W.inspectStart = t(); if (naFaca()) for (const [a, som] of (me.lo?.f | 0) === 3 ? [[0.19, 'bate'], [0.4, 'gira'], [0.5, 'gira'], [0.6, 'gira'], [0.72, 'gira']] : [[0.16, 'gira'], [0.27, 'gira'], [0.38, 'gira'], [0.54, 'gira']]) setTimeout(() => { if (naFaca() && t() - W.inspectStart < INSPECIONA) AU.facaSfx(som); }, a * INSPECIONA * 1000); } }
 export const acao = {
+  inspeciona() { if (active()) inspeciona(); },
   atira(v) { if (v && active()) { W.trigger = true; W.semiReady = true; W.clique = t(); tryFire(); } else if (!v) { W.trigger = false; W.semiReady = true; if (!W.rajada) W.burst = 0; } },
   mira() { if (!active()) return; if (naFaca()) melee(true); else W.aimHeld = !W.aimHeld; },
   pula() { puloEm = t(); }, agacha() { if (active()) onCrouch(); }, recarrega() { if (active()) reload(); },

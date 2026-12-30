@@ -257,10 +257,11 @@ function pesos(x, y, z, osso) {
   for (let i = 0; i < 6; i++) bota(n[i], t * (i ? e[i - 1] : 1) * (i < 5 ? 1 - e[i] : 1)); return W;
 }
 // ---------- malha
-function esculpe(nome, C = +process.env.PASSO || 0.0046) {
-  const P = corpo(PERS[nome]), ini = [-0.97, -0.006, -0.62], dim = [1.94, 2.08, 0.9].map(v => Math.ceil(v / C)), NZ = 8;
+// P: lista de peças { zona, f, osso, k }; também usada pela mão da 1ª pessoa (esculpe-mao.mjs)
+export function esculpe(P, C = +process.env.PASSO || 0.0046, ini = [-0.97, -0.006, -0.62], tam = [1.94, 2.08, 0.9]) {
+  const dim = tam.map(v => Math.ceil(v / C));
   // caixa de influência de cada peça, medida numa grade grossa, para não avaliar tudo em todo lugar
-  const G = 0.05, gd = [1.94, 2.08, 0.9].map(v => Math.ceil(v / G) + 1), cel = Array(gd[0] * gd[1] * gd[2]), ci = (i, j, k) => (i * gd[1] + j) * gd[2] + k;
+  const G = 0.05, gd = tam.map(v => Math.ceil(v / G) + 1), cel = Array(gd[0] * gd[1] * gd[2]), ci = (i, j, k) => (i * gd[1] + j) * gd[2] + k;
   for (let i = 0; i < gd[0]; i++) for (let j = 0; j < gd[1]; j++) for (let k = 0; k < gd[2]; k++) { const x = ini[0] + (i + 0.5) * G, y = ini[1] + (j + 0.5) * G, z = ini[2] + (k + 0.5) * G; const l = []; let d0 = 9; for (const p of P) { const d = p.f(x, y, z); d0 = min(d0, d); if (d < 0.085) l.push(p); } cel[ci(i, j, k)] = { l, d: d0 }; }
   const perto = (x, y, z) => cel[ci(max(0, min(gd[0] - 1, (x - ini[0]) / G | 0)), max(0, min(gd[1] - 1, (y - ini[1]) / G | 0)), max(0, min(gd[2] - 1, (z - ini[2]) / G | 0)))];
   const dist = (x, y, z) => { const c = perto(x, y, z); if (!c.l.length) return max(0.03, c.d - 0.045); let d = 9; for (const p of c.l) { const e = p.f(x, y, z); d = d > 8 ? e : smin(d, e, p.k); } return d; };
@@ -305,4 +306,5 @@ function grava(nome, { Vs, Is }, alvo = 23000, longe = 4400) {
   const f = new URL(`../public/assets/modelos/casa_${nome}.esc`, import.meta.url); fs.writeFileSync(f, Buffer.concat([tam, cab, enche, buf, Buffer.from(A.buffer), Buffer.from(B.buffer)]));
   console.log(nome, 'bruto', Is.length / 3, 'perto', A.length / 3, 'longe', B.length / 3, 'vertices', m, (fs.statSync(f).size / 1024 | 0) + ' KB');
 }
-await MS.ready; const quais = process.argv.slice(2).filter(a => PERS[a]); for (const n of quais.length ? quais : Object.keys(PERS)) { const t = Date.now(); grava(n, esculpe(n)); console.log('  ', ((Date.now() - t) / 1000).toFixed(1), 's'); }
+if (process.argv[1]?.replace(/\\/g, '/').endsWith('/esculpe.mjs')) { await MS.ready; const quais = process.argv.slice(2).filter(a => PERS[a]); for (const n of quais.length ? quais : Object.keys(PERS)) { const t = Date.now(); grava(n, esculpe(corpo(PERS[n]))); console.log('  ', ((Date.now() - t) / 1000).toFixed(1), 's'); } }
+export { esf, elip, cap, smin, smax, uni, inter, menos, mais, risca, pl };

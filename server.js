@@ -839,9 +839,9 @@ const BOT_SPEED = 5.9;
 // settle: s para assentar; lag/lead: atraso ao acompanhar o alvo e quanto dele é antecipado; view: cosseno do campo de visão;
 // pause: pausa entre rajadas; cover: chance de procurar abrigo; dmg: multiplicador de dano
 const BOT_LEVELS = {
-  facil:   { react: [0.6, 1.05], turn: 3.4, err: 0.2, floor: 0.042, settle: 1.5, lag: 0.26, lead: 0.45, view: 0.55, pause: 1.7, cover: 0.3, nade: 0.1, melee: 1.2, dmg: 0.5 },
-  normal:  { react: [0.34, 0.62], turn: 5.4, err: 0.13, floor: 0.023, settle: 0.9, lag: 0.18, lead: 0.7, view: 0.4, pause: 1, cover: 0.6, nade: 0.3, melee: 2.5, dmg: 0.62 },
-  dificil: { react: [0.2, 0.38], turn: 8, err: 0.085, floor: 0.013, settle: 0.5, lag: 0.12, lead: 0.88, view: 0.25, pause: 0.6, cover: 0.85, nade: 0.45, melee: 4, dmg: 0.78 },
+  facil:   { react: [0.6, 1.05], turn: 3.4, err: 0.2, floor: 0.042, settle: 1.5, lag: 0.26, lead: 0.45, view: 0.55, pause: 1.7, cover: 0.3, nade: 0.1, melee: 1.2, dmg: 0.42 },
+  normal:  { react: [0.34, 0.62], turn: 5.4, err: 0.13, floor: 0.023, settle: 0.9, lag: 0.18, lead: 0.7, view: 0.4, pause: 1, cover: 0.6, nade: 0.3, melee: 2.5, dmg: 0.55 },
+  dificil: { react: [0.2, 0.38], turn: 8, err: 0.085, floor: 0.013, settle: 0.5, lag: 0.12, lead: 0.88, view: 0.25, pause: 0.6, cover: 0.85, nade: 0.45, melee: 4, dmg: 0.72 },
 };
 let BL = BOT_LEVELS[nivel] || (nivel = 'normal', BOT_LEVELS.normal);
 // Personalidades: cada bot tem um jeito de jogar, fixo pelo id. armas: preferidas; nade: vontade de granada; push: avançar;
@@ -1578,8 +1578,8 @@ function tick() {
   if (state === 'play') {
     for (const p of players.values()) {
       if (!p.alive && t >= p.respawnAt) spawn(p);
-      // vida regenera depois de 5 s sem levar dano
-      if (p.alive && p.hp < 100 && t - (p.lastHurtAt || 0) > 5) p.hp = Math.min(100, p.hp + 30 * dt);
+      // vida regenera depois de 4 s sem levar dano
+      if (p.alive && p.hp < 100 && t - (p.lastHurtAt || 0) > 4) p.hp = Math.min(100, p.hp + 30 * dt);
       if (p.bot) updateBot(p, dt, t);
       else if (p.alive) { const o = p.prevPos || p; p.vx = (p.x - o.x) / Math.max(dt, 1e-3); p.vz = (p.z - o.z) / Math.max(dt, 1e-3); p.prevPos = { x: p.x, z: p.z }; }
     }

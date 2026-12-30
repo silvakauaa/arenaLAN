@@ -66,5 +66,5 @@ Precisa do Node 22 ou mais novo (usa o `WebSocket` nativo).
 
 ## Créditos e licenças
 
-Código original. Assets de terceiros em domínio público (CC0): Quaternius (esqueleto e animações), Polygonal Mind, VRoid e Kenney. Mãos: WebXR Input Profiles (MIT, © 2019 Amazon).
+Código original. Assets de terceiros em domínio público (CC0): Quaternius (esqueleto e animações), Polygonal Mind, VRoid e Kenney.
 Bibliotecas: three.js (MIT). Detalhes em [CREDITOS.txt](CREDITOS.txt).

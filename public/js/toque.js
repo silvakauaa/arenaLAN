@@ -25,7 +25,8 @@ export function iniciaToque({ abreMenu }) {
     <button data-a="recarrega" class="b-rec" aria-label="Recarregar">R</button>
     <button data-a="granada" class="b-gra" aria-label="Granada">G</button>
     <button data-a="troca" class="b-troca" aria-label="Trocar arma">⇄</button>
-    <button data-a="golpe" class="b-golpe" aria-label="Golpe">V</button>`;
+    <button data-a="golpe" class="b-golpe" aria-label="Golpe">V</button>
+    <button data-a="inspeciona" class="b-insp" aria-label="Inspecionar arma">I</button>`;
   document.body.appendChild(raiz);
 
   // joystick: aparece onde o dedo tocar na metade esquerda; empurrar até o fim corre

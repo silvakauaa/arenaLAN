@@ -11,8 +11,7 @@ Assets de terceiros em domínio público (CC0 1.0 Universal), salvo onde indicad
   - Linha da Casa (public/assets/modelos/casa_*.esc): Vulto, Itaipu, Carcará, Onça, Iara, Carranca, Sertão 2099, Anhangá e Boiúna, personagens originais
     deste projeto, esculpidos por código em ferramentas/esculpe.mjs.
   - Personagens da aba "Personagens" (p_*): "100Avatars R3", de Polygonal Mind (CC0), via github.com/ToxSam/open-source-avatars.
-  - Mãos em primeira pessoa (public/js/maomalha.js, a partir de ferramentas/mao-generica.glb): "generic-hand" do
-    WebXR Input Profiles, Copyright © 2019 Amazon, licença MIT (texto abaixo). Luva, relevo, costuras e poses são deste projeto.
+  - Mãos em primeira pessoa (public/js/maomalha.js): originais deste projeto, esculpidas por código em ferramentas/esculpe-mao.mjs.
   - Efeitos de corte e aura das armas (public/assets/vfx/kenney.png): "Particle Pack" de Kenney (kenney.nl),
     opengameart.org/content/particle-pack-80-sprites (CC0). Oito sprites juntados num atlas em tons de cinza.
   - Soldado e animações: "Universal Animation Library [Standard]" por Quaternius

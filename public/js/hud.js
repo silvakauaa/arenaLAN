@@ -2,7 +2,7 @@
 // Regra: só aparece o que ajuda agora (atalhos, sequências e ping surgem quando importam).
 import * as THREE from 'three';
 import { G, on, $, esc, hex, clamp, playerName, rosterEntry, ranking } from './state.js';
-import { S, keyName } from './settings.js';
+import { S, keyName, saveSettings } from './settings.js';
 import { WORLD, TEAM_NAMES, PLAYER_COLORS, rayWorld, rayBox, playerBoxes } from '../shared/map.js';
 import { WEAPONS, STREAKS, GUNGAME, KNIFE, KNIVES, CAMOS, tuned } from '../shared/weapons.js';
 import { gunSvg, icon, killIconId, knifeId } from './icones.js';
@@ -239,6 +239,7 @@ addEventListener('keydown', e => {
     setTimeout(() => { chatIn.value = ''; chatIn.focus(); }, 0);
     e.preventDefault();
   }
+  if (e.code === S.keys.atalhos && G.locked && !e.repeat) { S.atalhos = !S.atalhos; saveSettings(); }
   if (e.code === 'F3') { S.showFps = !S.showFps; e.preventDefault(); }
 }, true);
 function closeChat() { G.typing = false; chatIn.blur(); $('chatBox').classList.remove('open'); }
@@ -272,6 +273,14 @@ function hintText(s, Wd, wh) {
     return [[`${k('correr')} correr`, `Correndo, ${k('agachar')} desliza`, `${k('granada')} granada, ${k('coronhada')} golpe`, `${k('placar')} placar`][Math.floor((G.nowS - joinedAt) / 6)], false];
   }
   return null;
+}
+// atalhos do que dá para fazer agora, com as teclas que a pessoa escolheu; muda com a arma, a corrida e a munição
+function atalhos(s, Wd, wh) {
+  if (!S.atalhos || !G.me.alive || G.killcam) return '';
+  const k = id => keyName(S.keys[id]), l = Wd.melee ? [['Mouse 1', 'Golpe rápido'], ['Mouse 2', 'Golpe forte']] : [['Mouse 2', 'Mirar'], [k('recarregar'), 'Recarregar'], [k('coronhada'), 'Coronhada']];
+  if (wh.nades > 0) l.push([k('granada'), 'Granada']);
+  l.push([k('agachar'), G.me.sprintK > 0.5 ? 'Deslizar' : 'Agachar'], [k('impulso'), 'Impulso'], [k('inspecionar'), Wd.melee ? 'Inspecionar faca' : 'Inspecionar arma'], [k('atalhos'), 'Esconder atalhos']);
+  return l.map(([t, n]) => `<span>${n}</span><kbd>${esc(t)}</kbd>`).join('');
 }
 export function updateHud(dt) {
   fpsAcc += dt; fpsN++;
@@ -325,6 +334,7 @@ export function updateHud(dt) {
     const casas = Math.min(40, T.mag), cheias = Math.ceil(s.mag / T.mag * casas); if (!T.melee) put('pente', '<i></i>'.repeat(cheias) + '<i class="x"></i>'.repeat(Math.max(0, casas - cheias)));
     put('armas', (wh.slots.length > 1 ? wh.slots.map((q, i) => (i === wh.cur ? '' : `<div class="placa"><kbd>${i + 1}</kbd>${silhueta(q.w)}</div>`)).join('') : '') + (wh.nades > 0 ? `<div class="placa gra"><kbd>${keyName(S.keys.granada)}</kbd>${gunSvg(wh.nadeType?.id === 'fumaca' ? 'fumaca' : 'frag')}x${wh.nades}</div>` : '')); put('ammoRes', String(s.res));
     $('ammoBox').className = 'placa ' + (s.w === KNIFE ? 'knife' : s.mag <= Math.ceil(T.mag * 0.25) ? 'low' : '');
+    put('atalhos', atalhos(s, T, wh)); $('atalhos').classList.toggle('some', wh.adsK > 0.4);
     const h = hintText(s, T, wh);
     $('hint').classList.toggle('hide', !h);
     if (h) { put('hint', h[0]); $('hint').classList.toggle('alert', h[1]); }

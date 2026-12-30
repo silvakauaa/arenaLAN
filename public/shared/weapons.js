@@ -6,24 +6,25 @@
 // spread (radianos): hip = sem mira, ads = mirando, move/air = somados andando/no ar.
 // ads: segundos para mirar; fov: campo de visão mirando; mobility: multiplicador de velocidade.
 // recoil.v: padrão vertical fixo por tiro (repete o último); h: aleatório horizontal; drift: tendência lateral.
+// Dano pensado para dar tempo de reagir: com 100 de vida, os automáticos matam em 0,3 a 0,4 s acertando tudo no peito.
 export const WEAPONS = [
   { id: 'fuzil', name: 'AR-7 "Carcará"', cls: 'Fuzil de assalto', slot: 0, unlock: 1,
-    dmg: [27, 20], range: [28, 65], head: 1.6, limb: 0.85, rate: 0.092, mag: 30, reserve: 120, reload: 2.0, reloadEmpty: 2.5,
+    dmg: [23, 17], range: [28, 65], head: 1.6, limb: 0.85, rate: 0.092, mag: 30, reserve: 120, reload: 2.0, reloadEmpty: 2.5,
     auto: true, pellets: 1, spread: { hip: 0.038, ads: 0.0015, move: 0.022, air: 0.06 }, ads: 0.22, fov: 55,
     mobility: 0.95, adsMove: 0.7, recoil: { v: [0.9, 1.0, 1.15, 1.25, 1.3, 1.35, 1.4], h: 0.45, drift: 0.12, scale: 0.0082, recover: 10 },
     tracer: 0xffd38a, sound: 0 },
   { id: 'smg', name: 'SMG "Vespa"', cls: 'Submetralhadora', slot: 0, unlock: 1,
-    dmg: [24, 14], range: [12, 35], head: 1.45, limb: 0.9, rate: 0.066, mag: 32, reserve: 160, reload: 1.7, reloadEmpty: 2.1,
+    dmg: [19, 12], range: [12, 35], head: 1.45, limb: 0.9, rate: 0.066, mag: 32, reserve: 160, reload: 1.7, reloadEmpty: 2.1,
     auto: true, pellets: 1, spread: { hip: 0.03, ads: 0.006, move: 0.012, air: 0.04 }, ads: 0.15, fov: 62,
     mobility: 1.06, adsMove: 0.85, recoil: { v: [0.7, 0.75, 0.8, 0.85], h: 0.7, drift: -0.1, scale: 0.0075, recover: 12 },
     tracer: 0xffe2a8, sound: 1 },
   { id: 'escopeta', name: 'Escopeta "Trovão"', cls: 'Escopeta', slot: 0, unlock: 2,
-    dmg: [17, 4], range: [7, 24], head: 1.25, limb: 0.9, rate: 0.82, mag: 6, reserve: 30, reload: 2.3, reloadEmpty: 2.8,
+    dmg: [14, 4], range: [7, 24], head: 1.25, limb: 0.9, rate: 0.82, mag: 6, reserve: 30, reload: 2.3, reloadEmpty: 2.8,
     auto: false, pellets: 9, spread: { hip: 0.085, ads: 0.06, move: 0.01, air: 0.03 }, ads: 0.2, fov: 62,
     mobility: 1.0, adsMove: 0.8, recoil: { v: [3.2], h: 0.8, drift: 0, scale: 0.012, recover: 7 },
     tracer: 0xffc070, sound: 2 },
   { id: 'dmr', name: 'DMR "Lince"', cls: 'Fuzil de precisão', slot: 0, unlock: 4, scope: true,
-    dmg: [50, 42], range: [40, 90], head: 1.75, limb: 0.85, rate: 0.26, mag: 15, reserve: 60, reload: 2.3, reloadEmpty: 2.8,
+    dmg: [45, 38], range: [40, 90], head: 1.75, limb: 0.85, rate: 0.26, mag: 15, reserve: 60, reload: 2.3, reloadEmpty: 2.8,
     auto: false, pellets: 1, spread: { hip: 0.06, ads: 0.0008, move: 0.03, air: 0.07 }, ads: 0.27, fov: 40,
     mobility: 0.92, adsMove: 0.6, recoil: { v: [2.4], h: 0.6, drift: 0.2, scale: 0.0095, recover: 8 },
     tracer: 0xffd38a, sound: 3 },
@@ -33,28 +34,28 @@ export const WEAPONS = [
     mobility: 0.88, adsMove: 0.5, recoil: { v: [5.5], h: 1.0, drift: 0, scale: 0.012, recover: 5 },
     tracer: 0xfff0c0, sound: 4 },
   { id: 'pistola', name: 'Pistola "P9"', cls: 'Pistola', slot: 1, unlock: 1,
-    dmg: [32, 18], range: [14, 40], head: 1.5, limb: 0.9, rate: 0.13, mag: 12, reserve: 60, reload: 1.35, reloadEmpty: 1.6,
+    dmg: [28, 16], range: [14, 40], head: 1.5, limb: 0.9, rate: 0.13, mag: 12, reserve: 60, reload: 1.35, reloadEmpty: 1.6,
     auto: false, pellets: 1, spread: { hip: 0.03, ads: 0.004, move: 0.01, air: 0.04 }, ads: 0.12, fov: 64,
     mobility: 1.1, adsMove: 0.9, recoil: { v: [1.6], h: 0.5, drift: 0, scale: 0.009, recover: 12 },
     tracer: 0xffe2a8, sound: 5 },
   { id: 'metralhadora', name: 'Metralhadora "Jiboia"', cls: 'Metralhadora leve', slot: 0, unlock: 8,
-    dmg: [26, 21], range: [35, 75], head: 1.5, limb: 0.9, rate: 0.082, mag: 75, reserve: 150, reload: 4.2, reloadEmpty: 4.8,
+    dmg: [22, 18], range: [35, 75], head: 1.5, limb: 0.9, rate: 0.082, mag: 75, reserve: 150, reload: 4.2, reloadEmpty: 4.8,
     auto: true, pellets: 1, spread: { hip: 0.055, ads: 0.004, move: 0.04, air: 0.1 }, ads: 0.38, fov: 58,
     mobility: 0.82, adsMove: 0.5, recoil: { v: [1.4, 1.2, 1.0, 0.85, 0.75], h: 0.6, drift: 0.05, scale: 0.0085, recover: 8 },
     tracer: 0xffb56b, sound: 6 },
   // burst: tiros por aperto do gatilho; burstGap: pausa entre rajadas (s), contada a partir do último tiro
   { id: 'rajada', name: 'BR-3 "Tucano"', cls: 'Fuzil de rajada', slot: 0, unlock: 10, burst: 3, burstGap: 0.24,
-    dmg: [31, 25], range: [35, 70], head: 1.6, limb: 0.85, rate: 0.062, mag: 27, reserve: 108, reload: 2.1, reloadEmpty: 2.6,
+    dmg: [26, 21], range: [35, 70], head: 1.6, limb: 0.85, rate: 0.062, mag: 27, reserve: 108, reload: 2.1, reloadEmpty: 2.6,
     auto: false, pellets: 1, spread: { hip: 0.045, ads: 0.001, move: 0.025, air: 0.06 }, ads: 0.24, fov: 50,
     mobility: 0.94, adsMove: 0.68, recoil: { v: [0.8, 0.9, 1.0], h: 0.3, drift: -0.08, scale: 0.0088, recover: 11 },
     tracer: 0xffd38a, sound: 7 },
   { id: 'compacta', name: 'PDW "Marimbondo"', cls: 'Submetralhadora compacta', slot: 0, unlock: 12,
-    dmg: [19, 10], range: [9, 26], head: 1.4, limb: 0.9, rate: 0.05, mag: 25, reserve: 175, reload: 1.4, reloadEmpty: 1.75,
+    dmg: [16, 9], range: [9, 26], head: 1.4, limb: 0.9, rate: 0.05, mag: 25, reserve: 175, reload: 1.4, reloadEmpty: 1.75,
     auto: true, pellets: 1, spread: { hip: 0.024, ads: 0.011, move: 0.006, air: 0.025 }, ads: 0.11, fov: 66,
     mobility: 1.12, adsMove: 0.92, recoil: { v: [0.6, 0.65, 0.7, 0.75], h: 0.95, drift: 0.1, scale: 0.0075, recover: 13 },
     tracer: 0xffe2a8, sound: 8 },
   { id: 'revolver', name: 'Revólver "Onça"', cls: 'Pistola pesada', slot: 1, unlock: 5,
-    dmg: [58, 34], range: [18, 48], head: 1.75, limb: 0.85, rate: 0.36, mag: 6, reserve: 30, reload: 2.2, reloadEmpty: 2.4,
+    dmg: [52, 32], range: [18, 48], head: 1.75, limb: 0.85, rate: 0.36, mag: 6, reserve: 30, reload: 2.2, reloadEmpty: 2.4,
     auto: false, pellets: 1, spread: { hip: 0.045, ads: 0.002, move: 0.02, air: 0.06 }, ads: 0.2, fov: 60,
     mobility: 1.05, adsMove: 0.8, recoil: { v: [4.2], h: 0.7, drift: 0.2, scale: 0.0115, recover: 6 },
     tracer: 0xfff0c0, sound: 9 },
@@ -107,7 +108,7 @@ export function tuned(W, a) {
 export function isQuiet(a) { return !!ATTACHMENTS[1][a?.[1] | 0]?.quiet; }
 
 export const GRENADES = [
-  { id: 'frag', name: 'Fragmentação', fuse: 2.8, radius: 7, dmg: 135, count: 2, unlock: 1 },
+  { id: 'frag', name: 'Fragmentação', fuse: 2.8, radius: 7, dmg: 120, count: 2, unlock: 1 },
   { id: 'fumaca', name: 'Fumaça', fuse: 1.4, radius: 6.5, dur: 14, count: 2, unlock: 3 },
 ];
 export const GRENADE_SPEED = 17;   // m/s ao arremessar

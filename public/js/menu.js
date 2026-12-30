@@ -421,7 +421,7 @@ const pct = v => `${Math.round(v * 100)}%`;
 const check = (id, label) => `<label class="chk"><input type="checkbox" id="${id}" ${S[id] ? 'checked' : ''}><span>${label}</span></label>`;
 const fader = (id, label) => `<label class="fader" for="${id}"><output id="${id}V">${pct(S[id])}</output><input type="range" id="${id}" min="0" max="1" step="0.05" value="${S[id]}"><span>${label}</span></label>`;
 const QUALITY = { baixo: 'Sem sombras e com menos nitidez', medio: 'Para notebook com vídeo integrado', alto: 'Sombras e luz melhores', ultra: 'Para placa de vídeo dedicada' };
-const KEY_GROUPS = [['Movimento', ['pular', 'correr', 'agachar', 'deitar', 'inclinarE', 'inclinarD']], ['Combate', ['recarregar', 'granada', 'coronhada', 'inspecionar', 'radar', 'morteiro', 'drone']], ['Partida', ['placar', 'chat', 'chatEquipe', 'spray']]];
+const KEY_GROUPS = [['Movimento', ['pular', 'correr', 'agachar', 'deitar', 'inclinarE', 'inclinarD']], ['Combate', ['recarregar', 'granada', 'coronhada', 'inspecionar', 'radar', 'morteiro', 'drone']], ['Partida', ['placar', 'chat', 'chatEquipe', 'spray', 'atalhos']]];
 const cap = k => `<button data-k="${k}" aria-label="${KEY_LABELS[k]}: ${keyName(S.keys[k])}">${keyName(S.keys[k])}</button>`;
 const CFG = {
   reticula: ['Mira', () => { const m = mira(), sl = (k, n, a, b) => `<label class="sl"><span>${n}</span><output id="mr-${k}V">${m[k]}</output><input type="range" data-mira="${k}" min="${a}" max="${b}" step="1" value="${m[k]}"></label>`,
@@ -438,7 +438,7 @@ const CFG = {
     <p class="note">Trocar a qualidade recarrega a página.</p>
     <h3 class="filtroT">Filtro de imagem</h3><div class="filtros">${Object.entries(FILTROS).map(([k, x]) => `<button data-filtro="${k}" class="${k === (S.filtro || 'nenhum') ? 'on' : ''}" aria-pressed="${k === (S.filtro || 'nenhum')}"><i class="f-${k}"></i><b>${x.nome}</b></button>`).join('')}</div>
     <h3 class="filtroT">Efeitos</h3><div class="checks fx">${Object.entries(EFEITOS).map(([k, [n, d]]) => `<label class="chk" title="${d}"><input type="checkbox" data-fx="${k}" ${efeitos()[k] ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
-    <div class="checks">${check('resAuto', 'Resolução automática para manter o jogo rápido')}${check('showFps', 'Mostrar FPS (F3)')}</div>`],
+    <div class="checks">${check('resAuto', 'Resolução automática para manter o jogo rápido')}${check('showFps', 'Mostrar FPS (F3)')}${check('atalhos', 'Mostrar atalhos durante a partida')}</div>`],
   som: ['Som', () => `<div class="mixer">${fader('volMaster', 'Geral')}${fader('volFx', 'Efeitos')}${fader('volUi', 'Interface')}${fader('volAmb', 'Ambiente')}</div>
     <div class="checks">${check('narrador', 'Narrador (Primeiro sangue! Abate duplo!)')}${check('camLenta', 'Câmera lenta no abate final')}</div>`],
   teclas: ['Teclas', () => `<div class="keys"><section class="move"><h3>${KEY_GROUPS[0][0]}</h3><div class="wasd">${['frente', 'esquerda', 'tras', 'direita'].map(cap).join('')}</div>${keyRows(KEY_GROUPS[0][1])}</section>

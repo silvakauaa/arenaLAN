@@ -2,7 +2,7 @@
 // Tudo vive no espaço da câmera da arma (vmScene). Ponto importante: o recuo nunca tira a mira do centro da tela.
 import * as THREE from 'three';
 import { vmScene, vmCamera, camera } from './world.js';
-import { WEAPONS, SKINS, CAMOS } from '../shared/weapons.js';
+import { WEAPONS, KNIVES, SKINS, CAMOS } from '../shared/weapons.js';
 import { clamp, damp, lerp, rand } from './state.js';
 import { Peca, caixa, osso, tubo, torno, normaisSuaves } from './forma.js';
 import { matPintado, matAura } from './skins.js';
@@ -10,7 +10,9 @@ import { preset } from './settings.js';
 import { G } from './state.js';
 import { efeitoArma, arruma } from './efeitos.js';
 import { montaArma } from './armas3d.js';
-import { Mao } from './maos.js';
+import { Mao, POSES, pegada } from './maos.js';
+import { Nuvem, emPose } from './pegada.js';
+import { PEGADAS } from './pegadas.js';
 import { corteFaca, passoVfx } from './vfx.js';
 import { montaGranada } from './granada.js';
 
@@ -117,6 +119,62 @@ export function setFirstPersonLook(skin, camo, at = [0, 0, 0], faca = 0, facaCm 
 const qApoio = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 1, 0), V(0, 0, -1), V(-1, 0, 0))).premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), 0.7));
 const qPistola = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, -0.32, 0.1));
 export const AJUSTE = { apoio: [0, 0.02, -0.025], pistola: [-0.02, -0.012, 0.004], qApoio, qPistola };   // exposto para afinar pela bancada
+// ---------- Pegada: a palma encosta e os dedos fecham até tocar esta arma (pegada.js). Calculada uma vez por arma e guardada nela
+const graus = p => ({ d: p.d.map(f => f.map(a => a * 57.29578)), t: p.t.map(a => a * 57.29578) }), ABRE = [2, 0, -2, -4];
+const INCLINA = -0.5;   // a lâmina se inclina dentro do punho; a mão e o antebraço ficam retos
+// calcular leva meio segundo por arma: o jogo usa o resultado pronto de pegadas.js e só calcula o que faltar lá
+const chavePega = W => (W.id === 'faca' ? `faca${FP.faca | 0}` : W.id);
+function pegaPronta(g, u, W) {
+  const P = PEGADAS[chavePega(W)]; if (!P) return calculaPega(g, u, W);
+  if (W.id === 'faca') u.inclina = u.noDedo ? 0 : INCLINA; if (P.anel != null) AJUSTE.anel[3] = P.anel;
+  const abre = l => Object.fromEntries(Object.entries(l).map(([k, a]) => [k, emPose([a.slice(0, 4), a.slice(4, 8), a.slice(8, 12), a.slice(12, 16)], a.slice(16))]));
+  return { d: abre(P.d), e: abre(P.e), offD: V(...P.offD), baseE: V(...P.baseE) };
+}
+// devolve o texto de pegadas.js, com todas as armas e facas calculadas de novo
+export function assaPegadas() {
+  for (const k in PEGADAS) delete PEGADAS[k]; const S = {}, n = v => +v.toFixed(5), fecha = l => Object.fromEntries(Object.entries(l).map(([k, p]) => { const q = graus(p); return [k, [...q.d.flat(), ...q.t].map(v => +v.toFixed(1))]; }));
+  const guarda = (i) => { const W = WEAPONS[i]; showWeapon(i); const u = VM.guns.get(i).userData, p = u.pega; S[chavePega(W)] = { offD: p.offD.toArray().map(n), baseE: p.baseE.toArray().map(n), d: fecha(p.d), e: fecha(p.e), ...(u.noDedo ? { anel: n(AJUSTE.anel[3]) } : {}) }; };
+  WEAPONS.forEach((W, i) => { if (W.id !== 'faca') guarda(i); else for (let f = 0; f < KNIVES.length; f++) { setFirstPersonLook(FP.skin, FP.camo, [0, 0, 0], f, 0); guarda(i); } });
+  return Object.entries(S).map(([k, v]) => `  ${k}: ${JSON.stringify(v)},`).join('\n');
+}
+function calculaPega(g, u, W) {
+  const H = pegada(), pai = g.parent, m = new THREE.Matrix4(), nv = () => new Nuvem(), I = new THREE.Matrix4(); pai?.remove(g); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); const aura = u.auraFx?.visible; if (u.auraFx) u.auraFx.visible = false;
+  const e = {}, d = {}; let offD, baseE = V(...AJUSTE.pistola);
+  if (W.id === 'faca') {
+    u.inclina = u.noDedo ? 0 : INCLINA; u.posa?.(1);
+    if (u.noDedo) {   // karambit: o indicador passa pela argola; o cabo segue o osso e os outros três fecham nele
+      const osso = maoD.ossos, pol = graus(POSES.anel).t; offD = V(); let bom = null, m0 = -99;
+      for (const a of [[34, 2, 66, 36], [46, 2, 72, 40], [56, 2, 78, 44], [64, 2, 86, 48]]) {
+        maoD.poeJa(emPose([a, a, a, a], pol));
+        for (let ang = -0.5; ang <= 1.1; ang += 0.1) {
+          AJUSTE.anel[3] = ang; prendeSolto(g, u, osso[2]); const N = nv().objeto(g, I), ds = [1, 2, 3].map(i => H.fecha(N, i, offD, { abre: ABRE[i] })); let nota = a[0] * 0.02;
+          ds.forEach((x, i) => { for (const f of H.falanges(i + 1, x, offD)) if (N.dist(f.p.x, f.p.y, f.p.z, f.r + 0.003) < f.r + 0.0022) nota += f.k ? 1 : 0.6; });
+          for (const p of H.palma) { const q = N.dist(p[0], p[1], p[2], 0.004); if (q < 0.0014) nota -= 0.5; else if (q < 0.0036) nota += 0.04; } if (nota > m0) { m0 = nota; bom = { ang, N, ds, a }; }
+        }
+      }
+      AJUSTE.anel[3] = bom.ang; H.soma(bom.N, [bom.a, ...bom.ds], offD); d.anel = emPose([bom.a, ...bom.ds], H.polegar(bom.N, offD, pol));
+    } else {
+      const arco = u.faca === 3 ? (x, y, z) => z > -0.034 : null, N = nv().objeto(g, I, arco && ((x, y, z) => { _m.set(x, y, z); u.eixo.worldToLocal(_m); return Math.abs(_m.z) < 0.0215; }));   // Presas: os dedos passam por dentro do arco
+      offD = V(0, 0, H.meio(N, -0.05, 0.0) - 0.0455); offD = H.encosta(N, offD, 'x', 0.05, -0.05);
+      const ds = [0, 1, 2, 3].map(i => H.fecha(N, i, offD, { abre: ABRE[i] })); d.punho = emPose(ds, H.polegar(H.soma(N, ds, offD), offD, graus(POSES.punho).t)); e.punho = d.punho;
+    }
+  } else {
+    const N = nv().objeto(g, I), gat = V(0, -0.007, -0.031);
+    offD = V(0, -0.025, 0.03); offD = H.encosta(N, offD, 'x', 0.045, -0.03); offD.x += 0.0008; offD = H.encosta(N, offD, 'z', 0, -0.05, 0.0004);
+    const K = nv().objeto(g, I, (x, y, z) => !(z < 0.004 && Math.abs(x) < 0.0095 && y > -0.047)), tres = [1, 2, 3].map(i => H.fecha(K, i, offD, { abre: ABRE[i] })), g1 = H.alcanca(N, 0, offD, gat), g2 = H.alcanca(N, 0, offD, gat.clone().add(V(0, 0, 0.006))), g3 = H.fecha(N, 0, offD, { abre: 7, ini: [-24, 6, 4], ritmo: [1, 0, 0] });
+    const M = H.soma(nv().objeto(g, I), [null, ...tres], offD), pol = H.polegar(M, offD, graus(POSES.gatilho).t);
+    d.gatilho = emPose([g1, ...tres], pol); d.puxa = emPose([g2, ...tres], pol); d.seguro = emPose([g3, ...tres], pol);
+    // esquerda: no guarda-mão (por baixo) ou por fora da direita, na pistola
+    const q = u.pistola ? AJUSTE.qPistola : AJUSTE.qApoio, p0 = u.pistola ? V(...AJUSTE.pistola) : V(...u.pts.fore), S = V(-1, 1, 1);
+    m.compose(p0, q, S).invert(); const L = nv().objeto(g, m, null, 0.13); let o;
+    if (u.pistola) { const R = nv(); H.soma(R, [g1, ...tres], offD, pol); for (const a of R.pts) { _m.set(...a).applyMatrix4(m); L.ponto(_m.x, _m.y, _m.z); } for (const a of H.palma) { _m.set(a[0], a[1], a[2]).add(offD).applyMatrix4(m); L.ponto(_m.x, _m.y, _m.z); } o = V(0, 0, 0.004); }
+    else o = V(0, 0.01, H.borda(L, -0.05, 0.03) - 0.067);
+    o = H.encosta(L, o, 'x', 0.075, -0.05);
+    const nome = u.pistola ? 'apoioPistola' : 'apoio', ds = [0, 1, 2, 3].map(i => H.fecha(L, i, o, { abre: ABRE[i] + 1, aperta: 1 }));
+    e[nome] = emPose(ds, H.polegar(H.soma(L, ds, o), o, graus(POSES[nome]).t)); baseE = o.multiply(S).applyQuaternion(q).add(p0);
+  }
+  if (u.auraFx) u.auraFx.visible = aura; pai?.add(g); return { d, e, offD, baseE };
+}
 export function showWeapon(i) {
   const W = WEAPONS[i]; VM.cur = i;
   let g = VM.guns.get(i);
@@ -130,7 +188,7 @@ export function showWeapon(i) {
   if (FP.par) FP.par.parent?.remove(FP.par); FP.par = g.userData.par || null; if (FP.par) FP.esq.add(FP.par);   // Presas Gêmeas: a segunda lâmina mora na mão esquerda
   const u = g.userData;
   u.muzzle.add(VM.flash); VM.flash.position.set(0, 0, -0.03);
-  FP.baseE = u.pistola ? V(...AJUSTE.pistola) : V(...u.pts.fore).add(V(...AJUSTE.apoio)); if (!u.pistola && u.vertical) FP.baseE.y -= 0.01;
+  const pg = u.pega ||= pegaPronta(g, u, W); maoD.pegas = pg.d; maoE.pegas = pg.e; FP.offD = pg.offD; FP.baseE = pg.baseE.clone(); if (FP.par) FP.par.position.copy(pg.offD).negate();
   FP.esq.visible = FP.bracoE.visible = W.id !== 'faca' || !!FP.par; E.saque = 0; E.bateu = -1;
   pente.o && (VM.root.remove(pente.o), pente.o = null);
 }
@@ -265,7 +323,7 @@ let VMid = '';
 // ---------- Quadro a quadro
 const QUADRIL = { pistola: [0.125, -0.145, -0.5], revolver: [0.125, -0.15, -0.52], smg: [0.155, -0.178, -0.43], compacta: [0.15, -0.172, -0.43], fuzil: [0.172, -0.203, -0.44], escopeta: [0.162, -0.183, -0.44], faca: [0.155, -0.14, -0.48] };
 // facas: pose de guarda [rx, ry, rz], pose da inspeção [x, y, z] e o golpe de cada uma
-const GUARDA = [[-0.62, 0.42, 0.34], [-0.42, 0.5, 0.3], [-0.5, 0.42, 0.26], [-0.34, 0.3, 0.5]], SACA = [0.45, 0.8, 0.85, 0.8];
+const GUARDA = [[0.2, 0.16, 0.16], [0.24, 0.2, 0.14], [0.2, 0.16, 0.14], [0.22, 0.14, 0.2]], SACA = [0.45, 0.8, 0.85, 0.8];
 // Presas Gêmeas, inspeção: as lâminas se cruzam e batem, cada mão gira a sua e elas abrem mostrando os dois lados. [t, x, y, z, rx, ry, rz] da direita; a esquerda é o espelho, um tempo depois
 const INSP_GEMEAS = [[0, 0, 0, 0, 0, 0, 0], [0.1, 0.035, 0.0, 0.05, 0.12, -0.25, -0.35], [0.19, -0.075, 0.062, -0.03, 0.05, 0.42, 0.62], [0.27, -0.07, 0.066, -0.03, 0.08, 0.38, 0.56], [0.4, -0.01, 0.06, 0, 0.0, 0.1, 0.0], [0.66, 0.0, 0.066, 0, 0.05, 0.05, 0.05], [0.8, -0.03, 0.055, -0.02, 0.1, 0.95, -0.25], [0.9, -0.028, 0.045, -0.02, 0.06, 0.8, -0.15], [1, 0, 0, 0, 0, 0, 0]];
 const gd = [0, 0, 0, 0, 0, 0], ge = [0, 0, 0, 0, 0, 0], MD = [0, 0, 0, 0, 0, 0], ME = [0, 0, 0, 0, 0, 0];
@@ -281,14 +339,18 @@ const golpeFaca = k => {
 const livreG = [0, 0, 0, 0, 0, 0];
 const _p = V(), _m = V(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _pu = V(), _co = V(), _eu = new THREE.Matrix4(), UP = V(0, 1, 0);
 // punho preso à mão e cotovelo ancorado fora da tela
-function poeBraco(braco, maoM, punho, cx, cy, cz) {
-  _pu.copy(punho).applyMatrix4(maoM.matrixWorld); _co.set(cx, cy, cz);
+// torce: quanto o pulso pode dobrar, em radianos; passou disso, é o cotovelo que acompanha a mão
+function poeBraco(braco, maoM, punho, cx, cy, cz, torce = 0.3) {
+  _pu.copy(punho).applyMatrix4(maoM.matrixWorld); _co.set(cx, cy, cz).sub(_pu); const L = _co.length(); _co.divideScalar(L || 1);
+  _ex.set(0, 0, 1).transformDirection(maoM.matrixWorld); const a = _ex.angleTo(_co); if (a > torce) _co.lerpVectors(_ex, _co, torce / a).normalize(); _co.multiplyScalar(L).add(_pu);
   braco.position.copy(_pu); braco.quaternion.setFromRotationMatrix(_eu.lookAt(_co, _pu, UP));
 }
 // karambit: a argola abraça a falange do meio do indicador; a manobra gira a faca em volta do próprio dedo
 const R_ANEL = new THREE.Matrix4().makeBasis(V(0, 0, -1), V(0, -1, 0), V(-1, 0, 0)), _mI = new THREE.Matrix4(), _mF = new THREE.Matrix4(), _mR = new THREE.Matrix4(), _sc = V(), _q2 = new THREE.Quaternion();
 AJUSTE.mun = [0.012, -0.03, 0.0];
 AJUSTE.anel = [0, 0, -0.012, 0.35];   // deslocamento no osso (x, y, z) e inclinação do cabo em volta do dedo
+// o mesmo encaixe com a mão na origem, para calcular a pegada antes de a arma entrar em cena
+function prendeSolto(g, u, osso) { maoD.malha.updateMatrixWorld(true); _mI.copy(maoD.malha.matrixWorld).invert(); const A = AJUSTE.anel; _mF.multiplyMatrices(_mI, osso.matrixWorld).multiply(_mR.makeTranslation(A[0], A[1], A[2])).multiply(R_ANEL).multiply(_mR.makeRotationX(A[3])); _mF.decompose(u.eixo.position, u.eixo.quaternion, _sc); g.updateMatrixWorld(true); }
 function prendeNoDedo(g, u) {
   const b = maoD.indicador(2), A = AJUSTE.anel;
   _mI.copy(g.matrixWorld).invert();
@@ -296,7 +358,8 @@ function prendeNoDedo(g, u) {
   _mF.decompose(u.eixo.position, u.eixo.quaternion, _sc);
   u.eixo.updateMatrixWorld(true);
 }
-const PUNHO_D = V(0.0272, -0.0238, 0.134), PUNHO_E = PUNHO_D;   // a esquerda usa o mesmo ponto: a malha dela já é espelhada
+const _ex = V();
+const PUNHO_D = V(0.0262, -0.0235, 0.133), PUNHO_E = PUNHO_D;   // a esquerda usa o mesmo ponto: a malha dela já é espelhada
 // s: { ads, sprint, speed, ground, lookDX, lookDY, reload (0..1 ou -1), reloadEmpty, switching (0..1 ou 0), baixa (0/1), inspect, land, lean, crouch, slide, melee, scoped, visible }
 export function updateViewmodel(dt, s, time) {
   const g = FP.arma; if (!g) return;
@@ -405,7 +468,7 @@ export function updateViewmodel(dt, s, time) {
   const aberto = rec && s.reloadEmpty ? (s.reload < 0.79 ? 1 : mao[3]) : Math.sin(clamp(E.fer / 0.07, 0, 1) * Math.PI);
   if (u.ferrolho) u.ferrolho.position.z = Math.max(aberto, u.pistola && s.switching > 0 ? onda(s.switching, 0.4, 0.95) : 0, s.inspect >= 0 ? onda(s.inspect, 0.6, 0.72) : 0) * (u.curso || 0.052);
   // sniper: a mão direita larga o punho e puxa o ferrolho
-  const km = u.trinco ? suave(clamp(E.k * 2.2, 0, 1)) : 0; FP.dir.position.set(0.034 * km, 0.066 * km, 0.0 + km * (0.0 + clamp((E.k - 0.4) / 0.6, 0, 1) * 0.07)); FP.dir.rotation.z = -0.5 * km;
+  const km = u.trinco ? suave(clamp(E.k * 2.2, 0, 1)) : 0; FP.dir.position.set(FP.offD.x + 0.034 * km, FP.offD.y + 0.066 * km, FP.offD.z + km * (0.0 + clamp((E.k - 0.4) / 0.6, 0, 1) * 0.07)); FP.dir.rotation.z = -0.5 * km;
   // mão esquerda: guarda-mão -> pente -> bolso -> pente -> (alavanca) -> guarda-mão
   const esq = FP.esq, bx = FP.baseE; esq.position.copy(bx); let giro = 0;
   if (rec) {
@@ -455,8 +518,8 @@ export function updateViewmodel(dt, s, time) {
   if (faca && u.noDedo) prendeNoDedo(g, u);
   arruma(); if (VM.root.visible) efeitoArma(vmScene, g, CAMOS[faca ? FP.facaCm : FP.camo], dt, ads);
   passoVfx(dt); if (u.auraFx) u.auraFx.visible = ads < 0.3;   // a aura some ao mirar (não atrapalha a visão)
-  poeBraco(FP.bracoD, FP.dir, PUNHO_D, _p.x + 0.12 + c * 0.05, _p.y - 0.2, _p.z + 0.46);
-  if (FP.esq.visible) poeBraco(FP.bracoE, FP.esq, PUNHO_E, -0.24 + _p.x * 0.4, -0.42 + ads * 0.02, -0.06);
+  poeBraco(FP.bracoD, FP.dir, PUNHO_D, _p.x + 0.12 + c * 0.05, _p.y - 0.2, _p.z + 0.46, faca ? 0.12 : 0.22);
+  if (FP.esq.visible) poeBraco(FP.bracoE, FP.esq, PUNHO_E, -0.24 + _p.x * 0.4, -0.42 + ads * 0.02, -0.06, gemeas ? 0.12 : u.pistola ? 0.3 : 0.55);
   // a cabeça acompanha o gesto: recarga, inspeção e arremesso mexem de leve a câmera
   const cb = VM.cabeca, kc = rec ? 0.05 : 0.03; cb.x = damp(cb.x, cab[0] + pose[3] * rk * kc * 0.6 + baixo * -0.012, 16, dt); cb.y = damp(cb.y, cab[1] + pose[4] * rk * kc * 0.4, 16, dt); cb.z = damp(cb.z, cab[2] + pose[5] * rk * kc, 16, dt);
   vmCamera.fov = lerp(61, W.scope ? 38 : u.luneta ? 46 : 45, ads);

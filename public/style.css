@@ -477,6 +477,10 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.1rem; heigh
 #armas kbd { font-size: 1rem; line-height: 1.3; padding: 0 .4rem; }
 #wName { order: 2; font: 400 1.4rem/1 var(--titulo); text-shadow: 0 0 3px #000, 0 1px 4px #000; opacity: 0; transition: opacity .3s; }
 #wName.show { opacity: 1; }
+#atalhos { display: grid; grid-template-columns: auto auto; gap: .32rem .6rem; align-items: center; justify-items: end; font-size: 1.05rem; font-weight: 800; color: var(--papel); background: rgba(27, 30, 36, .78); border-radius: .5rem; padding: .55rem .6rem .55rem .9rem; transition: opacity .2s; }
+#atalhos.some { opacity: 0; }
+#atalhos:empty { display: none; }
+#atalhos kbd { justify-self: stretch; text-align: center; font-size: .95rem; line-height: 1.3; }
 #streaks { display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; }
 #streaks div { background: var(--amarelo); color: var(--grafite); border-radius: .5rem; padding: .35rem .8rem .35rem .45rem; font-size: 1.2rem; font-weight: 800; display: flex; gap: .6rem; align-items: center; animation: entra .3s var(--sai); }
 #streaks kbd { background: var(--grafite); color: var(--papel); }
@@ -1018,13 +1022,14 @@ ol.trilha { list-style: none; display: flex; gap: .45rem; overflow-x: auto; padd
 #toque .b-gra { right: calc(8% + 160px); bottom: calc(30% + 92px); width: 46px; height: 46px; font-size: 15px; }
 #toque .b-troca { right: 2%; top: 32%; width: 46px; height: 46px; }
 #toque .b-golpe { right: calc(3% + 150px); bottom: 6%; width: 46px; height: 46px; font-size: 15px; }
+#toque .b-insp { right: 2%; top: calc(32% + 58px); width: 46px; height: 46px; font-size: 15px; }
 #toque .b-menu { left: 50%; top: 8px; transform: translateX(-50%); width: 40px; height: 40px; border-radius: 10px; font-size: 18px; }
 #toque .b-menu.on { transform: translateX(-50%) scale(.94); }
 html.toque #hud [class*="dica"], html.toque #hud .dicas { display: none !important; }
 html.toque body { touch-action: none; overscroll-behavior: none; }
 /* no celular a munição sobe para o canto de cima, longe dos botões, e o placar desce um pouco para o botão de menu */
 html.toque #bottomRight { top: 4.6rem; bottom: auto; right: .6rem; transform: scale(.62); transform-origin: top right; }
-html.toque #bottomRight #armas, html.toque #bottomRight #wName { display: none; }
+html.toque #atalhos, html.toque #bottomRight #armas, html.toque #bottomRight #wName { display: none; }
 html.toque #hpBox { transform: scale(.75); transform-origin: bottom left; }
 html.toque #hint { display: none !important; }
 #toque .b-menu { top: auto; bottom: 8px; }
