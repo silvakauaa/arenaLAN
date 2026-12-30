@@ -73,17 +73,23 @@ const ESTILO = {
 function mancha(g, r, n, a) {   // pinceladas largas e discretas, fechando nas bordas
   for (let i = 0; i < n; i++) {
     const x = r() * T, y = r() * T, R = 40 + r() * 110, v = r() < 0.5 ? 120 : 255;
-    for (const dx of [-T, 0, T]) for (const dy of [-T, 0, T]) { const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, R); gr.addColorStop(0, cinza(v, a)); gr.addColorStop(1, cinza(v, 0)); g.fillStyle = gr; g.fillRect(0, 0, T, T); }
+    for (const dx of [-T, 0, T]) for (const dy of [-T, 0, T]) { if (x + dx + R < 0 || x + dx - R > T || y + dy + R < 0 || y + dy - R > T) continue; const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, R); gr.addColorStop(0, cinza(v, a)); gr.addColorStop(1, cinza(v, 0)); g.fillStyle = gr; g.fillRect(x + dx - R, y + dy - R, R * 2, R * 2); }
   }
 }
 const NOMES = Object.keys(ESTILO), CAMADA = Object.fromEntries(NOMES.map((k, i) => [k, i]));
-let camadasTex = null;
+let camadasTex = null, desenho = null;
+function desenhaCamada() {   // pinta o próximo acabamento; falso quando acabou
+  if (!desenho) { const cv = document.createElement('canvas'); cv.width = cv.height = T; desenho = { dados: new Uint8Array(T * T * 4 * NOMES.length), g: cv.getContext('2d', { willReadFrequently: true }), i: 0 }; }
+  const { dados, g, i } = desenho, k = NOMES[i]; if (!k) return false;
+  g.save(); g.globalAlpha = 1; g.fillStyle = cinza(204); g.fillRect(0, 0, T, T); ESTILO[k][1](g, sorteio(k)); dados.set(g.getImageData(0, 0, T, T).data, i * T * T * 4); g.restore();
+  return ++desenho.i < NOMES.length;
+}
+// aos poucos, enquanto a placa de vídeo prepara os shaders, para a página não congelar
+export async function preparaCamadas() { while (desenhaCamada()) await new Promise(r => setTimeout(r)); }
 function texturaCamadas() {
   if (camadasTex) return camadasTex;
-  const dados = new Uint8Array(T * T * 4 * NOMES.length), cv = document.createElement('canvas'); cv.width = cv.height = T;
-  const g = cv.getContext('2d', { willReadFrequently: true });
-  NOMES.forEach((k, i) => { g.globalAlpha = 1; g.fillStyle = cinza(204); g.fillRect(0, 0, T, T); ESTILO[k][1](g, sorteio(k)); dados.set(g.getImageData(0, 0, T, T).data, i * T * T * 4); });
-  const t = camadasTex = new THREE.DataArrayTexture(dados, T, T, NOMES.length);
+  while (desenhaCamada());
+  const t = camadasTex = new THREE.DataArrayTexture(desenho.dados, T, T, NOMES.length);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
@@ -124,6 +130,24 @@ export function materialCenario() {
   };
   matCen.customProgramCacheKey = () => 'cenario' + pbr;
   return matCen;
+}
+
+// Junta vértices iguais (até 0,1 mm). Mesmo resultado do mergeVertices do Three.js, que monta um texto por vértice e levava segundos.
+function solda(g) {
+  const at = Object.entries(g.attributes), n = g.attributes.position.count, larg = at.reduce((s, [, a]) => s + a.itemSize, 0), q = new Int32Array(n * larg), idx = new Uint32Array(n), ori = new Uint32Array(n);
+  let col = 0; for (const [, a] of at) { for (let i = 0; i < n; i++) for (let k = 0; k < a.itemSize; k++) q[i * larg + col + k] = Math.round(a.array[i * a.itemSize + k] * 1e4); col += a.itemSize; }
+  let tam = 16; while (tam < n * 2) tam *= 2; const tab = new Int32Array(tam).fill(-1); let u = 0;
+  for (let i = 0; i < n; i++) {
+    let h = 2166136261; for (let k = i * larg, f = k + larg; k < f; k++) { h = Math.imul(h ^ q[k], 16777619); h ^= h >>> 15; }
+    for (h &= tam - 1; ; h = (h + 1) & (tam - 1)) {
+      const j = tab[h]; if (j < 0) { tab[h] = u; ori[u] = i; idx[i] = u++; break; }
+      let igual = true; for (let k = 0, a = ori[j] * larg, b = i * larg; k < larg; k++) if (q[a + k] !== q[b + k]) { igual = false; break; }
+      if (igual) { idx[i] = j; break; }
+    }
+  }
+  const s = new THREE.BufferGeometry();
+  for (const [nome, a] of at) { const z = a.itemSize, d = new Float32Array(u * z); for (let i = 0; i < u; i++) for (let k = 0; k < z; k++) d[i * z + k] = a.array[ori[i] * z + k]; s.setAttribute(nome, new THREE.BufferAttribute(d, z)); }
+  s.setIndex(new THREE.BufferAttribute(u < 65536 ? new Uint16Array(idx) : idx, 1)); return s;
 }
 
 // ---------- Oclusão: raios curtos contra as caixas vizinhas
@@ -252,7 +276,7 @@ class Malha {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(c.nor, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(c.cor, 3)); g.setAttribute('pint', new THREE.Float32BufferAttribute(c.pint, 4));
-      const i = mergeVertices(g, 1e-4); i.computeBoundingSphere();
+      const i = solda(g); i.computeBoundingSphere();
       const m = new THREE.Mesh(i, materialCenario()); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false;
       return m;
     });

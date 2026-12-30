@@ -116,6 +116,8 @@ function serveStatic(req, res) {
   }
   if (route === '/api/internet') return apiInternet(req, res);
   if (route === '/api/ponte') return apiPonte(req, res);
+  if (deFora(req) && (route === '/' || route === '/index.html')) return paginaDeFora(res);
+  if (route.startsWith('/pacote/')) return servePacote(route, req, res);
   const data = loadFile(route);
   if (!data) { res.writeHead(404); return res.end('404'); }
   const ext = path.extname(route === '/' ? '/index.html' : route);
@@ -126,6 +128,44 @@ function serveStatic(req, res) {
   if (String(req.headers['if-none-match'] || '').includes(e.hash)) { res.writeHead(304, h); return res.end(); }
   if (deFora(req) && /gzip/.test(req.headers['accept-encoding'] || '') && /^\.(html|js|css|json|svg|glb|esc|txt)$/.test(ext)) { e.gz ??= zlib.gzipSync(data, { level: 6 }); h['Content-Encoding'] = 'gzip'; res.writeHead(200, h); return res.end(e.gz); }
   res.writeHead(200, h); res.end(data);
+}
+// Pacotes para quem entra pelo link: um pedido no lugar de uns 90, porque a ponte grátis trava com muitos pedidos juntos.
+// Formato: 4 bytes com o tamanho do índice, índice em JSON [[rota, bytes, tipo]...], arquivos em sequência; tudo em gzip.
+let pacotes = null;
+function fazPacotes() {
+  const junta = m => {
+    const i = Buffer.from(JSON.stringify([...m].map(([r, d]) => [r, d.length, TYPES[path.extname(r)] || 'application/octet-stream']))), n = Buffer.alloc(4); n.writeUInt32BE(i.length);
+    const gz = zlib.gzipSync(Buffer.concat([n, i, ...m.values()]), { level: 6 }); return { gz, hash: resumo(gz) };
+  };
+  const jogo = new Map(), fila = ['/js/main.js'];
+  while (fila.length) {   // segue os imports a partir do main.js e troca cada caminho pelo nome no importmap ("p" + rota)
+    const r = fila.pop(); if (jogo.has(r)) continue; const d = loadFile(r); if (!d) throw new Error(`pacote sem ${r}`);
+    jogo.set(r, Buffer.from(d.toString('utf8').replace(/(\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{1,2}\/[^'"\n]+\.js|three(?:\/addons\/[^'"\n]+\.js)?)\2/g, (_, a, q, x) => {
+      const alvo = x === 'three' ? '/lib/three.module.js' : x.startsWith('three/addons/') ? '/lib/addons/' + x.slice(13) : path.posix.join(path.posix.dirname(r), x);
+      fila.push(alvo); return `${a}${q}p${alvo}${q}`;
+    })));
+  }
+  for (const r of ['/assets/modelos/soldado.glb', '/shaders/medio.json']) { const d = loadFile(r); if (d) jogo.set(r, d); }
+  const nomes = sea ? JSON.parse(loadFile('/sons.json')) : fs.readdirSync(path.join(PUB, 'assets', 'sons')).filter(x => x.endsWith('.ogg'));
+  return { jogo: junta(jogo), sons: junta(new Map(nomes.map(n => [`/assets/sons/${n}`, loadFile(`/assets/sons/${n}`)]))) };
+}
+// na janela do jogo, para quem hospeda saber até onde o amigo chegou
+const avisa = t => console.log(`  [link] ${new Date().toLocaleTimeString('pt-BR')} ${t}`);
+function paginaDeFora(res) {
+  avisa('alguém abriu o link');
+  let html = loadFile('/').toString('utf8');
+  try {
+    pacotes ??= fazPacotes();
+    const P = Object.fromEntries(Object.entries(pacotes).map(([k, p]) => [k, { url: `/pacote/${k}-${p.hash}`, tam: p.gz.length }]));
+    html = html.replace(/<script type="importmap">.*?<\/script>\s*/s, '').replace('<script type="module" src="/js/main.js"></script>', () => `<script>window.PACOTES = ${JSON.stringify(P)};\n${loadFile('/entrada.js')}</script>`);
+  } catch (e) { console.error('  [!] pacote do link:', e.message); }   // sem pacote, vai a página normal
+  res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); res.end(html);
+}
+function servePacote(route, req, res) {
+  const [k, hash] = route.slice(8).split('-'), p = pacotes && Object.hasOwn(pacotes, k) ? pacotes[k] : null, de = Math.floor(Number(new URL(req.url, 'http://localhost').searchParams.get('de')) || 0);
+  if (!p || p.hash !== hash || de < 0 || de >= p.gz.length) { res.writeHead(404); return res.end('404'); }
+  res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': p.gz.length - de, 'Cache-Control': 'public, max-age=86400, immutable' }); res.end(p.gz.subarray(de));
+  if (k === 'jogo') { res.on('finish', () => avisa('o jogo foi enviado; falta a pessoa clicar em JOGAR')); res.on('close', () => { if (!res.writableFinished) avisa('a conexão caiu no meio do envio; a página tenta de novo sozinha'); }); }
 }
 const etiquetas = new Map(), resumo = d => crypto.createHash('sha1').update(d).digest('hex').slice(0, 20);
 
@@ -230,6 +270,7 @@ async function ponteCloudflare(vez) {
   desiste('A Cloudflare criou o link, mas ele não abriu.');
 }
 async function ligaNet() {
+  if (!sea) pacotes = null;   // em dev, link novo leva o código de agora
   const vez = ++vezNet; Object.assign(net, { estado: 'abrindo', url: '', via: '', erro: '', pct: 0 });
   const r = await Promise.allSettled([pontePinggy(vez), ponteCloudflare(vez)]);
   if (vez !== vezNet || escolhePonte() || pontes.size) return;
@@ -1582,6 +1623,7 @@ function broadcastAddrs() {
 
 // ---------- Servidor HTTP + upgrade para WebSocket
 const server = http.createServer(serveStatic);
+server.keepAliveTimeout = 120000; server.headersTimeout = 125000;   // com os 5 s padrão, a ponte às vezes usava uma conexão que acabou de fechar e o pedido se perdia
 const conns = new Set(), MAX_CONEXOES = 40;
 setInterval(() => { for (const c of conns) { c.heartbeat(); if (!c.open) conns.delete(c); } }, PING_MS);
 server.on('upgrade', (req, socket) => {

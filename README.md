@@ -41,6 +41,9 @@ npm run build        # gera dist/ArenaLAN.exe (Node Single Executable Applicatio
 
 Todo arquivo de `public/` é embutido automaticamente.
 
+Mexeu em material, luz ou efeito? Rode `npm run shaders` antes: regrava a lista que prepara os gráficos em paralelo na primeira visita.
+Se a lista ficar velha nada quebra, só carrega mais devagar.
+
 ## Testes
 
 ```bash

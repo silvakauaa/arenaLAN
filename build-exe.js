@@ -55,6 +55,9 @@ while (queue.length) {
     else if (spec.startsWith('three/addons/')) queue.push(path.join(ADDONS, spec.slice(13)));
   }
 }
+// lista dos sons, para o pacote de quem entra pelo link (o .exe não sabe listar os próprios arquivos)
+assets['/sons.json'] = path.join(TMP, 'sons.json');
+fs.writeFileSync(assets['/sons.json'], JSON.stringify(Object.keys(assets).filter(r => /^\/assets\/sons\/.*\.ogg$/.test(r)).map(r => path.basename(r))));
 const seaCfg = { main: bundle, output: path.join(TMP, 'sea-prep.blob'), disableExperimentalSEAWarning: true, assets };
 const cfgPath = path.join(TMP, 'sea-config.json');
 fs.writeFileSync(cfgPath, JSON.stringify(seaCfg, null, 2));

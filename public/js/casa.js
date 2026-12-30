@@ -2,6 +2,7 @@
 // contato e desgaste gravados nos vértices. As cores e os acabamentos vêm da skin, então o mesmo modelo rende pinturas bem diferentes.
 import * as THREE from 'three';
 import { A } from './assets.js';
+import RUIDO, { RUIDOS } from './ruido.js';
 import { TEMPO, matContorno } from './skins.js';
 
 // zonas do molde: 0 chapa | 1 macacão | 2 cor viva | 3 metal escuro | 4 metal claro | 5 luz | 6 visor | 7 couro e tecido
@@ -27,12 +28,12 @@ export function matCasa(skin, lado = 0xffffff, aro = 0) {
   const met = skin.metal ?? 0.35, prop = [[skin.fosco ?? 0.36, met], [0.82, 0], [0.4, met * 0.6], [0.42, 0.75], [0.26, 0.95], [0.4, 0], [0.08, 0.55], [0.78, 0]];
   const u = m.userData.u = { tinta: { value: t.map(c => new THREE.Color(c)) }, tinta2: { value: new THREE.Color(skin.tinta2 ?? t[2]) }, prop: { value: prop.map(p => new THREE.Vector2(...p)) }, padrao: { value: PADRAO[skin.estampa] ?? 0 }, tempo: TEMPO, luzF: { value: skin.luzF ?? 1.7 }, aro: { value: new THREE.Color(lado) }, aroForca: { value: aro }, clarao: { value: 0 } };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, u);
+    Object.assign(s.uniforms, u, RUIDOS);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zona; attribute vec2 marca; flat varying float vZ; varying vec2 vMarca; varying vec3 vMolde;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvZ = zona; vMarca = marca; vMolde = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       flat varying float vZ; varying vec2 vMarca; varying vec3 vMolde; uniform vec3 tinta[8], tinta2, aro; uniform vec2 prop[8]; uniform float tempo, luzF, aroForca, clarao; uniform int padrao;
       float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float r3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      ${RUIDO}
       float gasto, luzC, relevo = 0.0; vec3 brilhoC;`)
       .replace('#include <map_fragment>', `int zi = int(vZ + 0.5); vec3 q = vMolde; float ao = vMarca.x, quina = vMarca.y, fino = saturate(1.4 - length(fwidth(q)) * 130.0);
         vec3 c = tinta[zi]; if (zi == 1) c = c * 1.5 + 0.012; brilhoC = vec3(0.0);

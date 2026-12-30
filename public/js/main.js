@@ -6,6 +6,8 @@ import { setMap, rayWorldHit } from '../shared/map.js';
 import { WEAPONS, CAMOS } from '../shared/weapons.js';
 import { renderer, camera, buildMap, render, scene } from './world.js';
 import { loadAssets } from './assets.js';
+import { preparaShaders } from './aquece.js';
+import { preparaCamadas } from './cenario.js';
 import * as FX from './fx.js';
 import * as AU from './audio.js';
 import { connect, disconnect } from './net.js';
@@ -33,6 +35,9 @@ import { updateSprays } from './sprays.js';
 // carrega modelos/texturas (com progresso) e monta o mapa de fundo do menu
 await loadAssets(p => { $('loadFill').style.transform = `scaleX(${p})`; });
 await Promise.all(['40px "Dela Gothic One"', '800 40px "Sofia Sans"'].map(x => document.fonts.load(x)));
+$('loadText').textContent = 'Preparando os gráficos';
+await Promise.all([preparaShaders(renderer.getContext(), S.preset, p => { $('loadFill').style.transform = `scaleX(${p})`; }), preparaCamadas()]);
+$('loadText').textContent = 'Montando a maquete';
 setMap('arena'); buildMap(); G.mapId = 'arena'; emit('mapready', { map: 'arena', mode: 'tdm' });
 showMenu(false);
 renderVitrine(0); $('loading').classList.add('hide');

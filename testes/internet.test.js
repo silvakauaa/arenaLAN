@@ -68,3 +68,18 @@ test('quem entra pela ponte troca recados com o anfitrião, e só o anfitrião l
   await zzz(200); assert.match(fora.leu(), /ARENAC\.teste/); assert.doesNotMatch(casa.leu(), /ARENAC\.teste/);
   for (let i = 0; i < 12; i++) fora.manda({ t: 'dir', c: '' }); await zzz(300); assert.ok((await le()).length <= 5, 'pedidos em excesso são ignorados');
 });
+
+test('pelo link o jogo vem em um pacote só, completo, e continua de onde parou', async t => {
+  const zlib = require('node:zlib'), { port } = await startServer(t);
+  const baixa = p => new Promise((ok, no) => http.get({ host: '127.0.0.1', port, path: p, headers: FORA }, r => { const b = []; r.on('data', d => b.push(d)); r.on('end', () => ok({ status: r.statusCode, d: Buffer.concat(b) })); }).on('error', no));
+  assert.doesNotMatch((await pede(port, '/')).corpo, /PACOTES/, 'na rede local a página é a normal');
+  const html = (await baixa('/')).d.toString(), P = JSON.parse(html.match(/window\.PACOTES = (\{.*?\}\});/)[1]);
+  assert.doesNotMatch(html, /type="importmap">/, 'o mapa de módulos quem monta é a entrada');
+  const a = await baixa(P.jogo.url + '?de=0'), meio = P.jogo.tam >> 1, b = await baixa(`${P.jogo.url}?de=${meio}`);
+  assert.equal(a.d.length, P.jogo.tam); assert.ok(a.d.subarray(meio).equals(b.d), 'retomada devolve só o resto');
+  assert.equal((await baixa('/pacote/jogo-errado?de=0')).status, 404); assert.equal((await baixa(`${P.jogo.url}?de=${P.jogo.tam}`)).status, 404);
+  const d = zlib.gunzipSync(a.d), n = d.readUInt32BE(0), lista = JSON.parse(d.subarray(4, 4 + n)), tem = new Set(lista.map(x => x[0]));
+  let i = 4 + n; for (const [rota, k] of lista) { if (rota.endsWith('.js')) for (const m of d.subarray(i, i + k).toString().matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])((?:\.|p\/|three)[^'"\n]*)\1/g)) assert.ok(m[2].startsWith('p/') && tem.has(m[2].slice(1)), `${rota} importa ${m[2]}, que não está no pacote`); i += k; }
+  assert.equal(i, d.length); assert.ok(tem.has('/js/main.js') && tem.has('/assets/modelos/soldado.glb') && tem.has('/shaders/medio.json'));
+  const sons = await baixa(P.sons.url + '?de=0'); assert.equal(sons.d.length, P.sons.tam);
+});

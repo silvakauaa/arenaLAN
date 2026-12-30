@@ -1,7 +1,7 @@
 // Estampas geradas por código (uniformes e armas) e o material pintado que as usa.
 // A malha diz a "zona" de cada peça: a zona 0 recebe a estampa, as outras uma cor lisa da paleta.
 import * as THREE from 'three';
-import RUIDO from './lib/ruido.js';
+import RUIDO, { RUIDOS } from './ruido.js';
 
 const TAM = 512;
 const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
@@ -336,7 +336,7 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
     trama: { value: trama }, gasto: { value: gasto }, vfx: { value: vfx ? vfxDe(def) : 0 }, cFx: { value: new THREE.Color(def.tiro ?? def.cols?.[1] ?? 0xffffff) },
   };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, u);
+    Object.assign(s.uniforms, u, RUIDOS);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zona; varying float vZona; varying vec3 vMolde;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZona = zona; vMolde = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -456,7 +456,7 @@ export function matAura([dentro, fora], estilo = 'chama', grossura = 0.045, esca
   const k = dentro + '|' + fora + '|' + estilo + '|' + grossura; if (auras.has(k)) return auras.get(k);
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending,
-    uniforms: { tempo: TEMPO, dentro: { value: new THREE.Color(dentro) }, fora: { value: new THREE.Color(fora) }, grossura: { value: grossura }, escala: { value: escala },
+    uniforms: { ...RUIDOS, tempo: TEMPO, dentro: { value: new THREE.Color(dentro) }, fora: { value: new THREE.Color(fora) }, grossura: { value: grossura }, escala: { value: escala },
       estilo: { value: Math.max(0, ESTILOS_AURA.indexOf(estilo)) } },
     vertexShader: `attribute vec3 suave; uniform float grossura, escala; varying vec3 vN, vV, vM;
       #include <common>
