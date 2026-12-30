@@ -21,8 +21,8 @@ export function criaPos({ renderer, scene, camera, vmScene, vmCamera, sol, ceu, 
   const HDR = { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type, samples: amostras, depthBuffer: true };
   const cena = alvo(HDR), junto = alvo({ ...HDR, samples: 2 });
   cena.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
-  const ao = alvo({ format: THREE.RGFormat }), aoLiso = alvo({ format: THREE.RGFormat }), raios = alvo(), raiosLiso = alvo(), refl = alvo(), vapor = alvo(), vaporLiso = alvo(), cont = alvo({ format: THREE.RGFormat }), contLiso = alvo({ format: THREE.RGFormat }), fumo = alvo(), risco = [alvo(), alvo()];
-  const nivel = Array.from({ length: NIVEIS }, () => alvo());
+  const ao = alvo({ format: THREE.RGFormat }), aoLiso = alvo({ format: THREE.RGFormat }), raios = alvo(), raiosLiso = alvo(), refl = alvo(), vapor = alvo(), vaporLiso = alvo(), cont = alvo({ format: THREE.RGFormat }), contLiso = alvo({ format: THREE.RGFormat }), fumo = alvo(), risco = [alvo(), alvo()], foco = [alvo(), alvo()];
+  const leve = toques < 10 && amostras < 4 && passosContato <= 6, NV = leve ? NIVEIS - 1 : NIVEIS, nivel = Array.from({ length: NV }, () => alvo());   // leve (Médio): o bloom já começa em um quarto da tela
 
   const matAO = passe({ prof: T(cena.depthTexture), proj: T(new THREE.Vector4()), px: T(new THREE.Vector2()), pn: T(new THREE.Vector2()) }, `
     uniform sampler2D prof; uniform vec4 proj; uniform vec2 px, pn; varying vec2 vUv; ${RUIDO}
@@ -174,6 +174,10 @@ export function criaPos({ renderer, scene, camera, vmScene, vmCamera, sol, ceu, 
       c += textureLod(raios, vUv, 0.0).rgb * forcaRaios;
       gl_FragColor = vec4(c, 1.0);
     }`);
+  // desfoque ao mirar: disco de 12 toques sobre a imagem reduzida. Só as beiradas e a traseira da arma borram; o meio fica nítido
+  const matFoco = passe({ t: T(null), px: T(new THREE.Vector2()) }, `
+    uniform sampler2D t; uniform vec2 px; varying vec2 vUv;
+    void main(){ vec3 s = min(textureLod(t, vUv, 0.0).rgb, vec3(12.0)); for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996, r = sqrt((float(i) + 0.8) / 12.0); s += min(textureLod(t, vUv + vec2(cos(a), sin(a)) * r * px, 0.0).rgb, vec3(12.0)); } gl_FragColor = vec4(s / 13.0, 1.0); }`);
   const matDesce = passe({ t: T(null), px: T(new THREE.Vector2()), corte: T(0) }, `
     uniform sampler2D t; uniform vec2 px; uniform float corte; varying vec2 vUv;
     vec3 pega(vec2 o){ vec3 c = min(texture2D(t, vUv + o * px).rgb, vec3(24.0)); if (corte <= 0.0) return c;
@@ -188,11 +192,12 @@ export function criaPos({ renderer, scene, camera, vmScene, vmCamera, sol, ceu, 
       c += texture2D(t, vUv + px).rgb + texture2D(t, vUv - px).rgb + texture2D(t, vUv + vec2(px.x, -px.y)).rgb + texture2D(t, vUv + vec2(-px.x, px.y)).rgb;
       gl_FragColor = vec4(c / 16.0, 1.0); }`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
   // último passe: usa o tone mapping do renderer, então os filtros de imagem (filtro.js) continuam valendo
-  const matFim = passe({ cor: T(junto.texture), brilho: T(nivel[0].texture), risco: T(risco[1].texture), usaRisco: T(0), forca: T(0), lente: T(0), semente: T(0), ...LUT }, `
-    uniform sampler2D cor, brilho, risco; uniform float usaRisco, forca, lente, semente; varying vec2 vUv; ${RUIDO} ${GLSL_LUT}
+  const matFim = passe({ cor: T(junto.texture), brilho: T(nivel[0].texture), risco: T(risco[1].texture), usaRisco: T(0), forca: T(0), lente: T(0), semente: T(0), foco: T(foco[1].texture), usaFoco: T(0), prop: T(1), ...LUT }, `
+    uniform sampler2D cor, brilho, risco, foco; uniform float usaFoco, prop, usaRisco, forca, lente, semente; varying vec2 vUv; ${RUIDO} ${GLSL_LUT}
     void main(){
       vec2 m = vUv - 0.5; vec3 c = texture2D(cor, vUv).rgb;
       if (lente > 0.0) { vec2 o = m * dot(m, m) * lente; c.r = texture2D(cor, vUv - o).r; c.b = texture2D(cor, vUv + o).b; }
+      if (usaFoco > 0.0) { vec2 q = m * vec2(prop, 1.0); float k = max(smoothstep(0.34, 0.85, length(q * vec2(0.86, 1.0))), smoothstep(-0.17, -0.44, m.y) * smoothstep(0.62, 0.30, abs(q.x))) * usaFoco; if (k > 0.004) c = mix(c, textureLod(foco, vUv, 0.0).rgb, smoothstep(0.0, 0.6, k)); }
       if (forca > 0.0) c += texture2D(brilho, vUv).rgb * forca;
       if (usaRisco > 0.0) c += texture2D(risco, vUv).rgb * vec3(0.35, 0.60, 1.0) * usaRisco;
       gl_FragColor = vec4(c, 1.0);
@@ -212,15 +217,15 @@ export function criaPos({ renderer, scene, camera, vmScene, vmCamera, sol, ceu, 
     renderer.getDrawingBufferSize(tam);
     const w = Math.max(2, tam.x), h = Math.max(2, tam.y), p = k => [Math.max(1, Math.ceil(w / k)), Math.max(1, Math.ceil(h / k))];
     if (cena.width === w && cena.height === h) return;
-    cena.setSize(w, h); junto.setSize(w, h); ao.setSize(...p(2)); aoLiso.setSize(...p(2)); raios.setSize(...p(4)); raiosLiso.setSize(...p(4)); refl.setSize(...p(2)); vapor.setSize(...p(4)); vaporLiso.setSize(...p(4)); cont.setSize(...p(passosContato > 8 ? 2 : 3)); contLiso.setSize(cont.width, cont.height); fumo.setSize(...p(escFumo)); matContato.uniforms.px.value.set(1 / w, 1 / h); matJunta.uniforms.pxF.value.set(1 / fumo.width, 1 / fumo.height); for (const x of risco) x.setSize(Math.ceil(w / 8), Math.ceil(h / 4)); matRefl.uniforms.px.value.set(1.5 / w, 1.5 / h); matMacio.uniforms.px.value.set(1 / raios.width, 1 / raios.height);
-    nivel.forEach((n, i) => n.setSize(...p(2 ** (i + 1))));
+    cena.setSize(w, h); junto.setSize(w, h); ao.setSize(...p(2)); aoLiso.setSize(...p(2)); foco.forEach(f => f.setSize(...p(leve ? 4 : 3))); raios.setSize(...p(4)); raiosLiso.setSize(...p(4)); refl.setSize(...p(2)); vapor.setSize(...p(4)); vaporLiso.setSize(...p(4)); cont.setSize(...p(passosContato > 8 ? 2 : 3)); contLiso.setSize(cont.width, cont.height); fumo.setSize(...p(escFumo)); matContato.uniforms.px.value.set(1 / w, 1 / h); matJunta.uniforms.pxF.value.set(1 / fumo.width, 1 / fumo.height); for (const x of risco) x.setSize(Math.ceil(w / 8), Math.ceil(h / 4)); matRefl.uniforms.px.value.set(1.5 / w, 1.5 / h); matMacio.uniforms.px.value.set(1 / raios.width, 1 / raios.height);
+    nivel.forEach((n, i) => n.setSize(...p(2 ** (i + (leve ? 2 : 1)))));
     matAO.uniforms.px.value.set(1 / w, 1 / h); matLiso.uniforms.px.value.set(1 / ao.width, 1 / ao.height);
   }
 
   return {
     material: matFim,
     esquece() { temAntes = false; },   // corte de câmera: o próximo quadro não borra
-    render(dt, on, dano = 0) {
+    render(dt, on, dano = 0, mira = 0) {
       mede();
       const fundo = renderer.getClearColor(cor0).clone(), alfa = renderer.getClearAlpha();
       renderer.autoClear = true; renderer.setRenderTarget(cena); renderer.render(scene, camera);
@@ -271,16 +276,18 @@ export function criaPos({ renderer, scene, camera, vmScene, vmCamera, sol, ceu, 
       matFim.uniforms.forca.value = 0; matFim.uniforms.usaRisco.value = on.brilho && on.anam ? 0.55 : 0;
       if (on.brilho) {
         let de = junto;
-        for (const n of nivel) { matDesce.uniforms.t.value = de.texture; matDesce.uniforms.px.value.set(0.5 / de.width, 0.5 / de.height); matDesce.uniforms.corte.value = de === junto ? 1.0 : 0; desenha(matDesce, n); de = n; }
+        for (const n of nivel) { matDesce.uniforms.t.value = de.texture; { const e = leve && de === junto ? 1 : 0.5; matDesce.uniforms.px.value.set(e / de.width, e / de.height); } matDesce.uniforms.corte.value = de === junto ? 1.0 : 0; desenha(matDesce, n); de = n; }
         if (on.anam) { const x = matRisco.uniforms, W = risco[0].width; let f = nivel[1]; for (const [k, larg] of [[1, 1.2], [0, 5], [1, 16]]) { x.t.value = f.texture; x.passoX.value = larg / W; x.corte.value = f === nivel[1] ? 1.1 : 0; desenha(matRisco, risco[k]); f = risco[k]; } }
-        for (let i = NIVEIS - 1; i > 0; i--) { const n = nivel[i]; matSobe.uniforms.t.value = n.texture; matSobe.uniforms.px.value.set(1 / n.width, 1 / n.height); desenha(matSobe, nivel[i - 1]); }
+        for (let i = NV - 1; i > 0; i--) { const n = nivel[i]; matSobe.uniforms.t.value = n.texture; matSobe.uniforms.px.value.set(1 / n.width, 1 / n.height); desenha(matSobe, nivel[i - 1]); }
         matFim.uniforms.forca.value = 0.32;
       }
+      matFim.uniforms.usaFoco.value = mira > 0.02 ? mira : 0;
+      if (mira > 0.02) { const u = matFoco.uniforms, h = foco[0].height, w = foco[0].width; matFim.uniforms.prop.value = w / h; for (const [de, para, R] of [[junto, foco[0], 0.0075], [foco[0], foco[1], 0.0045]]) { u.t.value = de.texture; u.px.value.set(R * h / w * mira, R * mira); desenha(matFoco, para); } }
       matFim.uniforms.lente.value = on.lente ? 0.0035 + dano * 0.03 : 0;
       matFim.uniforms.semente.value = (performance.now() * 0.06 | 0) % 64 * 5.588;
       desenha(matFim, null);
       renderer.setClearColor(fundo, alfa); renderer.autoClear = true;
     },
-    dispose() { for (const a of [cena, junto, ao, aoLiso, raios, raiosLiso, refl, vapor, vaporLiso, cont, contLiso, fumo, ...risco, ...nivel]) a.dispose(); cena.depthTexture.dispose(); for (const m of [matAO, matLiso, matRaios, matMacio, matRefl, matVapor, matContato, matFumo, matRisco, matJunta, matDesce, matSobe, matFim]) m.dispose(); quad.dispose(); },
+    dispose() { for (const a of [cena, junto, ao, aoLiso, raios, raiosLiso, refl, vapor, vaporLiso, cont, contLiso, fumo, ...foco, ...risco, ...nivel]) a.dispose(); cena.depthTexture.dispose(); for (const m of [matAO, matLiso, matRaios, matMacio, matRefl, matVapor, matContato, matFumo, matFoco, matRisco, matJunta, matDesce, matSobe, matFim]) m.dispose(); quad.dispose(); },
   };
 }

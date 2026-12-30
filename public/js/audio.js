@@ -117,6 +117,18 @@ function buildBuffers() {
   BUF.magIn = peca(0.2, [[0.0, 0.45, 520, 0.8], [0.055, 1.15, 760, 1.6], [0.09, 0.35, 1900, 0.5]], [[0, 0.06, 0.35]]);
   BUF.rack = peca(0.3, [[0.0, 0.7, 1450, 1.1], [0.12, 1.2, 980, 1.7], [0.15, 0.35, 2300, 0.5]], [[0.01, 0.12, 0.5]]);
   BUF.desliza = buffer(0.6, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 1500, sr); for (let i = 0; i < n; i++) { const t = i / sr; d[i] *= 1.7 * Math.min(1, t * 40) * Math.exp(-t * 5.5); } });
+  // coisas que quebram: soma de tinidos (vidro), estalos (madeira), estouro molhado (fruta) e água
+  const tinidos = (dur, q, f0, f1, cai, ruido) => buffer(dur, (d, n, sr) => {
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * ruido * Math.exp(-i / sr * 38);
+    for (let k = 0; k < q; k++) { const a = Math.floor((k ? Math.random() ** 1.7 * dur * 0.7 : 0) * sr), f = 2 * Math.PI * rand(f0, f1) / sr, g = rand(0.1, 0.3), c = rand(cai * 0.6, cai * 1.5) / sr; for (let i = a; i < n; i++) { const e = Math.exp(-(i - a) * c); if (e < 0.004) break; d[i] += (Math.sin(f * (i - a)) + 0.5 * Math.sin(f * 2.71 * (i - a))) * g * e; } }
+    for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i]) * 0.8; });
+  BUF.quebra = {
+    vidro: [0, 1].map(() => tinidos(0.95, 34, 2300, 7200, 34, 1.1)), trinca: [0, 1].map(() => tinidos(0.22, 5, 2600, 6000, 60, 0.9)), lampada: [0, 1].map(() => tinidos(0.3, 9, 3200, 8200, 55, 1.3)),
+    fruta: [0, 1].map(() => buffer(0.2, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, rand(700, 1000), sr); for (let i = 0; i < n; i++) { const t = i / sr; d[i] = d[i] * 3.2 * Math.exp(-t * 26) * (0.6 + 0.4 * Math.sin(t * 420)) + Math.sin(2 * Math.PI * (150 - t * 300) * t) * 0.5 * Math.exp(-t * 30); } })),
+    agua: [0, 1].map(() => buffer(0.5, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 2600, sr); let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr; ph += 2 * Math.PI * (380 + 900 * t) / sr; d[i] = d[i] * 1.5 * Math.min(1, t * 90) * Math.exp(-t * 11) + Math.sin(ph) * 0.35 * Math.exp(-Math.abs(t - 0.07) * 45); } })),
+    caixote: [0, 1].map(() => buffer(0.75, (d, n, sr) => { const r = new Float32Array(n); for (let i = 0; i < n; i++) r[i] = Math.random() * 2 - 1; onePole(r, 2300, sr);
+      for (let k = 0; k < 15; k++) { const a = Math.floor((k < 4 ? k * 0.012 : 0.05 + Math.random() ** 1.4 * 0.5) * sr), g = k < 4 ? 1.3 : rand(0.2, 0.6), f = 2 * Math.PI * rand(160, 620) / sr; for (let i = a; i < Math.min(n, a + sr * 0.12); i++) { const t = (i - a) / sr; d[i] += g * (r[i] * 1.7 * Math.exp(-t * 75) + Math.sin(f * (i - a)) * 0.55 * Math.exp(-t * 48)); } } for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i] * 1.2) * 0.85; })),
+  };
   BUF.lasca = [0, 1, 2].map(() => buffer(0.09, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, rand(1800, 3200), sr); for (let i = 0; i < n; i++) d[i] *= 2.2 * Math.exp(-i / sr * 75); }));
   BUF.empty = click(2200, 0.05, 0.3);
   BUF.cloth = buffer(0.3, (d, n, sr) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; onePole(d, 1200, sr); for (let i = 0; i < n; i++) d[i] *= Math.sin(Math.PI * i / n) * 1.2; });
@@ -257,6 +269,8 @@ export function impactSfx(mat, pos, forca = 1) {
   play(sorteia(b), { pos, gain: 0.75 * forca, rate: rand(0.9, 1.12), ref: 4, rev: 0.08, occl: false });
   if (BUF.rico && k !== 'madeira' && k !== 'terra' && Math.random() < (k === 'metal' ? 0.3 : 0.14)) play(sorteia(BUF.rico), { pos, gain: 0.5 * forca, rate: rand(0.88, 1.15), ref: 5, rev: 0.25, occl: false });
 }
+const FORCA_QUEBRA = { caixote: [1.3, 7], vidro: [0.95, 6], trinca: [0.55, 4], lampada: [0.5, 4], fruta: [0.7, 3], agua: [0.6, 4] };
+export function quebraSfx(k, pos) { if (!ctx || !BUF.quebra) return; const [gain, ref] = FORCA_QUEBRA[k]; play(sorteia(BUF.quebra[k]), { pos, gain, ref, rate: rand(0.9, 1.12), rev: 0.14, occl: false }); }
 // bala inimiga passando rente: estalo e o ar cortado, do lado por onde ela passou
 export function balaPerto(pos, perto = 1) { if (BUF.passa) play(sorteia(BUF.passa), { pos, gain: 0.9 * perto, rate: rand(0.92, 1.1), ref: 2, rev: 0.05, occl: false }); }
 // peças da recarga: pistola tem o próprio trio; escopeta usa a bomba no lugar do ferrolho

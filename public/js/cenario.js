@@ -253,8 +253,16 @@ class Oclusao {
 // ---------- Acumulador: um pedaço de malha a cada 20 m, para o navegador descartar o que está fora da tela
 const _c = new THREE.Color(), _A = new THREE.Vector3(), _B = new THREE.Vector3(), _C = new THREE.Vector3();
 const simples = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d); g.deleteAttribute('uv'); return g; };
+// o que pode quebrar no mapa ativo: caixotes, frutas e lâmpadas (somem da malha) e vidros (ganham marca por cima). Quem quebra é quebra.js
+export const QUEBRA = { soltos: [], vidros: [], fontes: [] };
+const VIDROS = new Set([0x5a7884, 0x3f6478, 0x5b8a9c]);   // cores usadas só em vidraça (janelas daqui e VIDRO/VIDRO2 de cidade.js)
 class Malha {
   constructor(oc, lado = 20) { this.p = new Map(); this.oc = oc; this.lado = lado; }
+  // desenha por fn e guarda quais vértices são deste objeto, para ele poder sumir sozinho depois
+  solto(o, fn) {
+    const antes = new Map([...this.p.values()].map(c => [c, c.pos.length / 3])); fn();
+    o.faixas = []; for (const c of this.p.values()) { const a = antes.get(c) || 0, n = c.pos.length / 3 - a; if (n) o.faixas.push([c, a, n]); } o.fora = false; QUEBRA.soltos.push(o);
+  }
   pedaco(x, z) { const k = Math.floor(x / this.lado) + ',' + Math.floor(z / this.lado); let c = this.p.get(k); if (!c) this.p.set(k, c = { pos: [], nor: [], cor: [], pint: [] }); return c; }
   vert(P, x, y, z, n, cor, cam, oc) {
     const esc = ESTILO[NOMES[cam]][0], ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
@@ -340,7 +348,7 @@ class Malha {
       g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(c.nor, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(c.cor, 3)); g.setAttribute('pint', new THREE.Float32BufferAttribute(c.pint, 4));
       const i = solda(g); i.computeBoundingSphere();
-      const m = new THREE.Mesh(i, materialCenario()); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false;
+      const m = new THREE.Mesh(i, materialCenario()); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; c.malha = m; c.pos = c.nor = c.cor = c.pint = null;
       return m;
     });
   }
@@ -357,11 +365,13 @@ function frutas(M, x, y, z, w, d, carga, r) {
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
     const px = x + ((i + 0.5) / nx - 0.5) * w + (r() - 0.5) * 0.04, pz = z + ((k + 0.5) / nz - 0.5) * d + (r() - 0.5) * 0.04, cor = r() < 0.5 ? a : b;
     if (carga === 'peixe') { const g = bola(raio); g.scale(0.55, 0.5, 1.7); M.em(g, px, y + 0.1, pz, cor, 'liso', false, r() * 0.5); continue; }
+    const alto = y + raio * (carga === 'abacaxi' ? 1.2 : 0.85) + ((i + k) & 1 ? 0.03 : 0), giro = r() * 6;
+    M.solto({ t: 'fruta', p: [px, alto, pz], r: raio, cor }, () => {
     const g = bola(raio); if (carga === 'abacaxi') g.scale(0.85, 1.35, 0.85);
-    const alto = y + raio * (carga === 'abacaxi' ? 1.2 : 0.85) + ((i + k) & 1 ? 0.03 : 0);
-    M.em(g, px, alto, pz, cor, 'liso', false, r() * 6);
+    M.em(g, px, alto, pz, cor, 'liso', false, giro);
     if (carga === 'abacaxi') M.em(new THREE.ConeGeometry(0.07, 0.2, 5, 1, true), px, alto + 0.24, pz, 0x6f9050, 'liso', false);
     if (carga === 'caju') { const n = bola(0.04, 0); M.em(n, px, alto + raio, pz, 0x8c7a5c, 'liso', false); }
+    });
   }
 }
 const ENFEITE = {
@@ -489,8 +499,9 @@ const ENFEITE = {
     for (const s of [-1, 1]) { const l = lado(M, [d.x, d.z + s * 1.4], [1, 0], [0, s]); l.b(-1.7, 2.1, 1.7, 3.6, 0, 0.05, 0x5f4a3a); l.b(-1.9, 2.0, 1.9, 2.1, 0, 0.4, 0xdfbf8c); toldo(l, 0, 4, 3.85, 0.8, s < 0 ? 3 : 1); }
   },
   fonte(M, d) {
+    QUEBRA.fontes.push(d);
     M.em(torno([[0, 0.9], [d.r - 0.2, 0.9], [d.r - 0.18, 1.0], [d.r + 0.05, 1.0], [d.r + 0.1, 0.86], [d.r, 0.8]], 16), d.x, 0, d.z, 0xf0e6d0);
-    M.em(torno([[0, 0.965], [d.r - 0.2, 0.965]], 16), d.x, 0, d.z, 0x8cc5cc, 'liso', false);
+    if (!M.rico) M.em(torno([[0, 0.965], [d.r - 0.2, 0.965]], 16), d.x, 0, d.z, 0x8cc5cc, 'liso', false);   // fora do Baixo a água é de agua.js
     M.em(torno([[0, 2.0], [0.1, 1.95], [0.14, 1.7], [0.5, 1.6], [0.52, 1.54], [0.14, 1.45], [0.12, 1.1], [0.2, 0.95]], 12), d.x, 0, d.z, 0xf0e6d0);
   },
   // fachadas que fecham um lado do mapa: c = meio da frente, a = direção, n = para dentro, L = comprimento
@@ -665,7 +676,7 @@ const ENFEITE = {
     for (const q of [d.a, d.b]) M.bloco(q[0] - 0.04, d.poste, q[2] - 0.04, q[0] + 0.04, q[1] + 0.1, q[2] + 0.04, 0xe9dcc0, 'liso', 0.01, false);
     for (let i = 0; i < n; i++) { const a = P(i / n), b = P((i + 1) / n), c = P((i + 0.8) / n), h = 0.5 + (i * 5 % 3) * 0.12; M.pano(a, b, [b[0], b[1] + 0.02, b[2]], [a[0], a[1] + 0.02, a[2]], 0x8b9a9c); if (i % 4 !== 3) M.pano(a, c, [c[0] + 0.03, c[1] - h, c[2] + 0.05], [a[0] + 0.03, a[1] - h, a[2] + 0.05], cores[i % 5]); }
   },
-  lampadas(M, d) { const n = 9, P = t => [0, 1, 2].map(i => d.a[i] + (d.b[i] - d.a[i]) * t - (i === 1 ? Math.sin(t * Math.PI) * 0.45 : 0)); for (let i = 0; i < n; i++) { const a = P(i / n), b = P((i + 1) / n), m = P((i + 0.5) / n); M.pano(a, b, [b[0], b[1] + 0.025, b[2]], [a[0], a[1] + 0.025, a[2]], 0x56635f); M.em(bola(0.075), m[0], m[1] - 0.1, m[2], 0xffe7a8, 'liso', false); } },
+  lampadas(M, d) { const n = 9, P = t => [0, 1, 2].map(i => d.a[i] + (d.b[i] - d.a[i]) * t - (i === 1 ? Math.sin(t * Math.PI) * 0.45 : 0)); for (let i = 0; i < n; i++) { const a = P(i / n), b = P((i + 1) / n), m = P((i + 0.5) / n); M.pano(a, b, [b[0], b[1] + 0.025, b[2]], [a[0], a[1] + 0.025, a[2]], 0x56635f); M.solto({ t: 'lampada', p: [m[0], m[1] - 0.1, m[2]], r: 0.09, cor: 0xffe7a8 }, () => M.em(bola(0.075), m[0], m[1] - 0.1, m[2], 0xffe7a8, 'liso', false)); } },
   parabolica(M, d) { M.em(torno([[0.05, 1.0], [0.06, 0]], 8), d.x, d.y, d.z, 0x8b9a9c, 'liso', false); for (const v of [1, -1]) { const g = torno(v > 0 ? [[0.62, 0.22], [0.4, 0.08], [0, 0]] : [[0, -0.02], [0.4, 0.06], [0.62, 0.2]], 16); g.rotateX(0.9); M.em(g, d.x, d.y + 1.05, d.z, 0xd9ded6, 'liso', false, d.s > 0 ? 0.6 : 3.7); } },
   casario(M, d, r) {   // casas que fecham o mapa a oeste, leste e norte
     const cores = [0xeadbb9, 0xb4c6a6, 0xdfb88e, 0xa9c4c6, 0xdabab2, 0xe9cf95, 0xc9b3c4, 0xe6e0d2];
@@ -687,7 +698,8 @@ const ENFEITE = {
 // plano de parede: b(a0, y0, a1, y1, saliência0, saliência1, cor) em coordenadas da fachada
 export function lado(M, c, a, n) {
   const pt = (u, e) => [c[0] + a[0] * u + n[0] * e, c[1] + a[1] * u + n[1] * e];
-  return { M, a, n, pt, b(a0, y0, a1, y1, e0, e1, cor, est = 'liso', oclui = true) { const p = pt(a0, e0 - 0.02), q = pt(a1, e1); M.bloco(p[0], y0, p[1], q[0], y1, q[1], cor, est, 0.015, oclui); } };
+  return { M, a, n, pt, b(a0, y0, a1, y1, e0, e1, cor, est = 'liso', oclui = true) { const p = pt(a0, e0 - 0.02), q = pt(a1, e1); M.bloco(p[0], y0, p[1], q[0], y1, q[1], cor, est, 0.015, oclui);
+    if (VIDROS.has(cor)) { const W = Math.abs(a1 - a0), H = y1 - y0, nx = Math.max(1, Math.round(W / 2.2)), ny = Math.max(1, Math.round(H / 3.1)); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = pt(Math.min(a0, a1) + (i + 0.5) * W / nx, e1 + 0.003); QUEBRA.vidros.push({ p: [c[0], y0 + (j + 0.5) * H / ny, c[1]], n: [n[0], 0, n[1]], w: W / nx - 0.04, h: H / ny - 0.04, e: 0 }); } } } };
 }
 // platibanda do casario de porto: testeira alta, recortada em degraus, curva ou frontão
 function frontao(l, w, h, cor, tipo) {
@@ -899,13 +911,14 @@ const PADRAO = { concreto: 'concreto', tijolo: 'tijolo', metal: 'ondulado', made
 // monta o mapa ativo; devolve as malhas prontas para a cena
 // rico: o mar e a natureza vêm de natureza.js; morros recebe a posição de cada morro
 export function montarCenario(mundo, rico = false, morros = []) {
-  const r = sorteio(mundo.id), M = new Malha(new Oclusao(mundo.boxes));
+  const r = sorteio(mundo.id), M = new Malha(new Oclusao(mundo.boxes)); M.rico = rico; QUEBRA.soltos = []; QUEBRA.vidros = []; QUEBRA.fontes = [];
   chao(M, mundo);
   for (const b of mundo.boxes) {
     if (b[8] === 'oculta' || b[7] === 'ar') continue;
     // mapas sem acabamento próprio: clareia as cores antigas
     const cor = b[9] ? b[6] : new THREE.Color(b[6]).lerp(new THREE.Color(0xf3e6cc), 0.45);
-    M.caixaMapa(b, b[9] || PADRAO[b[7]] || 'liso', cor);
+    const pinta = () => M.caixaMapa(b, b[9] || PADRAO[b[7]] || 'liso', cor);
+    if (b.q != null) M.solto({ t: 'caixote', q: b.q, b, cor }, pinta); else pinta();
   }
   for (const d of mundo.detail) (ENFEITE[d.t] || RUA[d.t] || CIDADE[d.t])?.(M, d, r);
   return [...M.malhas(), ...malhaAdesivos(M), ...fundo(mundo, r, rico, morros)];

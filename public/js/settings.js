@@ -47,8 +47,9 @@ export const EFEITOS = {
   vapor: ['Vapor volumétrico', 'Névoa baixa cortada pela luz do sol'], anam: ['Lente anamórfica', 'Risco de luz horizontal, como no cinema (precisa do Bloom)'],
   gi: ['Iluminação global', 'Luz que rebate nas paredes e colore o que está perto'], contato: ['Sombra de contato', 'Prende pés e objetos no chão'],
   relevo: ['Relevo (displacement)', 'Tijolo, pedra, telha e contêiner com fundura de verdade'], fumo: ['Fumaça volumétrica', 'Fumaça em 3D, com luz por dentro; a bala abre um furo'], grad: ['Gradação de cor', 'Tom de cinema próprio de cada mapa'],
+  foco: ['Desfoque ao mirar', 'Borra as beiradas e a traseira da arma; o meio da tela fica nítido'], vida: ['Vida no ar', 'Folhas, papéis, poeira na luz e pombos que voam com os tiros'],
 };
-const PADRAO_FX = { baixo: 'gi', medio: 'brilho gi contato relevo fumo grad raios', alto: 'ao brilho borrao raios lente nuvens reflexo vapor anam gi contato relevo fumo grad', ultra: 'ao brilho borrao raios lente nuvens reflexo vapor anam gi contato relevo fumo grad' };
+const PADRAO_FX = { baixo: 'gi', medio: 'brilho gi contato relevo fumo grad raios foco vida', alto: 'ao brilho borrao raios lente nuvens reflexo vapor anam gi contato relevo fumo grad foco vida', ultra: 'ao brilho borrao raios lente nuvens reflexo vapor anam gi contato relevo fumo grad foco vida' };
 export function efeitos() {
   const base = PADRAO_FX[S.preset].split(' '), o = {};
   for (const k in EFEITOS) o[k] = S.fx?.[k] ?? base.includes(k);

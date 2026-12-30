@@ -31,6 +31,7 @@ import { renderVitrine } from './vitrine.js';
 import { cenaFinal, updateFinal } from './final.js';
 import { escalaTempo } from './destaques.js';
 import { updateSprays } from './sprays.js';
+import { bala, explodiu, caixoteCaiu, comecaMapa, passa as passaReacao, malhaVidros } from './reacao.js';
 
 // carrega modelos/texturas (com progresso) e monta o mapa de fundo do menu
 await loadAssets(p => { $('loadFill').style.transform = `scaleX(${p})`; });
@@ -45,7 +46,7 @@ renderVitrine(0); $('loading').classList.add('hide');
 function applyMap(m) {
   Object.assign(G, { mode: m.mode, modeName: m.modeName, teams: m.teams, lim: m.lim, tn: m.tn || null });
   if (G.mapId !== m.map) { setMap(m.map); buildMap(); FX.limpaMarcas(); G.mapId = m.map; }
-  G.endInfo = null;
+  comecaMapa(m.qb || []); G.endInfo = null;
   emit('mapready', m);
 }
 function lock() {
@@ -93,7 +94,7 @@ let warmMap = '';
 on('sp', () => {
   if (warmMap === G.mapId) return;
   warmMap = G.mapId;
-  FX.warmup(() => render(0, G.nowS), [VM.root, VM.flash]);
+  const nv = malhaVidros.count; malhaVidros.count = 1; FX.warmup(() => render(0, G.nowS), [VM.root, VM.flash]); malhaVidros.count = nv;
 });
 on('err', m => { $('err').textContent = m.m; });
 on('reconnecting', m => {
@@ -129,6 +130,7 @@ on('fx', m => {
     else if (mat) {
       const d = [e[0] - m.o[0], e[1] - m.o[1], e[2] - m.o[2]], L = Math.hypot(...d) || 1;
       const h = rayWorldHit(m.o, d.map(v => v / L), L + 0.5);
+      if (bala(m.o, e, h.n, mat, !i)) return;
       FX.impact(e, h.n, mat); if (!i && mat !== 'ar') AU.impactSfx(mat, e, 0.85);
     }
   });
@@ -157,11 +159,12 @@ on('boom', m => {
   FX.nadeGone(m.id);
   const p = [m.x, m.y, m.z];
   if (m.k === 1) { FX.smokeCloud(p, 6.5, 14); AU.bounce(p); return; }
-  FX.explosion(p, m.k === 9);
+  FX.explosion(p, m.k === 9); explodiu(p);
   AU.explosionSound(p);
   const d = Math.hypot(m.x - G.me.pos.x, m.y - G.me.pos.y, m.z - G.me.pos.z);
   if (d < 30) addShake(0.1 * (1 - d / 30));
 });
+on('qb', caixoteCaiu);
 on('mort', m => { AU.whistle([m.x, 30, m.z]); });
 
 // modo de teste: entra sozinho e expõe o estado para inspeção automatizada
@@ -187,7 +190,7 @@ function frame() {
     VM.root.visible = false;
   }
   scene.userData.camPos = camera.position;
-  FX.update(dt * escalaTempo()); updateSprays();
+  FX.update(dt * escalaTempo()); if (G.joined) passaReacao(dt); updateSprays();
   // entrou puxado pelo dono: o navegador só prende o mouse depois de um clique
   $('clica').classList.toggle('hide', !(G.joined && !G.locked && !menuOpen() && !G.typing && !cenaFinal()));
   passoRetratos(); updateHud(dt); updateFinal();

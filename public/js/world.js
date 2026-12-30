@@ -5,7 +5,7 @@ import { criaPos } from './posfx.js';
 import { aplicaFiltro } from './filtro.js';
 import { WORLD } from '../shared/map.js';
 import { preset, S, efeitos } from './settings.js';
-import { montarCenario, geografia, usaPBR } from './cenario.js';
+import { montarCenario, geografia, usaPBR, QUEBRA } from './cenario.js';
 import { montaNatureza } from './natureza.js';
 import { GLSL_CEU, criaNuvens } from './ceu.js';
 import { TEMPO } from './skins.js';
@@ -104,7 +104,7 @@ export function buildMap() {
   const morros = [];
   for (const m of montarCenario(WORLD, RICO, morros)) mapGroup.add(m);
   natureza?.solta(); natureza = null;
-  if (RICO) { natureza = montaNatureza(WORLD, geografia(WORLD), morros, AR, CEU, S.preset); scene.add(natureza.grupo); }
+  if (RICO) { natureza = montaNatureza(WORLD, geografia(WORLD), morros, AR, CEU, S.preset, QUEBRA.fontes); scene.add(natureza.grupo); }
   carregaLuz(WORLD.id); gradacaoDoMapa(WORLD.id); limpaFumo();
   ajustaSol(); sombraPronta = !shadowsOn;   // no Baixo não há sombra para assar
 }
@@ -140,6 +140,8 @@ function marcaTrechos() {
     anteriores.push([_ps.x, _ps.y]);
   }
 }
+export const refazSombra = () => { if (shadowsOn) sombraPronta = false; };   // algo da cidade quebrou
+const camCega = new THREE.PerspectiveCamera(1, 1, 0.1, 0.2); camCega.position.y = 5000; camCega.rotation.x = Math.PI / 2;
 function assaSombra() {
   sombraPronta = true;
   sombraFixa?.dispose(); sun.shadow.map?.dispose(); sombraFixa = sun.shadow.map = null; geoTrecho.instanceCount = 0; anteriores.length = 0;
@@ -148,7 +150,7 @@ function assaSombra() {
   for (const o of some) o.visible = false;
   try {
     renderer.shadowMap.needsUpdate = true;
-    renderer.render(scene, camera);
+    renderer.render(scene, camCega);   // só interessa a sombra: a câmera não vê nada, e refazer no meio do jogo fica barato
     sombraFixa = sun.shadow.map; sun.shadow.map = null;   // o three cria outro mapa, igual, para os personagens
     if (sombraFixa) fundoSombra.customDepthMaterial.uniforms.fixa.value = sombraFixa.texture;
   } finally {   // aconteça o que acontecer, ninguém fica invisível
@@ -169,7 +171,7 @@ function ajustaSol() {
 }
 
 // ---------- Acabamento
-export const post = { damage: 0, flash: 0, saturation: 1 };
+export const post = { damage: 0, flash: 0, saturation: 1, foco: 0 };   // foco: quanto da mira está armado
 let pos = null;   // montado no primeiro quadro que precisar
 export function trocaFiltro(nome) { aplicaFiltro(nome, renderer, [scene, vmScene], [pos?.material]); }
 // dano e clarão: um retângulo por cima de tudo, desenhado só quando há o que mostrar
@@ -227,12 +229,12 @@ export function render(dt, time) {
   sky.position.copy(camera.position);
   const on = efeitos();
   liga(on.gi); luzDaArma(dt); RELEVO.relOn.value = on.relevo ? 1 : 0; passaFumo(Math.min(scene.userData.camera0 ? scene.userData.camera0(dt) : dt, 0.1));
-  AR.tela.value = renderer.domElement.height; natureza?.passo(TEMPO.value);
+  AR.tela.value = renderer.domElement.height; natureza?.passo(TEMPO.value, dt, camera.position, on.vida);
   CEU.nOn.value = on.nuvens ? 1 : 0; algodao.visible = !on.nuvens;
   if (on.nuvens) (nuvensVol ||= criaNuvens(renderer, SUN_DIR, CEU)).passo(Math.min(dt, 0.1));
-  if (on.ao || on.borrao || on.brilho || on.raios || on.lente || on.reflexo || on.vapor || on.contato || on.grad || on.fumo && temFumo()) {
+  if (on.ao || on.borrao || on.brilho || on.raios || on.lente || on.reflexo || on.vapor || on.contato || on.grad || on.foco && post.foco > 0.02 || on.fumo && temFumo()) {
     pos ||= criaPos({ renderer, scene, camera, vmScene, vmCamera, sol: SUN_DIR, ceu: CEU, sombra: () => (sombraFixa ? { mapa: sombraFixa.texture, matriz: sun.shadow.matrix } : null), amostras: S.preset === 'ultra' ? 4 : 2, toques: S.preset === 'ultra' ? 14 : 9, passosFumo: { ultra: 34, alto: 24 }[S.preset] || 16, passosContato: { ultra: 16, alto: 11 }[S.preset] || 6, escFumo: S.preset === 'ultra' ? 2 : S.preset === 'alto' ? 2 : 3 });
-    pos.render(dt, on, post.damage);
+    pos.render(dt, on, post.damage, on.foco ? post.foco : 0);
   } else {
     pos?.esquece();
     renderer.autoClear = true;

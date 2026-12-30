@@ -5,6 +5,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { sorteio } from './skins.js';
 import { criaEspectro, N } from './oceano.js';
 import { GLSL_CEU } from './ceu.js';
+import { montaFontes, BATIDAS, GLSL_BATIDAS } from './agua.js';
+import { montaAr } from './ar.js';
 
 // ---------- Ruído fractal
 const h2 = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
@@ -117,23 +119,28 @@ function mar(geo, U, ceu) {
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const u = i / nx * 2 - 1, v = j / nz; pos.push(Math.sign(u) * (Math.abs(u) * 55 + Math.abs(u) ** 4 * 640), 0, v * 60 + v ** 4 * 760); if (i < nx && j < nz) { const p = j * (nx + 1) + i, q = p + nx + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...ceu, ondas: { value: tex }, tempo: U.tempo, lado: { value: esp.lado }, nevoa: { value: new THREE.Color(0xdfd6cc) }, costa: { value: geo.costa } },
+    uniforms: { ...ceu, ondas: { value: tex }, tempo: U.tempo, lado: { value: esp.lado }, nevoa: { value: new THREE.Color(0xdfd6cc) }, costa: { value: geo.costa }, batidas: BATIDAS },
     vertexShader: `uniform sampler2D ondas; uniform float lado; varying vec3 vW;
       void main(){ vec4 w = modelMatrix * vec4(position, 1.0); float k = smoothstep(260.0, 60.0, distance(w.xyz, cameraPosition));
         w.y += k * (textureLod(ondas, w.xz / lado, 0.0).r + textureLod(ondas, w.zx / 17.3 + 0.37, 0.0).r * 0.28); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `${GLSL_CEU}
-      uniform sampler2D ondas; uniform float lado, tempo, costa; uniform vec3 nevoa; varying vec3 vW;
+      uniform sampler2D ondas; uniform float lado, tempo, costa; uniform vec3 nevoa; varying vec3 vW; ${GLSL_BATIDAS}
       void main(){
         vec3 V = vW - cameraPosition; float dist = length(V); V /= dist;
         vec4 a = texture2D(ondas, vW.xz / lado), b = texture2D(ondas, vW.zx / 17.3 + 0.37), c = texture2D(ondas, vW.xz / 5.1 + tempo * 0.013);
-        float k = 1.0 / (1.0 + dist * 0.006); vec2 inc = (a.gb + b.bg * 0.75 + c.gb * 0.55) * k; vec3 n = normalize(vec3(-inc.x, 1.0, -inc.y));
+        float k = 1.0 / (1.0 + dist * 0.006); vec2 inc = (a.gb + b.bg * 0.75 + c.gb * 0.55) * k; float ae = 0.0;
+        if (dist < 70.0) { float e = 0.02 + dist * 0.0012; ae = anel(vW.xz, tempo); inc += vec2(anel(vW.xz + vec2(e, 0.0), tempo) - ae, anel(vW.xz + vec2(0.0, e), tempo) - ae) * 0.035 / e; } vec3 n = normalize(vec3(-inc.x, 1.0, -inc.y));
         float F = 0.02 + 0.98 * pow(1.0 - max(dot(-V, n), 0.0), 5.0); vec3 R = reflect(V, n); R.y = abs(R.y) + 0.01;
         float alto = clamp(a.r * 1.2 + 0.45, 0.0, 1.0), beira = vW.z - costa;
         vec3 agua = mix(vec3(0.015, 0.17, 0.24), vec3(0.06, 0.42, 0.44), alto) + vec3(0.10, 0.38, 0.33) * exp(-max(beira, 0.0) * 0.12);
+        if (beira < 14.0 && dist < 60.0) {   // perto do cais dá para ver o fundo: areia e pedra com a luz dançando
+          vec3 T = refract(V, n, 0.75); float prof = 0.7 + max(beira, 0.0) * 0.30, fundo = prof / max(-T.y, 0.25); vec2 q = vW.xz + T.xz * fundo;
+          vec4 s1 = textureLod(ondas, q / 3.1, 1.0), s2 = textureLod(ondas, q / 4.3 - tempo * 0.02, 0.0), s3 = textureLod(ondas, q.yx / 3.7 + tempo * 0.017, 0.0); float luz = pow(clamp(1.0 - abs(s2.r - s3.r) * 5.5, 0.0, 1.0), 5.0);
+          agua = mix(agua, mix(vec3(0.50, 0.46, 0.33), vec3(0.26, 0.30, 0.24), smoothstep(-0.05, 0.12, s1.r)) * (0.6 + luz * 1.3) * exp(-vec3(0.55, 0.16, 0.18) * fundo), exp(-prof * 0.42) * 1.15); }
         agua += vec3(0.05, 0.32, 0.26) * pow(max(dot(V, sol * vec3(1.0, -0.2, 1.0)), 0.0), 3.0) * alto;   // luz atravessando a crista
         vec3 cor = mix(agua, corCeu(normalize(R), 0.0), min(F, 0.85));
         cor += corSol * pow(max(dot(normalize(R), sol), 0.0), 420.0) * 7.0;
-        float esp = smoothstep(0.15, 0.9, a.a + b.a * 0.4) * smoothstep(0.35, 0.8, fract(c.r * 3.0 + 0.5)) + smoothstep(1.4 + a.r * 1.5, 0.0, beira) * 0.8;
+        float esp = smoothstep(0.15, 0.9, a.a + b.a * 0.4) * smoothstep(0.35, 0.8, fract(c.r * 3.0 + 0.5)) + smoothstep(0.9 + a.r * 1.5, 0.0, beira) * (0.45 + 0.5 * smoothstep(-0.1, 0.12, c.r)) + smoothstep(0.35, 0.9, ae) * 0.6;
         cor = mix(cor, vec3(0.95, 0.97, 0.95), clamp(esp, 0.0, 0.85) * k);
         gl_FragColor = vec4(mix(nevoa, cor, exp(-pow(dist * 0.0024, 2.0))), 1.0);
         #include <tonemapping_fragment>
@@ -166,12 +173,13 @@ function particulas(U, r, total) {
 }
 
 // morros: [{ x, y, z, R, h, s }] vindos de cenario.js; geo: { meia, solo, nivel, costa, agua }
-export function montaNatureza(mundo, geo, morros, U, ceu, qual) {
+export function montaNatureza(mundo, geo, morros, U, ceu, qual, fontes) {
   const g = new THREE.Group(), r = sorteio('natureza-' + mundo.id), fixos = [serra(mundo, geo), cidade(mundo, geo, r)];
   if (morros.length) fixos.push(...arvores(morros, r, U, qual === 'medio' ? 120 : qual === 'alto' ? 210 : 330));
   fixos.push(capim(mundo, r, U, qual === 'medio' ? 700 : 1800));
   for (const m of fixos) { m.frustumCulled = m.isInstancedMesh ? false : true; m.matrixAutoUpdate = false; g.add(m); }
   const agua = geo.agua ? mar(geo, U, ceu) : null; if (agua) g.add(agua);
-  if (qual !== 'medio') g.add(particulas(U, r, qual === 'ultra' ? 900 : 500));
-  return { grupo: g, passo(t) { agua?.userData.passo(t); }, solta() { g.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); o.userData.solta?.(); if (o.isInstancedMesh) o.dispose(); } }); g.removeFromParent(); } };
+  for (const m of montaFontes(fontes, U, ceu)) g.add(m);
+  const po = particulas(U, r, { ultra: 900, alto: 500 }[qual] || 150), ar = montaAr(mundo, U, qual); g.add(po, ...ar.malhas);
+  return { grupo: g, passo(t, dt, cam, vida) { agua?.userData.passo(t); po.visible = vida; ar.passo(dt, cam, vida); }, solta() { g.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); o.userData.solta?.(); if (o.isInstancedMesh) o.dispose(); } }); g.removeFromParent(); } };
 }

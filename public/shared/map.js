@@ -15,7 +15,7 @@ export const PLAYER_H = POSTURES[0].h;
 export const EYE = POSTURES[0].eye;
 
 // ---------- Rede
-export const PROTO = 8;           // versão do protocolo; cliente e servidor precisam bater
+export const PROTO = 9;           // versão do protocolo; cliente e servidor precisam bater
 export const INTERP_DELAY = 0.1;  // s: outros jogadores são desenhados 100 ms no passado
 // s: quanto o servidor pode "voltar no tempo" para validar um tiro. Precisa cobrir INTERP_DELAY + ping:
 // 0,35 s aceita ping de até ~250 ms (na LAN o ping costuma ser < 10 ms).
@@ -665,9 +665,26 @@ export const WORLD = { id: '', name: '', half: 40, ground: 'terra', sky: 'dia', 
 export function setMap(id) {
   const m = (MAP_BUILDERS[id] || MAP_BUILDERS.arena)();
   Object.assign(WORLD, { detail: [], cais: false, piso: '' }, m);
-  WORLD.cover = computeCover(m.boxes);
+  WORLD.cover = computeCover(m.boxes); marcaQuebraveis();
   return WORLD;
 }
+
+// ---------- Caixotes que quebram: o servidor conta os acertos e manda quebrar; aqui a caixa só sai da física dos dois lados.
+// Só entra caixote solto: nada apoiado nele, nada mais alto encostado (seria degrau de subida) e nenhum caminho de bot por cima.
+export const VIDA_CAIXOTE = 110;
+function marcaQuebraveis() {
+  const B = WORLD.boxes, sobre = (b, q, f) => q[0] < b[3] + f && q[3] > b[0] - f && q[2] < b[5] + f && q[5] > b[2] - f;
+  WORLD.quebra = B.filter(b => b[7] === 'madeira' && b[9] === 'ripas' && !b[8] && b[3] - b[0] < 1.5 && b[5] - b[2] < 1.5 && b[4] - b[1] < 1.6
+    && !B.some(q => q !== b && q[7] !== 'ar' && ((Math.abs(q[1] - b[4]) < 0.06 && sobre(b, q, -0.02)) || (q[4] > b[4] + 0.2 && q[1] < b[4] + 1.5 && sobre(b, q, 0.7))))
+    && !WORLD.waypoints.some(w => w.length > 2 && w[1] > b[4] - 0.5 && w[1] < b[4] + 0.6 && w[0] > b[0] - 0.6 && w[0] < b[3] + 0.6 && w[2] > b[2] - 0.6 && w[2] < b[5] + 0.6));
+  WORLD.quebra.forEach((b, i) => { b.q = i; b.fora = false; });
+}
+// tira o caixote i do mapa; devolve a caixa, ou null se ele não existe ou já tinha quebrado
+export function quebraCaixa(i) {
+  const b = WORLD.quebra[i]; if (!b || b.fora) return null;
+  b.fora = true; WORLD.boxes = WORLD.boxes.filter(q => q !== b); return b;
+}
+export function consertaCaixas() { const f = WORLD.quebra.filter(b => b.fora); for (const b of f) { b.fora = false; WORLD.boxes.push(b); } return f; }
 
 // Pontos de cobertura para os bots: ao lado de caixas baixas/médias, em lugares livres.
 function computeCover(boxes) {
@@ -771,7 +788,7 @@ export function rayWorldHit(o, d, max = 1e9) {
                 Math.abs(p[1] - hit[4]), Math.abs(p[2] - hit[2]), Math.abs(p[2] - hit[5])];
   const k = dist.indexOf(Math.min(...dist));
   const n = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]][k];
-  return { t: best, mat: hit[7] || 'concreto', n };
+  return { t: best, mat: hit[7] || 'concreto', n, b: hit };
 }
 // Caixas de acerto por parte do corpo, conforme a postura. part: head | torso | limb
 export function playerBoxes(x, y, z, posture = 0, yaw = 0) {

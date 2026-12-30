@@ -15,7 +15,7 @@ const { execFile, exec, spawn: abreProcesso } = require('node:child_process');
 /*INLINE*/ const WP = require('./public/shared/weapons.js');
 /*INLINE*/ const SALA = require('./public/shared/sala.js');
 const { WORLD, setMap, MAP_LIST, POSTURES, PROTO, MAX_REWIND, MAX_SPEED, GRAVITY, PLAYER_COLORS, TEAM_NAMES,
-        move, free, rayWorld, rayWorldHit, rayBox, playerBoxes, los, stepGrenade } = M;
+        move, free, rayWorld, rayWorldHit, rayBox, playerBoxes, los, stepGrenade, quebraCaixa, VIDA_CAIXOTE } = M;
 const { WEAPONS, PRIMARIES, SECONDARIES, KNIFE, KNIVES, GUNGAME, ATTACHMENTS, tuned, isQuiet, GRENADES, GRENADE_SPEED, MELEE, PERKS, STREAKS, SKINS, CAMOS, CARTOES, TITULOS, SPRAYS, damageAt, partMult, reloadTime, reserveFor } = WP;
 
 // ---------- Configuração (argumentos: porta bots dificuldade) ou arena-config.json ao lado do exe
@@ -662,8 +662,19 @@ function useStreak(p, id, m = {}) {
 }
 
 // ---------- Explosões e fumaça
+// Caixotes: [vida gasta] por número; os quebrados vão também para quem entra no meio da partida
+let gastos = new Map(), caidos = [];
+function bateCaixote(b, dano, de) {
+  if (b?.q == null || b.fora || state !== 'play') return;
+  const g = (gastos.get(b.q) || 0) + dano; gastos.set(b.q, g); if (g < VIDA_CAIXOTE) return;
+  quebraCaixa(b.q); caidos.push(b.q); const c = [(b[0] + b[3]) / 2, (b[2] + b[5]) / 2], L = Math.hypot(c[0] - de[0], c[1] - de[2]) || 1;
+  broadcast({ t: 'qb', i: b.q, d: [r2((c[0] - de[0]) / L), r2((c[1] - de[2]) / L)] });
+}
 function explode(x, y, z, radius, maxDmg, owner, w) {
   const c = [x, y + 0.3, z];
+  for (const b of WORLD.quebra) if (!b.fora) {
+    const d = Math.hypot(...[0, 1, 2].map(i => Math.max(b[i] - c[i], 0, c[i] - b[i + 3]))); if (d < radius * 0.55) bateCaixote(b, VIDA_CAIXOTE * 1.6 * (1 - d / (radius * 0.55)) + 20, c);
+  }
   for (const v of players.values()) {
     if (!v.alive) continue;
     const chest = [v.x, v.y + 1.0, v.z], head = [v.x, v.y + 1.6, v.z];
@@ -764,7 +775,7 @@ function traceShot(p, o, d, range, rt) {
       if (tt !== null && tt < best) { best = tt; hit = { v, part: hb.part }; }
     }
   }
-  return { t: best, hit, mat: hit ? 'carne' : wall.mat, n: hit ? null : wall.n };
+  return { t: best, hit, mat: hit ? 'carne' : wall.mat, n: hit ? null : wall.n, b: hit ? null : wall.b };
 }
 // Tiro autoritativo: o cliente manda origem, direções e o instante que estava vendo (rt, relógio do servidor).
 function onShot(p, m) {
@@ -810,11 +821,12 @@ function onShot(p, m) {
 // Traça os raios de um disparo, avisa os clientes e aplica o dano (jogadores e bots passam por aqui).
 function fireRays(p, w, W, o, dirs, rt, quiet, mul) {
   p.safeUntil = 0;
-  const acc = new Map(), ends = [], mats = [];
+  const acc = new Map(), ends = [], mats = [], caixas = new Map();
   for (const d of dirs) {
     const r = traceShot(p, o, d, W.range[1] * 3, rt);
     ends.push([r2(o[0] + d[0] * r.t), r2(o[1] + d[1] * r.t), r2(o[2] + d[2] * r.t)]);
     mats.push(r.hit ? 'carne' : (r.mat || ''));
+    if (r.b?.q != null) caixas.set(r.b, (caixas.get(r.b) || 0) + damageAt(W, r.t));
     if (!r.hit) continue;
     const e = acc.get(r.hit.v) || { d: 0, part: 'limb', dist: r.t };
     e.d += damageAt(W, r.t) * partMult(W, r.hit.part);
@@ -826,6 +838,7 @@ function fireRays(p, w, W, o, dirs, rt, quiet, mul) {
   fxLog.push({ t: now(), i: p.id, o: ev.o, e: ends });
   hearSound(p.x, p.z, quiet ? 14 : 45, p);
   for (const [v, e] of acc) damage(v, p, e.d * mul, w, e.part, { dist: e.dist });
+  for (const [b, d] of caixas) bateCaixote(b, d, o);
 }
 function onReload(p, m) {
   const g = gunOf(p, m.w | 0);
@@ -867,7 +880,7 @@ function onMelee(p, m) {
     if (!los(eye, c)) continue;
     bd = flat; best = { v, s };
   }
-  if (!best) return;
+  if (!best) { const h = rayWorldHit(eye, look, forte ? MELEE.forteRange : MELEE.range); if (h.b) bateCaixote(h.b, forte ? VIDA_CAIXOTE : 60, eye); return; }
   const { v, s } = best, dx = s.x - p.x, dz = s.z - p.z, L = Math.hypot(dx, dz);
   const behind = L > 0.2 && (dx * -Math.sin(s.yaw) + dz * -Math.cos(s.yaw)) / L > 0.5;   // olhando para o mesmo lado do golpe
   damage(v, p, behind ? MELEE.back : forte ? MELEE.forte : knife ? WEAPONS[KNIFE].dmg[0] : MELEE.dmg, knife ? KNIFE : 102, 'torso', { dist: L, forte });
@@ -895,7 +908,7 @@ function buildNav() {
 function prepareNav() {
   const ids = vote ? voteOrder().map(o => o.map) : [mapList[(rot + 1) % mapList.length]], id = ids.find(x => !navs.has(x)), here = WORLD.id;
   if (!id) return;
-  setMap(id); stepNav(TICK_MS * 0.0005); setMap(here);
+  setMap(id); stepNav(TICK_MS * 0.0005); setMap(here); caidos.forEach(quebraCaixa);
 }
 function* navRows() {
   const nodes = WORLD.waypoints.map(w => (w.length > 2 ? { x: w[0], y: w[1], z: w[2] } : { x: w[0], y: 0, z: w[1] }));
@@ -1382,7 +1395,7 @@ function startMatch(first, escolha = null) {
   vote = null; limbo.clear();
   mode = chosen ? chosen.mode : modeList[rot % modeList.length];
   const mapId = chosen ? chosen.map : mapList[rot % mapList.length];
-  setMap(mapId);
+  setMap(mapId); gastos = new Map(); caidos = [];
   buildNav();
   state = 'play'; matchEnd = t + matchTime(mode) * (curta ? 0.55 : 1); firstBlood = false; inicioPartida = t;
   teamScore = [0, 0, 0]; tags = []; nades = []; smokes = []; mortars = []; reveals = []; fxLog = []; domTick = 0;
@@ -1465,7 +1478,7 @@ function endMatch() {
               next: { mode: MODES[modeList[(rot + 1) % modeList.length]].name, map: MAP_LIST.find(m => m.id === mapList[(rot + 1) % mapList.length])?.name } });
 }
 function welcomeInfo() {
-  return { t: 'map', bots: nivel, map: WORLD.id, mode, modeName: MODES[mode].name, teams: MODES[mode].teams, lim: limiteAtual(), curta: curta ? 1 : 0, tn: MODES[mode].nomes || null };
+  return { t: 'map', bots: nivel, map: WORLD.id, mode, modeName: MODES[mode].name, teams: MODES[mode].teams, lim: limiteAtual(), curta: curta ? 1 : 0, tn: MODES[mode].nomes || null, qb: caidos };
 }
 
 // ---------- Rede

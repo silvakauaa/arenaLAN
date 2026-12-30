@@ -106,24 +106,24 @@ export const limpaMarcas = () => { marcas.limpa(); limpaFumo(); };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 
 // ---------- Cacos: pedacinhos sólidos que pulam e quicam (uma única chamada de desenho)
-const CACOS = Math.round(60 + 120 * Q);
+const CACOS = Math.round(80 + 180 * Q);
 const cacoMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), CACOS);
 cacoMesh.frustumCulled = false; cacoMesh.count = 0; scene.add(cacoMesh);
 const cacos = [], _cor = new THREE.Color(), _ce = new THREE.Euler();
 cacoMesh.setColorAt(0, _cor);
-function caco(x, y, z, vx, vy, vz, s, cor, vida, chao = -1e3) {
-  if (cacos.length >= CACOS) cacos.shift();
-  cacos.push({ x, y, z, vx, vy, vz, s, vida, t: vida, chao, cor: _cor.set(cor).clone(), a: rand(0, 6), b: rand(0, 6), g: rand(-14, 14), k: rand(0.5, 1) });
+function caco(x, y, z, vx, vy, vz, s, cor, vida, chao = -1e3, l = 1, k = 0) {
+  if (cacos.length >= CACOS) cacos.splice(Math.max(0, cacos.findIndex(c => c.l < 3)), 1);   // cheio: sai o miúdo mais velho, a tábua fica
+  cacos.push({ x, y, z, vx, vy, vz, s, vida, t: vida, chao, cor: _cor.set(cor).clone(), a: rand(0, 6), b: rand(0, 6), g: rand(-14, 14) / Math.sqrt(l), k: k || rand(0.5, 1), l });
 }
 function updateCacos(dt) {
   for (let i = cacos.length - 1; i >= 0; i--) {
     const c = cacos[i]; c.t -= dt; if (c.t <= 0) { cacos.splice(i, 1); continue; }
     c.vy -= 16 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.a += c.g * dt; c.b += c.g * 0.7 * dt;
-    if (c.y < c.chao) { c.y = c.chao; c.vy *= -0.35; c.vx *= 0.6; c.vz *= 0.6; c.g *= 0.5; }
+    if (c.y < c.chao) { c.y = c.chao; c.vy *= -0.35; c.vx *= 0.6; c.vz *= 0.6; c.g *= 0.5; if (c.l > 1) { c.a *= 0.6; c.b *= 0.8; } }
   }
   cacos.forEach((c, i) => {
     const s = c.s * Math.min(1, c.t / (c.vida * 0.35));
-    cacoMesh.setMatrixAt(i, _m.compose(_p.set(c.x, c.y, c.z), _q.setFromEuler(_ce.set(c.a, c.b, 0)), _s.set(s, s * c.k, s * 0.8))); cacoMesh.setColorAt(i, c.cor);
+    cacoMesh.setMatrixAt(i, _m.compose(_p.set(c.x, c.y, c.z), _q.setFromEuler(_ce.set(c.a, c.b, 0)), _s.set(s * c.l, s * c.k, s * 0.8))); cacoMesh.setColorAt(i, c.cor);
   });
   cacoMesh.count = cacos.length;
   if (cacos.length) { cacoMesh.instanceMatrix.needsUpdate = true; cacoMesh.instanceColor.needsUpdate = true; }
@@ -151,6 +151,32 @@ export function impact(p, nrm, mat) {
   if (mat !== 'metal' && mat !== 'madeira') dust.spawn(p[0] + nx * 0.05, p[1] + ny * 0.05, p[2] + nz * 0.05, nx * 0.5, ny * 0.5 + 0.15, nz * 0.5, rand(0.7, 1.2), 0.12, rand(0.5, 0.8), r, g, b, 0.28, -0.1, 2);   // o pó que fica no ar
   if (nrm) marcas.bala(p, nrm, mat);
 }
+// ---------- Cenário que quebra (quem chama é reacao.js)
+export const tiraMarcas = b => marcas.tira(b);
+export function estilhaco(p, nrm, q, tam, area = null) {   // cacos de vidro; area: espalhados pela vidraça inteira
+  const chao = pisoSob([p[0] + nrm[0] * 0.3, p[1], p[2] + nrm[2] * 0.3], 9);
+  for (let i = 0; i < n(q); i++) { const u = area ? rand(-0.5, 0.5) * area[0] : 0, w = area ? rand(-0.5, 0.5) * area[1] : 0;
+    caco(p[0] + nrm[2] * u + nrm[0] * 0.04, p[1] + w, p[2] + nrm[0] * u + nrm[2] * 0.04, nrm[0] * rand(0.3, 2.2) + rand(-0.7, 0.7), rand(-0.4, 1.6), nrm[2] * rand(0.3, 2.2) + rand(-0.7, 0.7), rand(0.5, 1.4) * tam, i % 3 ? 0xbfe0e6 : 0xf2fbfc, rand(0.8, 1.9), chao + 0.01, rand(1, 2), 0.14); }
+  for (let i = 0; i < n(area ? 5 : 2); i++) glow.spawn(p[0] + rand(-0.2, 0.2), p[1] + rand(-0.2, 0.2), p[2] + rand(-0.2, 0.2), nrm[0], 0.3, nrm[2], rand(0.08, 0.2), 0.05, 0.02, 0.8, 0.95, 1, 0.8);
+}
+export function faiscas(p, q) { const chao = pisoSob(p, 9); for (let i = 0; i < n(q); i++) fagulha(p[0], p[1], p[2], rand(-1.6, 1.6), rand(-0.5, 2), rand(-1.6, 1.6), rand(0.3, 0.7), chao); }
+export function polpa(p, cor, d) {   // fruta estourada: pedaços e suco para o lado do tiro
+  const L = Math.hypot(d[0], d[1], d[2]) || 1, v = d.map(x => x / L), c = _cor.set(cor), r = c.r, g = c.g, b = c.b, chao = pisoSob(p, 4);
+  for (let i = 0; i < n(7); i++) caco(p[0], p[1], p[2], v[0] * rand(0.5, 3) + rand(-1.5, 1.5), rand(0.8, 3.4), v[2] * rand(0.5, 3) + rand(-1.5, 1.5), rand(0.025, 0.06), i % 3 ? cor : 0xfbeec4, rand(0.7, 1.4), chao + 0.02);
+  for (let i = 0; i < n(7); i++) dust.spawn(p[0], p[1], p[2], v[0] * rand(0.3, 2.6) + rand(-1, 1), rand(0.2, 1.6), v[2] * rand(0.3, 2.6) + rand(-1, 1), rand(0.25, 0.5), 0.05, rand(0.12, 0.24), r, g, b, 0.75, 5, 2);
+}
+export function rola(p, cor, d, y) { caco(p[0], p[1], p[2], d[0] * rand(0.5, 2.6) + rand(-1, 1), rand(0.4, 2), d[1] * rand(0.5, 2.6) + rand(-1, 1), 0.15, cor, rand(2.5, 4), y + 0.07, 1, 0.95); }
+export function tabuas(b, cor, d) {   // caixote desmontado: ripas compridas, lascas e pó
+  const w = b[3] - b[0], h = b[4] - b[1], p = b[5] - b[2], y = b[1] + 0.03, esc = new THREE.Color(cor).multiplyScalar(0.74).getHex();
+  for (let i = 0; i < n(20); i++) { const fx = rand(-0.5, 0.5), fz = rand(-0.5, 0.5); caco(b[0] + w * (0.5 + fx), b[1] + rand(0.1, 1) * h, b[2] + p * (0.5 + fz), d[0] * rand(0.4, 3.4) + fx * 3.5, rand(0.8, 4.2), d[1] * rand(0.4, 3.4) + fz * 3.5, rand(0.085, 0.13), i % 3 ? cor : esc, rand(2.6, 4.6), y, rand(3, 6.5) * Math.min(1, w), 0.22); }
+  for (let i = 0; i < n(18); i++) caco(b[0] + rand(0, w), b[1] + rand(0, h), b[2] + rand(0, p), d[0] * rand(0, 4) + rand(-2.4, 2.4), rand(1, 5), d[1] * rand(0, 4) + rand(-2.4, 2.4), rand(0.02, 0.05), i % 2 ? cor : 0xe6c795, rand(0.8, 1.7), y, rand(1, 3), 0.4);
+  for (let i = 0; i < n(12); i++) dust.spawn(b[0] + rand(0, w), b[1] + rand(0, h), b[2] + rand(0, p), d[0] + rand(-1, 1), rand(0.2, 1.2), d[1] + rand(-1, 1), rand(0.7, 1.4), 0.2, rand(0.7, 1.2), 0.86, 0.72, 0.53, 0.42, -0.1, 2.4);
+}
+export function respingo(p, k) {   // coluna de água e gotas
+  for (let i = 0; i < n(9 * k); i++) dust.spawn(p[0], p[1] + 0.03, p[2], rand(-0.35, 0.35) * k, rand(1.2, 3.6) * k, rand(-0.35, 0.35) * k, rand(0.3, 0.55), 0.05 * k, rand(0.12, 0.24) * k, 0.86, 0.95, 0.97, 0.7, 7, 0.6);
+  for (let i = 0; i < n(8 * k); i++) caco(p[0], p[1] + 0.03, p[2], rand(-1.3, 1.3) * k, rand(1.4, 3.4) * k, rand(-1.3, 1.3) * k, rand(0.012, 0.028) * k, 0xd9f1f5, rand(0.35, 0.6));
+}
+export function pingo(p, nrm, f) { dust.spawn(p[0], p[1], p[2], nrm[0] * f + rand(-0.1, 0.1), rand(-0.08, 0.1), nrm[2] * f + rand(-0.1, 0.1), 0.42, 0.045, 0.075, 0.70, 0.88, 0.93, 0.85, 9.5, 0.1); if (Math.random() < 0.12) caco(p[0], p[1], p[2], nrm[0] * f + rand(-0.2, 0.2), 0.1, nrm[2] * f + rand(-0.2, 0.2), 0.016, 0xc6e6ee, 0.6, pisoSob([p[0] + nrm[0] * 0.12, p[1], p[2] + nrm[2] * 0.12]) + 0.01); }
 // acerto no corpo: estalo claro e cacos coral, sem sangue (nítido e fácil de ler de longe)
 export function blood(p, d = null) {
   const dx = d ? d[0] * 2.2 : 0, dz = d ? d[2] * 2.2 : 0;

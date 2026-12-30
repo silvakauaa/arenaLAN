@@ -8,6 +8,7 @@ import { POSTURES, GRAVITY, move, free, findMantle, groundMaterial, rayWorldHit,
 import { WEAPONS, CAMOS, GRENADES, GRENADE_SPEED, MELEE, PERKS, KNIFE, reloadTime, tuned, isQuiet } from '../shared/weapons.js';
 import { buildViewmodels, showWeapon, trocaArma, muzzleFlash, updateViewmodel, vmKick, muzzleWorld, portWorld, setFirstPersonLook, ARREMESSO, SACA, VM } from './viewmodel.js';
 import * as FX from './fx.js';
+import { bala } from './reacao.js';
 import * as AU from './audio.js';
 import { atinge } from './characters.js';
 import { criaFiltro } from './mouse.js';
@@ -245,7 +246,7 @@ function tryFire() {
       }
     }
     const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
-    if (flesh) { FX.blood(end, d); atinge(alvo.model, d, Math.min(1.2, Wd.dmg[0] / 32)); } else if (hit.mat) { FX.impact(end, hit.n, hit.mat); if (!p && hit.mat !== 'ar') AU.impactSfx(hit.mat, end); }
+    if (flesh) { FX.blood(end, d); atinge(alvo.model, d, Math.min(1.2, Wd.dmg[0] / 32)); } else if (bala(o, end, hit.n, hit.mat, !p)) { /* água ou vidro: reacao.js já mostrou */ } else if (hit.mat) { FX.impact(end, hit.n, hit.mat); if (!p && hit.mat !== 'ar') AU.impactSfx(hit.mat, end); }
     if (p < 3) FX.tracer(muzzle, _a.set(...end), CAMOS[me.lo.cm]?.tiro ?? Wd.tracer);
   }
   send({ t: 'sh', w: s.w, o: o.map(v => Math.round(v * 1000) / 1000), d: dirs, rt: +renderTime().toFixed(4) });
@@ -475,6 +476,7 @@ export function updatePlayer(dt) {
     strafe: me.vel.x * Math.cos(me.yaw) - me.vel.z * Math.sin(me.yaw), vy: me.vel.y,
     lean: me.lean, crouch: me.ps, scoped: scoped && W.adsK > 0.92, visible: me.alive && !G.killcam,
   }, now);
+  post.foco = me.alive && !G.killcam && !scoped ? W.adsK : 0;
   camera.fov = fov0;   // a projeção já foi calculada; a suavização segue do valor sem o soco
   W.lookDX = 0; W.lookDY = 0;
 
