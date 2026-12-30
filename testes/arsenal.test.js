@@ -42,11 +42,11 @@ test('facas: modelo e pintura são validados, vão no snapshot e não mudam as a
 });
 
 test('dados de skins e facas: índices antigos no lugar, campos válidos e efeito liberado cedo', () => {
-  assert.deepEqual(WP.KNIVES.map(k => [k.id, k.unlock]), [['piranha', 1], ['karambit', 2], ['butterfly', 4]]);
+  assert.deepEqual(WP.KNIVES.map(k => [k.id, k.unlock]), [['piranha', 1], ['karambit', 2], ['butterfly', 4], ['gemeas', 6]]);
   // o navegador guarda o índice: estes não podem mudar de lugar
   assert.deepEqual(WP.SKINS.slice(0, 8).map(s => s.id), ['recruta', 'duna', 'asfalto', 'ararinha', 'azulejo', 'fliperama', 'guarana', 'boitata']);
   assert.deepEqual(WP.CAMOS.slice(0, 10).map(s => s.id), ['fabrica', 'areia', 'mata', 'colmeia', 'azulejo', 'chiclete', 'fliperama', 'placa', 'ouro', 'trovoada']);
-  const pats = ['solido', 'faixas', 'retalhos', 'ondas', 'hexagonos', 'respingos', 'pixels', 'chamas', 'circuito', 'azulejo', 'raios', 'galaxia', 'lava', 'escamas', 'holografico', 'neon', 'cristal', 'plasma', 'aurora', 'ouroliquido', 'glitch', 'onca', 'calcadao', 'cordel', 'xadrez', 'grafite', 'chapas', 'listras', 'carbono', 'marajoara', 'rachado'];
+  const pats = ['solido', 'faixas', 'retalhos', 'ondas', 'hexagonos', 'respingos', 'pixels', 'chamas', 'circuito', 'azulejo', 'raios', 'galaxia', 'lava', 'escamas', 'holografico', 'neon', 'cristal', 'plasma', 'aurora', 'ouroliquido', 'glitch', 'onca', 'calcadao', 'cordel', 'xadrez', 'grafite', 'chapas', 'listras', 'carbono', 'marajoara', 'rachado', 'damasco', 'temperado', 'degrade', 'turvo'];
   const fx = ['brasas', 'faiscas', 'petalas', 'vagalumes', 'pixels', 'estrelas'];
   for (const list of [WP.SKINS, WP.CAMOS]) {
     assert.equal(new Set(list.map(s => s.id)).size, list.length, 'id repetido');

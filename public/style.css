@@ -202,7 +202,7 @@ kbd { font: inherit; font-weight: 800; background: var(--papel); color: var(--gr
 .decals .r-comum canvas { height: 3.4rem; }
 .decals b { line-height: 1.1; }
 .decals .fx { width: .9em; height: .9em; margin-left: .3rem; fill: var(--amarelo); stroke: #a87600; stroke-width: 2; vertical-align: -.08em; }
-.rack.facas { grid-template-columns: repeat(3, 1fr); }
+.rack.facas { grid-template-columns: repeat(4, 1fr); }
 .rack.facas button:nth-child(n)::before { border-radius: 0; }
 .rack.facas button:first-child::before { border-radius: 1rem 0 0 1rem; }
 .rack.facas button:last-child::before { border-radius: 0 1rem 1rem 0; }
@@ -1046,3 +1046,139 @@ html.toque #hint { display: none !important; }
 #tabs button { color: #dfe3f3; text-shadow: 0 .1rem .4rem rgba(8, 9, 20, .7); }
 #rooms .net .liga { width: 100%; margin-top: .4rem; font-size: .92rem; font-weight: 700; padding: .4rem .6rem; }
 #rooms .net textarea { width: 100%; margin: .4rem 0; padding: .4rem .5rem; resize: none; font: 600 .8rem/1.25 ui-monospace, monospace; word-break: break-all; color: var(--giz); background: #10131f; border: 1px solid var(--plastico2); border-radius: .25rem; user-select: all; }
+
+/* =====================================================================================================
+   Tela inicial, terceira versão: o personagem manda na tela. À esquerda o nome dele e as missões, embaixo o
+   esquadrão e as classes, à direita o crachá e a partida colada no JOGAR. A escolha de mapa e modo abre por cima.
+   ===================================================================================================== */
+#menu[data-tab=jogar]::before { background: radial-gradient(120% 90% at 50% 42%, transparent 46%, rgba(10, 11, 26, .72)), linear-gradient(90deg, rgba(10, 11, 26, .72), transparent 30%, transparent 72%, rgba(10, 11, 26, .5)), linear-gradient(0deg, rgba(10, 11, 26, .82), transparent 34%); }
+#menu > * { z-index: 1; }
+#side .cracha { position: relative; isolation: isolate; display: grid; grid-template-columns: 5.4rem 1fr auto; align-items: center; gap: 1rem; width: 100%; padding: .55rem 1.3rem .55rem .7rem; text-align: left; overflow: hidden; }
+#side .cracha .fundoC { position: absolute; inset: 0; z-index: -1; background: center / cover; opacity: .55; transition: opacity .2s; -webkit-mask: linear-gradient(90deg, #000, transparent 85%); mask: linear-gradient(90deg, #000, transparent 85%); }
+#side .cracha:hover .fundoC { opacity: .95; }
+.cracha .rosto { height: 5.4rem; overflow: hidden; background: linear-gradient(#3c4670, #1a1f33); clip-path: polygon(.8rem 0, 100% 0, calc(100% - .8rem) 100%, 0 100%); }
+.cracha .rosto img { width: 100%; height: 100%; object-fit: cover; }
+.cracha .quem { display: grid; gap: .18rem; min-width: 0; line-height: 1.15; }
+.cracha .quem b { font-size: 1.45rem; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cracha .quem small { font-size: 1rem; color: var(--amarelo); font-weight: 700; }
+.cracha .quem .xp { color: #c3c9e0; font-size: .92rem; }
+.cracha .bar { height: .4rem; margin-top: .15rem; }
+.cracha .bar i { background: var(--amarelo); }
+.cracha strong { font: 400 2.1rem/1 var(--titulo); color: #1a1f33; background: var(--amarelo); min-width: 3.5rem; height: 3.8rem; display: grid; place-items: center; padding: 0 .5rem .2rem; clip-path: polygon(50% 0, 100% 24%, 100% 76%, 50% 100%, 0 76%, 0 24%); }
+#menu #side .prox { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; clip-path: none; margin-top: .6rem; text-align: right; font-size: 1.05rem; color: #dfe3f3; text-shadow: 0 .1rem .4rem rgba(8, 9, 20, .9); }
+
+#heroi { position: absolute; left: 3rem; top: 9.4rem; width: 27rem; }
+#menu:not([data-tab=jogar]) #heroi { display: none; }
+#heroi, #heroi * { pointer-events: none; }
+#menu #heroi button { pointer-events: auto; }
+#heroi .rar { display: inline-block; font-size: 1.05rem; }
+#heroi h1 { margin: .7rem 0 .8rem; font: 400 4.3rem/.94 var(--titulo); letter-spacing: -.02em; text-wrap: balance; color: #fff; text-shadow: .22rem .22rem 0 rgba(10, 11, 26, .75); }
+#heroi h1.longo { font-size: 3.3rem; }
+#heroi .troca { position: relative; isolation: isolate; padding: .55rem 1.1rem; font-weight: 800; font-size: 1.15rem; }
+#heroi .troca::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: var(--inclina); border-radius: .25rem; background: rgba(20, 24, 40, .8); box-shadow: inset 0 0 0 .12rem rgba(244, 239, 225, .55); transition: background .15s; }
+#heroi .troca:hover { color: #161a2b; }
+#heroi .troca:hover::before { background: var(--giz); }
+#menu[data-tab=jogar]:not(.semEntrada) #heroi .tit { animation: chegaE .55s var(--sai) both; }
+.contratos { margin-top: 2.6rem; width: 23rem; }
+.contratos h2 { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.25rem; font-weight: 900; padding-bottom: .5rem; border-bottom: .15rem solid rgba(244, 239, 225, .28); }
+.contratos h2 button { font-size: 1rem; font-weight: 700; color: #c3c9e0; }
+.contratos h2 button:hover { color: var(--amarelo); }
+.contratos li { display: flex; align-items: center; gap: .9rem; padding: .55rem 0; font-size: 1.15rem; font-weight: 800; line-height: 1.15; text-shadow: 0 .1rem .4rem rgba(8, 9, 20, .9); }
+.contratos li small { display: block; font-size: .95rem; font-weight: 600; color: #c3c9e0; margin-top: .1rem; }
+.anelP { position: relative; flex: none; display: grid; place-items: center; width: 3.1rem; height: 3.1rem; border-radius: 50%; font-style: normal; background: radial-gradient(circle, #161a2b 62%, transparent 63%), conic-gradient(var(--amarelo) calc(var(--k) * 360deg), rgba(244, 239, 225, .2) 0); }
+.anelP b { font: 400 1.2rem/1 var(--titulo); text-shadow: none; }
+.contratos .done .anelP { background: #39d98a; color: #0b2a1b; }
+.contratos .done span { color: #9ff0c6; }
+
+/* esquadrão: retratos lado a lado; convite e código abrem numa placa por cima */
+#rooms { width: 27rem; }
+#rooms .esq h2 { font-size: 1.25rem; font-weight: 900; text-shadow: 0 .1rem .4rem rgba(8, 9, 20, .9); }
+#rooms .esq h2 small { margin-left: .5rem; font-size: 1rem; font-weight: 600; color: #c3c9e0; }
+#rooms .lobby .turma { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem .35rem; margin: .7rem 0; padding: .2rem .7rem .2rem 0; max-height: 15rem; overflow: hidden auto; scrollbar-width: thin; }
+#rooms .lobby .turma li { position: relative; display: block; height: 7rem; padding: 0; overflow: hidden; background: linear-gradient(transparent 45%, rgba(10, 11, 26, .92)), var(--cartao) center / cover #252c47; clip-path: polygon(1.1rem 0, 100% 0, calc(100% - 1.1rem) 100%, 0 100%); }
+#rooms .turma li:not(.vazia)::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: .3rem; background: var(--c); }
+#rooms .turma li img { position: absolute; left: 50%; top: 0; height: 5.7rem; transform: translateX(-50%); -webkit-mask: linear-gradient(#000 74%, transparent); mask: linear-gradient(#000 74%, transparent); }
+#rooms .lobby .turma li b { position: absolute; left: .4rem; right: 1.1rem; bottom: .5rem; margin: 0; text-align: center; font-size: 1rem; font-weight: 900; text-transform: none; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 .1rem .25rem #000; }
+#rooms .turma em { position: absolute; right: .5rem; top: .35rem; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; background: #39d98a; color: #08301c; font-size: 1rem; }
+#rooms .lobby .turma .vazia { background: rgba(20, 24, 40, .62); }
+#rooms .turma .vazia button { width: 100%; height: 100%; font-size: 1.9rem; color: #8e96b8; transition: color .15s, background .15s; }
+#rooms .turma .vazia button:hover { color: #161a2b; background: var(--amarelo); }
+#rooms .lobby .times { margin: 0 0 .5rem; }
+#rooms .lobby .times button { flex: 1; padding: .4rem .5rem; font-size: 1rem; margin: 0 .15rem; }
+#rooms .lobby .times button::after { background: rgba(20, 24, 40, .8); }
+#rooms .lobby .pronto { margin: 0 0 .5rem; }
+#rooms .esq .abre { position: relative; isolation: isolate; width: calc(100% - .7rem); padding: .75rem; font-size: 1.12rem; font-weight: 800; transform: none; border-radius: 0; background: none; }
+#rooms .esq .abre::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: var(--inclina); border-radius: .3rem; background: #313a5e; transition: background .15s; }
+#rooms .esq .abre:hover, #rooms .esq .abre.on { color: #161a2b; background: none; }
+#rooms .esq .abre:hover::before, #rooms .esq .abre.on::before { background: var(--giz); }
+#rooms .convite { position: absolute; left: calc(100% + .4rem); bottom: 0; width: 26rem; padding: 1.3rem 1.4rem 1.2rem; z-index: 5; background: rgba(20, 24, 40, .97); animation: chegaE .3s var(--sai); }
+#rooms .convite .fechaSala { position: absolute; right: .8rem; top: .8rem; width: 2.4rem; height: 2.4rem; font-size: 1.2rem; color: var(--nevoa); }
+#rooms .convite .fechaSala:hover { color: var(--giz); }
+#rooms .convite .outras { margin-top: .8rem; padding: .3rem 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; clip-path: none; }
+#rooms .convite .outras:hover { background: none; }
+#rooms .list { left: calc(100% + 27rem); z-index: 5; background: rgba(20, 24, 40, .97); }
+#menu.pausa #rooms { bottom: 3rem; }
+
+#menu #kit { left: 32rem; right: 34rem; gap: .2rem; }
+#kit button { position: relative; isolation: isolate; max-width: 9.4rem; background: none; backdrop-filter: none; padding: .9rem .6rem .7rem; transition: transform .25s var(--sai), color .15s; }
+#menu #kit button:first-child, #menu #kit button:last-child { clip-path: none; }
+#kit button::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: var(--inclina); border-radius: .3rem; background: rgba(20, 24, 40, .82); transition: background .15s; }
+#kit button:hover { background: none; }
+#kit button:hover::before { background: #313a5e; }
+#kit button.on { box-shadow: none; transform: translateY(-.7rem); color: #161a2b; }
+#kit button.on::before { background: var(--giz); box-shadow: inset 0 -.3rem 0 var(--coral), 0 .8rem 1.6rem rgba(5, 6, 16, .5); }
+#kit .on .need { color: inherit; }
+
+/* partida + JOGAR: uma peça só */
+#match { width: 100%; }
+#match .partida { position: relative; isolation: isolate; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1.1rem; width: 100%; height: 8.6rem; padding: 0 1.7rem 0 1.5rem; text-align: left; margin-left: .9rem; }
+#match .partida::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: var(--inclina); border-radius: .5rem; background: linear-gradient(90deg, rgba(14, 16, 32, .94) 30%, rgba(14, 16, 32, .35)); box-shadow: inset 0 0 0 .13rem rgba(244, 239, 225, .22); transition: box-shadow .2s; }
+#match .partida:hover::before { box-shadow: inset 0 0 0 .22rem var(--giz); }
+#match .mapa { position: absolute; inset: 0; z-index: -2; transform: var(--inclina); border-radius: .5rem; background: center / cover; }
+#match .selo { display: grid; place-items: center; width: 4.6rem; height: 4.6rem; font-size: 2.3rem; color: #161a2b; }
+#match .selo::before { content: ''; position: absolute; width: 4.6rem; height: 4.6rem; z-index: -1; transform: var(--inclina); border-radius: .3rem; background: var(--amarelo); }
+#match .txt { display: grid; gap: .15rem; min-width: 0; line-height: 1.12; }
+#match .txt b { font: 400 1.65rem/1.05 var(--titulo); }
+#match .txt > span { font-size: 1.25rem; font-weight: 800; }
+#match .txt small { font-size: 1rem; color: #d3d8ea; }
+#match em { font-style: normal; font-weight: 800; font-size: 1.05rem; text-shadow: 0 .1rem .4rem #000; white-space: nowrap; }
+#menu[data-tab=jogar] #play { height: 8.4rem; }
+
+/* escolha da partida */
+#escolha { position: absolute; inset: 0; z-index: 20; display: grid; grid-template-rows: auto 1.05fr 1fr auto; gap: 1.8rem; padding: 3rem 5rem 2.8rem; background: rgba(11, 12, 27, .9); overflow: auto; }
+#escolha .fundo { position: absolute; inset: 0; z-index: -1; background: center / cover; opacity: .28; filter: blur(.5rem); }
+#escolha header { display: flex; justify-content: space-between; align-items: center; }
+#escolha h2 { font: 400 3.4rem/1 var(--titulo); }
+#escolha .fecha { display: flex; align-items: center; gap: .7rem; font-size: 1.6rem; padding: .5rem; }
+#escolha .fecha kbd { font-size: 1.05rem; background: var(--giz); color: #161a2b; }
+.modosG { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem 1.4rem; padding: 0 1.6rem; }
+.modosG button { position: relative; isolation: isolate; display: grid; grid-template-columns: auto 1fr; align-content: center; align-items: center; gap: .3rem 1.2rem; text-align: left; padding: 1rem 1.6rem; min-height: 8.5rem; }
+.modosG button::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: var(--inclina); border-radius: .45rem; background: #232a46; transition: background .15s, box-shadow .15s; }
+.modosG button:hover::before { background: #35406a; }
+.modosG .ic { grid-row: 1 / 3; font-size: 3rem; color: var(--amarelo); }
+.modosG b { align-self: end; font: 400 1.5rem/1.05 var(--titulo); }
+.modosG span { align-self: start; font-size: 1.12rem; line-height: 1.2; color: #c3c9e0; }
+.modosG .on { color: #fff; }
+.modosG .on::before, .modosG .on:hover::before { background: linear-gradient(180deg, #ff6a74, #e63946); box-shadow: 0 1rem 2.4rem rgba(230, 40, 60, .4); }
+.modosG .on .ic, .modosG .on span { color: #fff; }
+.mapasG { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.2rem; padding: 0 1.6rem; }
+.mapasG button { position: relative; overflow: hidden; min-height: 11rem; transform: var(--inclina); border-radius: .45rem; box-shadow: inset 0 0 0 .1rem rgba(255, 255, 255, .2); }
+.mapasG i { position: absolute; inset: 0 -3rem; transform: var(--desinclina); background: center / cover; opacity: .6; transition: opacity .2s, scale .5s var(--sai); }
+.mapasG button::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(8, 9, 22, .9)); border-radius: inherit; }
+.mapasG button:hover i, .mapasG .on i { opacity: 1; scale: 1.05; }
+.mapasG .on::after { box-shadow: inset 0 0 0 .35rem var(--giz); }
+.mapasG b { position: absolute; z-index: 1; left: 2.6rem; right: .6rem; bottom: 1rem; text-align: left; transform: var(--desinclina); font: 400 1.4rem/1.1 var(--titulo); }
+#escolha footer { display: flex; align-items: center; gap: 3rem; padding: 0 1.6rem; }
+#escolha .bots { margin: 0; font-size: 1.2rem; }
+#escolha .bots button { padding: .75rem 1.6rem; margin: 0 .15rem; }
+#escolha .vai { position: relative; isolation: isolate; margin-left: auto; padding: 1.1rem 3.4rem 1.2rem; font: 400 1.9rem/1 var(--titulo); }
+#escolha .vai::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: var(--inclina); border-radius: .45rem; background: var(--coral); }
+#escolha .vai:hover::before { background: #ff7a83; }
+#menu.escolhendo > :not(#escolha) { visibility: hidden; }
+@keyframes chegaE { from { opacity: 0; translate: -1.6rem 0; } }
+@keyframes sobeE { from { opacity: 0; translate: 0 1.4rem; } }
+#escolha.entra .modosG button, #escolha.entra .mapasG button { animation: sobeE .4s var(--sai) calc(var(--i) * 28ms) both; }
+#escolha :focus-visible, #match :focus-visible { outline: .22rem solid #fff; outline-offset: .3rem; }
+@media (prefers-reduced-motion: reduce) { #heroi .tit, #escolha button, #rooms .convite { animation: none !important; } }
+/* tela baixa ou em pé: cabe tudo sem um painel por cima do outro */
+@media (max-aspect-ratio: 3/2) { #menu #kit { bottom: 23.5rem; left: 3rem; right: 3rem; } #heroi .contratos { display: none; } .modosG { grid-template-columns: repeat(2, 1fr); } #escolha { grid-template-rows: none; align-content: start; } #escolha footer { flex-wrap: wrap; gap: 1rem; } }

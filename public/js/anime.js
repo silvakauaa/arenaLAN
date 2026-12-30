@@ -196,8 +196,8 @@ function monta(m, T, lado) {
     if (fs && fv && ossos[fv] && S.indice[fs] !== undefined) {
       const ds = posS(fs).sub(posS(s)).normalize(), dv = V().setFromMatrixPosition(rel(ossos[fv])).sub(V().setFromMatrixPosition(rel(bv))).normalize();
       aj = Q().setFromUnitVectors(dv, ds);
-    } else aj = (T.vroid && ajPescoco) || Q();   // pescoços de criatura têm inclinação própria: a cabeça não a herda
-    if (v === 'J_Bip_C_Neck') ajPescoco = aj;
+    } else aj = T.vroid && ajPescoco ? Q().setFromAxisAngle(V().set(1, 0, 0), -0.2).multiply(ajPescoco) : Q();   // queixo um pouco erguido: o rosto aparece por cima da arma
+    if (v === 'J_Bip_C_Neck') ajPescoco = aj.clone();   // cópia: a linha de baixo multiplica aj no lugar (sem isto a cabeça sai virada para trás)
     pares.push({ bs, bv, base: aj.multiply(qv0), invS0: qs0.invert(), pai: null, q: Q() });
   }
   for (const p of pares) p.pai = pares.find(o => o.bv === p.bv.parent) || null;

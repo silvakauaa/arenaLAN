@@ -268,7 +268,7 @@ function poseArma(an, rig, bob) {
   g.quaternion.copy(rig.gunQ).multiply(_qa.setFromEuler(_ea));
   _m.set(0.035 * c * p + gp * 0.04, -0.085 * c * p - 0.2 * t - 0.03 * rr + bob, -0.02 * c - 0.1 * t - an.coice * 0.035 + gp * 0.14).applyQuaternion(rig.gunQ);
   if (rig.faca && gp) {   // karambit engancha de lado; butterfly estoca; piranha corta na diagonal
-    const f = rig.facaTipo; g.quaternion.multiply(_qa.setFromEuler(_ea.set(f === 2 ? -0.2 * gp : 0, f === 1 ? gp * 0.8 : 0, (f === 1 ? 1.1 : f ? 0.2 : 0.6) * gp)));
+    const f = rig.facaTipo; g.quaternion.multiply(_qa.setFromEuler(_ea.set(f === 2 ? -0.2 * gp : 0, f === 1 || f === 3 ? gp * 0.8 : 0, (f === 1 ? 1.1 : f === 3 ? 0.7 : f ? 0.2 : 0.6) * gp)));
     _d.set(f === 1 ? 0.22 * gp : 0.08 * gp, f === 2 ? 0.1 * gp : 0.04 * gp, f === 2 ? 0.16 * gp : 0.05 * gp).applyQuaternion(rig.gunQ); _m.add(_d);
   }
   if (an.pose === 'vence') { const s = Math.abs(Math.sin(an.t * 2.1)) * 0.05; _m.set(rig.faca ? -0.04 : -0.1, (rig.faca ? 0.2 : 0.3) + s, rig.faca ? -0.02 : -0.06); }

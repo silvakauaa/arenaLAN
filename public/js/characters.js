@@ -108,7 +108,7 @@ export function setGun(m, w) {
   soltaArma(m);
   const g = montaArma(WEAPONS[w]?.id || 'fuzil', WEAPONS[w]?.id === 'faca' ? m.facaCm : m.camo, WEAPONS[w]?.slot === 0 ? m.at : null, m.faca);
   if (!g.userData.posa) uneArma(g, w + '_' + (WEAPONS[w]?.slot === 0 ? m.at : ''));
-  if (g.userData.posa) { g.userData.inclina = [-0.55, -0.35, -0.5][g.userData.faca]; g.scale.setScalar(1.3); g.userData.posa(1); m.saque = m.gunId >= 0 ? 0 : 1; }
+  if (g.userData.posa) { g.userData.inclina = [-0.55, -0.35, -0.5, -0.45][g.userData.faca]; g.scale.setScalar(1.3); g.userData.posa(1); m.saque = m.gunId >= 0 ? 0 : 1; }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   R.attachGun(m.rig, g);
   m.gun = { g: m.rig.gun, tip: m.rig.gun.userData.muzzle, modelo: g };

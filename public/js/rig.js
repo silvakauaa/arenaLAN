@@ -59,6 +59,7 @@ export function attachGun(rig, modelo) {
   modelo.position.set(0, 0, 0); modelo.rotation.set(0, Math.PI, 0);   // o esqueleto olha para +Z
   holder.add(modelo);
   rig.gun = holder; rig.pistola = !!modelo.userData.pistola; rig.faca = modelo.userData.faca != null; rig.facaTipo = modelo.userData.faca | 0;
+  rig.par = modelo.userData.par || null; if (rig.par) { rig.par.rotation.set(0, Math.PI, 0); rig.par.scale.copy(modelo.scale); holder.add(rig.par); }   // Presas Gêmeas: a segunda lâmina
   for (const k of ['fore', 'muzzle', 'sight', 'mag']) holder.userData[k] = modelo.userData[k];
   calibrate(rig);
   return holder;
@@ -91,6 +92,10 @@ function calibrate(rig) {
   const loc = { f: wp(b.middle_01_l).sub(hp).normalize().applyQuaternion(hlq), t: wp(b.thumb_01_l).sub(hp).normalize().applyQuaternion(hlq) };
   // orientação fixa da mão esquerda sob o guarda-mão, no referencial da arma
   rig.leftRel = basisQuat(loc, V().set(-1, 0.35, 0.1).normalize(), V().set(-0.3, 0.2, 1).normalize());
+  if (rig.par) {   // cada mão com a sua lâmina: a esquerda é o espelho da direita
+    const rp = wp(b.hand_r), esp = n => { const v = wp(b[n]).sub(rp).normalize().applyQuaternion(inv); v.x *= -1; return v; };
+    rig.leftRel = basisQuat(loc, esp('middle_01_r'), esp('thumb_01_r')); rig.leftOnGrip = null; rig.palmaL = palm('l').sub(hp).applyQuaternion(hlq);
+  }
 }
 // rotação que leva as direções locais (dedos f, polegar t) às desejadas
 function basisQuat(loc, fW, tW) {
@@ -114,6 +119,10 @@ export function handsToGun(rig, an) {
   if (rig.faca) {   // mão livre em guarda; correndo, o braço balança
     const bal = an ? Math.sin(an.fase * Math.PI * 2) * (an.mov || 0) * Math.min(1, (an.sv || 0) / 6) : 0;
     wp(rig.bones.upperarm_l, _t).add(_v4.set(-0.03, -0.2 - Math.abs(bal) * 0.06, 0.3 + bal * 0.16).applyQuaternion(_rq));
+    if (rig.par) {   // guarda com as duas à frente; no golpe a esquerda entra logo depois da direita
+      const g = an ? an.golpe : 0, s = g > 0 ? Math.sin(Math.max(0, Math.min(1, (1 - g) * 1.35 - 0.3)) * Math.PI) : 0;
+      wp(rig.bones.upperarm_l, _t).add(_v4.set(-0.05 - s * 0.16, -0.21 + s * 0.05 - Math.abs(bal) * 0.05, 0.33 + bal * 0.14 + s * 0.2).applyQuaternion(_rq));
+    }
   }
   if (an?.pose === 'acena') wp(rig.bones.upperarm_l, _t).add(_v4.set(-0.06 + Math.sin(an.t * 8) * 0.13, 0.42, 0.14).applyQuaternion(_rq));
   else if (an?.pose === 'continencia') wp(rig.bones.Head, _t).add(_v4.set(-0.06, 0.09, 0.13).applyQuaternion(_rq));
@@ -133,6 +142,7 @@ export function handsToGun(rig, an) {
   wp(rig.bones.upperarm_l, _sh); _sh.y -= 0.6; _sh.addScaledVector(_side, 0.35);
   solveArm(rig, 'l', _t, _sh);
   setHandWorld(rig.bones.hand_l, _q.copy(_gq).multiply(rig.leftOnGrip ? rig.handRel.l : rig.leftRel));
+  if (rig.par) { rig.gun.worldToLocal(_t.copy(rig.palmaL).applyQuaternion(wq(rig.bones.hand_l, _q)).add(wp(rig.bones.hand_l, _v4))); rig.par.position.copy(_t); rig.par.updateMatrixWorld(true); }
 }
 const _pq = Q();
 function setHandWorld(bone, q) { bone.quaternion.copy(wq(bone.parent, _pq).invert().multiply(q)).normalize(); bone.updateMatrixWorld(true); }

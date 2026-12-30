@@ -163,6 +163,7 @@ export function montaArma(id, cm = 0, at = [0, 0, 0], f = 0) {
   const g = id === 'fuzil' ? montaFuzil(camo, a) : id === 'faca' ? montaFaca(cm, f) : montaArsenal(ARSENAL[id] ? id : 'smg', camo, a);
   g.userData.id = id;
   for (const [k, p] of Object.entries(g.userData.pts)) { const o = new THREE.Object3D(); o.position.set(...p); g.add(o); g.userData[k] = o; }
+  if (g.userData.par) vesteVfx(g.userData.par, camo);
   vesteVfx(g, camo);   // camuflagens com aura: partículas e adesivo animado (vfx.js)
   return g;
 }

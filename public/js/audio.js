@@ -1,4 +1,4 @@
-// Áudio: gravações de domínio público (assets/sons, ver CREDITOS.txt) com reserva sintetizada; tiros em camadas, reverb gerado, áudio posicional HRTF, oclusão, passos por superfície.
+// Áudio: tiros, recarga e facas próprios (ferramentas/sons.py), passos e vozes gravados (ver CREDITOS.txt), com reserva sintetizada na hora; tiros em camadas, reverb gerado, áudio posicional HRTF, oclusão, passos por superfície.
 import { S } from './settings.js';
 import { rayWorld } from '../shared/map.js';
 import { rand } from './state.js';
@@ -136,29 +136,31 @@ function buildBuffers() {
     for (let i = 0; i < n; i++) d[i] *= (0.6 + 0.4 * Math.sin(2 * Math.PI * i / n)) * 2.2; }, 2);
 }
 
-// ---------- gravações: chegam depois e tomam o lugar do som sintetizado; se uma falhar, o sintetizado continua
-// [de perto (quem atira), a meia distância (os outros), tom] por som de arma (WEAPONS[].sound).
-// Gravações reais de "The Free Firearm Sound Library" (CC0), cortadas no primeiro disparo e com mais grave e compressão.
-const GRAVADO = [
-  [['fuzil_p'], ['fuzil_m'], 1], [['smg_p'], ['smg_m'], 1], [['escopeta_p', 'escopeta_p2'], ['escopeta_m'], 1], [['dmr_p'], ['dmr_m'], 1], [['sniper_p', 'sniper_p2'], ['sniper_m'], 1],
-  [['pistola_p'], ['pistola_m'], 1], [['metralhadora_p'], ['metralhadora_m'], 0.96], [['rajada_p'], ['rajada_m'], 1.04], [['compacta_p'], ['compacta_m'], 1.08], [['revolver_p'], ['revolver_m'], 1],
-];
-const LONGE = GRAVADO.map(() => null);
-const TOM = GRAVADO.map(() => 1);
+// ---------- arquivos: chegam depois e tomam o lugar do som de reserva; se um falhar, o de reserva continua
+// Tiros, recarga e facas são sintetizados por ferramentas/sons.py: 4 variações de perto (quem atira) e 2 a meia distância por arma,
+// na ordem de WEAPONS[].sound.
+const ARMAS = ['fuzil', 'smg', 'escopeta', 'dmr', 'sniper', 'pistola', 'metralhadora', 'rajada', 'compacta', 'revolver'];
+const LONGE = ARMAS.map(() => null);
+// volume de quem atira: arma automática soa mais baixa que a de um tiro só, para a rajada não cansar
+const FORCA = [0.6, 0.6, 0.82, 0.74, 0.9, 0.66, 0.6, 0.62, 0.58, 0.8];
 async function carregaGravados() {
   const um = async n => ctx.decodeAudioData(await (await fetch(`/assets/sons/${n}.ogg`)).arrayBuffer());
-  const varios = async (ns, usa) => { try { usa(await Promise.all(ns.map(um))); } catch (e) { console.warn('som sintetizado no lugar de', ns[0], e); } };
-  const passos = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `passo${i}`);
+  const varios = async (ns, usa) => { try { usa(await Promise.all(ns.map(um))); } catch (e) { console.warn('som de reserva no lugar de', ns[0], e); } };
+  const passos = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `passo${i}`), conta = (n, k) => Array.from({ length: k }, (_, i) => n + (i + 1));
   await Promise.all([
-    ...GRAVADO.map(([ns, ms, tom], i) => varios([...ns, ...ms], b => { BUF.gun[i] = b.slice(0, ns.length); LONGE[i] = b.slice(ns.length); TOM[i] = tom; })),
+    ...ARMAS.map((a, i) => varios([...conta(`t_${a}`, 4), ...conta(`t_${a}_m`, 2)], b => { BUF.gun[i] = b.slice(0, 4); LONGE[i] = b.slice(4); })),
+    varios(conta('t_mudo', 3), b => { BUF.mudo = b; }), varios(conta('t_longe', 2), b => { BUF.far = b; }), varios(['t_bomba'], b => { BUF.boom = b[0]; }),
+    varios(conta('capsula', 2), b => { BUF.capsula = b; }),
+    ...Object.entries({ magOut: 'r_tira', magIn: 'r_poe', rack: 'r_ferro', empty: 'r_vazio' }).map(([k, n]) => varios([n], b => { BUF[k] = b[0]; })),
     ...Object.entries(VOZES).map(([k, n]) => varios([n], b => { BUF.voz[k] = b[0]; })),
-    varios(['corte1', 'corte2'], b => { BUF.corte = b; }), varios(['saca1', 'saca2', 'saca3'], b => { BUF.saca = b; }),
-    varios(['gira1', 'gira2'], b => { BUF.gira = b; }), varios(['facada'], b => { BUF.facada = b[0]; }),
+    ...Object.entries({ corte: 3, saca: 2, gira: 3, bate: 2 }).map(([k, n]) => varios(conta(`f_${k}`, n), b => { BUF[k] = b; })), varios(['f_acerto'], b => { BUF.facada = b[0]; }),
     varios(passos, b => { for (const k of ['concreto', 'tijolo', 'asfalto', 'madeira']) BUF.step[k] = b; }),
     ...Object.entries({ tick: 'ui_clique', chime: 'ui_confirma', nega: 'ui_nega', abre: 'ui_abre', escolhe: 'ui_escolhe', roleta: 'roleta', moedas: 'moedas' }).map(([k, n]) => varios([n], b => { BUF[k] = b[0]; })),
   ]);
 }
-const sorteia = l => l?.[Math.floor(Math.random() * l.length)];
+// sorteia sem repetir a última: rajada com o mesmo arquivo duas vezes seguidas soa como metralhadora de brinquedo
+const ultimo = new WeakMap();
+const sorteia = l => { if (!Array.isArray(l)) return l; let i = Math.floor(Math.random() * l.length); if (l.length > 1 && i === ultimo.get(l)) i = (i + 1) % l.length; ultimo.set(l, i); return l[i]; };
 // Narrador gravado: WARLORD, de VoiceBosch (CC BY-SA 4.0), e os anúncios de Arkhados, de TripleSnail (CC BY 3.0). Ver CREDITOS.txt.
 const VOZES = { primeiro: 'v_primeiro', duplo: 'v_duplo', triplo: 'v_triplo', furia: 'v_furia', vinganca: 'v_vinganca', imparavel: 'v_imparavel', longe: 'v_longe',
   cabeca: 'v_cabeca', final: 'v_final', vitoria: 'v_vitoria', derrota: 'v_derrota', inicio: 'v_inicio', dominando: 'v_dominando', mvp: 'v_mvp', bandeira: 'v_bandeira',
@@ -211,12 +213,16 @@ function play(buf, { pos = null, gain = 1, rate = 1, busName = 'fx', rev = 0, oc
 export function shot(w, pos, local, abafado = false, pente = 1) {
   if (!ctx) return;
   const variants = BUF.gun[w] || BUF.gun[0], perfil = GUN[w] || GUN[0];
-  const rate = TOM[w] * rand(0.965, 1.035) * (local && pente < 0.2 ? 1 + (0.2 - pente) * 0.7 : 1);
-  if (abafado) { play(BUF.mudo[Math.floor(Math.random() * 3)], local ? { gain: 0.75, rate: rate / TOM[w], rev: 0.08 } : { pos, gain: 0.7, rate: rate / TOM[w], rev: 0.1, ref: 2.2 }); return; }
-  if (local) { play(sorteia(variants), { gain: 0.9, rate, rev: 0.22 * perfil.tail }); return; }
+  const rate = rand(0.975, 1.025) * (local && pente < 0.2 ? 1 + (0.2 - pente) * 0.5 : 1);
+  if (abafado) { play(sorteia(BUF.mudo), local ? { gain: 0.6, rate, rev: 0.06 } : { pos, gain: 0.7, rate, rev: 0.1, ref: 2.2 }); return; }
+  if (local) {
+    play(sorteia(variants), { gain: (FORCA[w] ?? 0.65) * rand(0.94, 1.04), rate, rev: 0.12 * perfil.tail });
+    if (w !== 9 && BUF.capsula) setTimeout(() => play(sorteia(BUF.capsula), { gain: 0.09, rate: rand(0.9, 1.15) * (w === 2 ? 0.55 : w === 4 ? 0.8 : 1) }), w === 2 || w === 4 ? 780 : rand(300, 420));   // a cápsula cai no chão (o revólver guarda as dele)
+    return;
+  }
   const d = Math.hypot(pos[0] - listener.x, pos[2] - listener.z);
-  if (d < 45) play(sorteia(d > 10 && LONGE[w]?.length ? LONGE[w] : variants), { pos, gain: 1.1, rate, rev: 0.4 * perfil.tail, ref: 4 });
-  play(BUF.far, { pos, gain: Math.min(1, d / 40) * 1.4, rate: rate * (w === 2 || w === 4 ? 0.8 : 1), rev: 0.6, ref: 12 });
+  if (d < 45) play(sorteia(d > 10 && LONGE[w]?.length ? LONGE[w] : variants), { pos, gain: 0.95, rate, rev: 0.28 * perfil.tail, ref: 4 });
+  if (d > 9) play(sorteia(BUF.far), { pos, gain: Math.min(1, d / 40) * 1.1, rate: rate * (w === 2 || w === 4 ? 0.8 : 1), rev: 0.45, ref: 12 });
 }
 export function footstep(mat, pos, vol, local) {
   const list = BUF.step?.[mat] || BUF.step?.concreto;
@@ -224,7 +230,7 @@ export function footstep(mat, pos, vol, local) {
   const b = list[Math.floor(Math.random() * list.length)];
   play(b, local ? { gain: 0.32 * vol, rate: rand(0.9, 1.1) } : { pos, gain: 0.9 * vol, rate: rand(0.9, 1.1), ref: 2.5 });
 }
-export function explosionSound(pos) { play(BUF.boom, { pos, gain: 2.2, rev: 0.8, ref: 10, occl: false }); }
+export function explosionSound(pos) { play(BUF.boom, { pos, gain: 1.9, rev: 0.8, ref: 10, occl: false }); }
 export function whistle(pos) { play(BUF.whistle, { pos, gain: 1.2, ref: 15, occl: false }); }
 export function bounce(pos) { play(BUF.bounce, { pos, gain: 0.5, rate: rand(0.8, 1.2), ref: 2 }); }
 export function slideSfx() { play(BUF.desliza, { gain: 0.55, rate: rand(0.95, 1.08) }); }
@@ -236,8 +242,9 @@ export function hitSfx(kind, tom = 1) {
 }
 export function uiSfx(kind, rate = 1) { play(BUF[kind] || BUF.tick, { busName: 'ui', gain: kind === 'roleta' ? 0.35 : 0.5, rate }); }
 export function hurtSfx() { play(BUF.hurt, { gain: 0.8 }); }
-// faca: corte no ar, saque e o estalo de cada volta da manobra; coronhada continua no pano
-export function facaSfx(tipo, pos) { const b = tipo === 'acerto' ? BUF.facada : sorteia(BUF[tipo]); if (!b) return meleeSfx(pos); play(b, pos ? { pos, gain: 1, rate: rand(0.95, 1.08), ref: 2.5 } : { gain: tipo === 'gira' ? 0.3 : 0.65, rate: rand(0.95, 1.08) }); }
+// faca: corte no ar, saque, o estalo de cada volta da manobra e as gêmeas batendo uma na outra; coronhada continua no pano
+const VOL_FACA = { corte: 0.6, saca: 0.5, gira: 0.32, bate: 0.42 };
+export function facaSfx(tipo, pos) { const b = tipo === 'acerto' ? BUF.facada : sorteia(BUF[tipo]); if (!b) return meleeSfx(pos); play(b, pos ? { pos, gain: 0.9, rate: rand(0.95, 1.08), ref: 2.5 } : { gain: VOL_FACA[tipo] ?? 0.7, rate: rand(0.95, 1.07), rev: tipo === 'bate' ? 0.12 : 0 }); }
 export function meleeSfx(pos) { play(BUF.cloth, pos ? { pos, gain: 1, rate: 1.7, ref: 2.5 } : { gain: 0.7, rate: 1.7 }); }
 export function emptySfx() { play(BUF.empty, { gain: 0.6 }); }
 export function clothSfx() { play(BUF.cloth, { gain: 0.35, rate: rand(0.9, 1.1) }); }
@@ -255,7 +262,7 @@ function startAmbience() {
     if (Math.random() < 0.35) {
       const a = rand(0, 6.28), r = 250;
       const n = 1 + Math.floor(Math.random() * 4);
-      for (let i = 0; i < n; i++) setTimeout(() => play(BUF.far, { pos: [listener.x + Math.cos(a) * r, 5, listener.z + Math.sin(a) * r], gain: 0.5, busName: 'amb', ref: 60, occl: false }), i * rand(90, 160));
+      for (let i = 0; i < n; i++) setTimeout(() => play(sorteia(BUF.far), { pos: [listener.x + Math.cos(a) * r, 5, listener.z + Math.sin(a) * r], gain: 0.5, busName: 'amb', ref: 60, occl: false }), i * rand(90, 160));
     }
   }, 7000);
 }

@@ -143,6 +143,7 @@ export const POSES = {
   apoioPistola: P([[20, 2, 62, 40], [22, 0, 64, 40], [24, -3, 66, 42], [26, -6, 68, 44]], [-32, 9, -13, -11]),
 };
 
+const TEMPO_DEDO = [1.12, 1, 0.9, 0.8], PONTA = [1, 1, 0.92, 0.82];
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 export class Mao {
   constructor(espelha = false) {
@@ -157,6 +158,7 @@ export class Mao {
     // estado atual (ângulos) e alvo
     this.cur = { d: DEDOS.map(() => [0, 0, 0, 0]), t: [0, 0, 0, 0] };
     this.alvo = { d: DEDOS.map(() => [0, 0, 0, 0]), t: [0, 0, 0, 0] };
+    this.vel = { d: DEDOS.map(() => [0, 0, 0, 0]), t: [0, 0, 0, 0] };
     this.pronto = false;
   }
   // limpa o alvo e soma poses com peso: mao.pose({ gatilho: 0.7, puxa: 0.3 })
@@ -173,12 +175,28 @@ export class Mao {
   }
   // soma ângulos ao alvo depois da pose: extra(dedo, junta, graus)
   extra(i, j, a) { if (i === 4) this.alvo.t[j] += a * D; else this.alvo.d[i][j] += a * D; return this; }
-  // persegue o alvo (rapidez por segundo) e escreve nos ossos
+  // dedos vivos com a mão parada: respiram devagar, cada um no seu tempo, e de vez em quando tamborilam no cabo do mindinho ao indicador.
+  // calma: 0 a 1; de: primeiro dedo que pode mexer (1 = o indicador fica quieto no gatilho); s: defasagem entre as duas mãos
+  vida(t, calma, de = 0, s = 0) {
+    if (calma < 0.01) return this;
+    const u = (t + s * 3.1) % 8.4, pulso = x => (x > 0 && x < 0.42 ? Math.sin(x / 0.42 * Math.PI) ** 2 : 0);
+    for (let i = de; i < 4; i++) {
+      const r = Math.sin(t * 1.05 + i * 0.8 + s) * 1.5 + Math.sin(t * 0.43 + i * 2.3 + s * 2) * 1.6, toque = pulso(u - 2 - (3 - i) * 0.1) + 0.8 * pulso(u - 2.52 - (3 - i) * 0.1) + 0.45 * pulso(u - 6.1 - i * 0.13);
+      this.extra(i, 0, (r * 0.6 - toque * 15) * calma).extra(i, 2, (r - toque * 17) * calma).extra(i, 3, (r * 0.8 - toque * 9) * calma);
+    }
+    const p = pulso(u - 4.2) + 0.6 * pulso(u - 6.3);
+    return this.extra(4, 1, (Math.sin(t * 0.7 + s) * 1.3 + p * 6) * calma).extra(4, 2, (Math.sin(t * 0.9 + 1 + s) * 1.6 + p * 11) * calma).extra(4, 3, p * 9 * calma);
+  }
+  // onda pelos dedos, um atrás do outro (manobra da faca, abrir e fechar): fase em voltas, força em graus
+  onda(fase, forca) { for (let i = 0; i < 4; i++) { const k = Math.sin((fase - i * 0.13) * Math.PI * 2) * forca; this.extra(i, 0, k * 0.7).extra(i, 2, k).extra(i, 3, k * 0.6); } return this; }
+  // persegue o alvo com uma mola por junta (rapidez por segundo) e escreve nos ossos: o indicador responde primeiro, o mindinho por último,
+  // e a ponta chega depois do nó; por isso a mão fecha em onda, sem trancos
   passo(dt, rapidez = 22) {
-    const k = this.pronto ? 1 - Math.exp(-rapidez * dt) : 1; this.pronto = true;
-    const C = this.cur, A = this.alvo;
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) C.d[i][j] += (A.d[i][j] - C.d[i][j]) * k;
-    for (let j = 0; j < 4; j++) C.t[j] += (A.t[j] - C.t[j]) * k;
+    const C = this.cur, A = this.alvo, B = this.vel, n = Math.min(8, Math.ceil(dt / 0.008)) || 1, h = Math.min(dt, 0.064) / n;
+    if (!this.pronto) { this.pronto = true; A.d.forEach((f, i) => { for (let j = 0; j < 4; j++) { C.d[i][j] = f[j]; B.d[i][j] = 0; } }); for (let j = 0; j < 4; j++) { C.t[j] = A.t[j]; B.t[j] = 0; } }
+    const mola = (c, a, v, w) => { for (let j = 0; j < 4; j++) { const o = w * PONTA[j]; for (let q = 0; q < n; q++) { v[j] += ((a[j] - c[j]) * o * o - 1.7 * o * v[j]) * h; c[j] += v[j] * h; } } };
+    for (let i = 0; i < 4; i++) mola(C.d[i], A.d[i], B.d[i], rapidez * 1.5 * TEMPO_DEDO[i]);
+    mola(C.t, A.t, B.t, rapidez * 1.4);
     const o = this.ossos;
     for (let i = 0; i < 4; i++) {
       const [a, s, b, c] = C.d[i], b1 = o[1 + i * 3];

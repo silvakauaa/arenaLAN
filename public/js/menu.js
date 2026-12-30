@@ -65,21 +65,46 @@ const MODOS = [['tdm', 'Mata-mata', 'dois times, 75 abates'], ['ffa', 'Todos con
 const BOTS = [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']];
 let salaMudou = false;
 for (const ev of ['w', 'map']) on(ev, m => { salaMudou = false; S.sala = { map: m.map, mode: m.mode, bots: m.bots || S.sala.bots, dur: m.curta ? 'curta' : 'normal' }; });
-function salaHtml() {
-  const s = S.sala, mp = MAP_LIST.find(m => m.id === s.map) || MAP_LIST[0], md = MODOS.find(m => m[0] === s.mode) || MODOS[0];
-  return `<section class="sala" aria-label="Partida"><div class="foto" style="background-image:url(/assets/mapas/${mp.id}.jpg)"><b>${esc(mp.name)}</b><span>${md[1]}: ${md[2]}</span></div>
-    <div class="mapas">${MAP_LIST.map(m => `<button data-mapa="${m.id}" class="${m.id === mp.id ? 'on' : ''}" aria-pressed="${m.id === mp.id}" aria-label="${esc(m.name)}" title="${esc(m.name)}" style="background-image:url(/assets/mapas/${m.id}.jpg)"></button>`).join('')}</div>
-    <div class="modos">${MODOS.map(([id, n]) => `<button data-modo="${id}" class="${id === s.mode ? 'on' : ''}" aria-pressed="${id === s.mode}">${n}</button>`).join('')}</div>
-    <div class="bots"><span>Bots</span>${BOTS.map(([id, n]) => `<button data-bots="${id}" class="${id === s.bots ? 'on' : ''}" aria-pressed="${id === s.bots}">${n}</button>`).join('')}</div>
-    <div class="bots"><span>Duração</span>${[['curta', 'Curta'], ['normal', 'Normal']].map(([id, n]) => `<button data-dur="${id}" class="${id === (s.dur || 'normal') ? 'on' : ''}" aria-pressed="${id === (s.dur || 'normal')}">${n}</button>`).join('')}</div></section>`;
+const ICONE_MODO = { tdm: 'duelo', ffa: 'todos', dom: 'bandeira', kc: 'plaqueta', gg: 'escada', inf: 'virus', faca: 'lamina', treino: 'alvo' };
+const DURACAO = [['curta', 'Curta'], ['normal', 'Normal']];
+const partida = () => { const s = S.sala || {}; return { s, mp: MAP_LIST.find(m => m.id === s.map) || MAP_LIST[0], md: MODOS.find(m => m[0] === s.mode) || MODOS[0], bots: BOTS.find(b => b[0] === s.bots) || BOTS[1], dur: DURACAO.find(d => d[0] === s.dur) || DURACAO[1] }; };
+// cartão da partida, colado no JOGAR: mostra o que vai ser jogado e abre a escolha em tela cheia
+function matchHtml() {
+  const { mp, md, bots, dur } = partida();
+  return `<button class="partida" aria-haspopup="dialog"><i class="mapa" style="background-image:url(/assets/mapas/${mp.id}.jpg)"></i><span class="selo">${icon(ICONE_MODO[md[0]])}</span>
+    <span class="txt"><b>${md[1]}</b><span>${esc(mp.name)}</span><small>Bots: ${bots[1].toLowerCase()} · Duração: ${dur[1].toLowerCase()}</small></span><em>Trocar ${icon('seta')}</em></button>`;
 }
+let escolhendo = false;
+function escolhaHtml() {
+  const { s, mp, md, bots, dur } = partida(), seg = (at, l, v) => l.map(([id, n]) => `<button data-${at}="${id}" class="${id === v ? 'on' : ''}" aria-pressed="${id === v}">${n}</button>`).join('');
+  return `<div class="fundo" style="background-image:url(/assets/mapas/${mp.id}.jpg)"></div>
+    <header><h2>Escolha a partida</h2><button class="fecha" aria-label="Fechar">${icon('fecha')}<kbd>Esc</kbd></button></header>
+    <div class="modosG">${MODOS.map(([id, n, d], i) => `<button data-modo="${id}" style="--i:${i}" class="${id === md[0] ? 'on' : ''}" aria-pressed="${id === md[0]}">${icon(ICONE_MODO[id])}<b>${n}</b><span>${d[0].toUpperCase() + d.slice(1)}</span></button>`).join('')}</div>
+    <div class="mapasG">${MAP_LIST.map((m, i) => `<button data-mapa="${m.id}" style="--i:${i}" class="${m.id === mp.id ? 'on' : ''}" aria-pressed="${m.id === mp.id}"><i style="background-image:url(/assets/mapas/${m.id}.jpg)"></i><b>${esc(m.name)}</b></button>`).join('')}</div>
+    <footer><div class="bots"><span>Bots</span>${seg('bots', BOTS, bots[0])}</div><div class="bots"><span>Duração</span>${seg('dur', DURACAO, dur[0])}</div><button class="vai">Confirmar</button></footer>`;
+}
+function abreEscolha(v) { escolhendo = v; uiSfx(v ? 'abre' : 'tick'); $('escolha').classList.toggle('entra', v); render(); (v ? $('escolha').querySelector('.modosG .on') : $('match').querySelector('button'))?.focus({ preventScroll: true }); }
 function ligaSala() {
-  for (const [k, at] of [['map', 'mapa'], ['mode', 'modo'], ['bots', 'bots'], ['dur', 'dur']]) for (const b of $('side').querySelectorAll(`[data-${at}]`))
-    b.onclick = () => { S.sala = { ...S.sala, [k]: b.dataset[at] }; salaMudou = true; saveSettings(); uiSfx('escolhe'); render(); };
+  $('match').querySelector('button').onclick = () => abreEscolha(true);
+  if (!escolhendo) return;
+  const E = $('escolha'); for (const b of E.querySelectorAll('.fecha, .vai')) b.onclick = () => abreEscolha(false);
+  for (const [k, at] of [['map', 'mapa'], ['mode', 'modo'], ['bots', 'bots'], ['dur', 'dur']]) for (const b of E.querySelectorAll(`[data-${at}]`))
+    b.onclick = () => { S.sala = { ...S.sala, [k]: b.dataset[at] }; salaMudou = true; saveSettings(); uiSfx('escolhe'); E.classList.remove('entra'); render(); };
 }
+// Esc fecha primeiro o que estiver aberto por cima do menu
+addEventListener('keydown', e => {
+  if (e.code === 'Tab' && escolhendo && menuOpen()) {   // o foco não sai da janela aberta
+    const l = [...$('escolha').querySelectorAll('button')], a = l.indexOf(document.activeElement), f = e.shiftKey ? a <= 0 && l[l.length - 1] : (a < 0 || a === l.length - 1) && l[0]; if (f) { e.preventDefault(); f.focus(); } return;
+  }
+  if (e.code !== 'Escape' || !menuOpen() || !(escolhendo || salaAberta && tab === 'jogar')) return;
+  e.preventDefault(); e.stopImmediatePropagation(); if (escolhendo) abreEscolha(false); else abreSala(false);
+}, true);
+// rosto do personagem: a foto fica pronta um pouco depois, então o <img> é preenchido quando ela chega
+const fotoSk = (sk, cls = '') => { const u = retrato(sk)?.url; return `<img class="${cls}" alt="" data-sk="${sk | 0}"${u ? ` src="${u}"` : ' hidden'}>`; };
+quandoPronto(() => setTimeout(() => { if (menuOpen()) for (const im of document.querySelectorAll('#menu img[data-sk][hidden]')) { const u = retrato(+im.dataset.sk)?.url; if (u) { im.src = u; im.hidden = false; } } }, 250));
 let trial = {};   // item bloqueado que está só sendo provado na vitrine: { p, s, a, sk, cm, f, fm }
 export function showMenu(pause) {
-  paused = !!pause; trial = {};
+  paused = !!pause; trial = {}; escolhendo = false; salaAberta = false;
   $('menu').classList.remove('hide'); $('menu').classList.toggle('pausa', paused);
   $('leave').classList.toggle('hide', !paused);
   open(paused ? tab : 'jogar');
@@ -113,10 +138,10 @@ const roleta = root => telaRoleta(root, { equipar: p => equipar({ kind: p.kind, 
 const SCREENS = { arsenal, skins, missoes, ajustes, roleta, passe, perfil };
 function render() {
   $('menu').dataset.tab = tab;
-  { const s = S.sala || {}, mp = MAP_LIST.find(m => m.id === s.map) || MAP_LIST[0], md = MODOS.find(m => m[0] === s.mode) || MODOS[0];
-    $('play').innerHTML = `<span>${paused ? 'VOLTAR' : 'JOGAR'}<small>${paused ? 'Voltar para a partida' : `${md[1]} em ${esc(mp.name)}`}</small></span>`; }
-  const sk = tab === 'skins' && (skinTab === 'colecao' ? colAlvo : skinTab);
-  setView(sk === 'knife' || sk === 'faca' ? 'faca' : sk === 'camo' || sk === 'arma' || (tab === 'arsenal' && slot === 'a') ? 'arma' : tab);
+  $('play').innerHTML = `<span>${paused ? 'VOLTAR' : 'JOGAR'}</span>`;
+  $('match').innerHTML = tab === 'jogar' ? matchHtml() : ''; $('escolha').classList.toggle('hide', !escolhendo); $('escolha').innerHTML = escolhendo ? escolhaHtml() : ''; $('menu').classList.toggle('escolhendo', escolhendo);
+  const alvoV = tab === 'skins' && (skinTab === 'colecao' ? colAlvo : skinTab);
+  setView(alvoV === 'knife' || alvoV === 'faca' ? 'faca' : alvoV === 'camo' || alvoV === 'arma' || (tab === 'arsenal' && slot === 'a') ? 'arma' : tab);
   const focus = focusKey();
   const missions = today(), left = missions.filter(m => !m.done).length;
   for (const b of document.querySelectorAll('#tabs button')) {
@@ -128,21 +153,26 @@ function render() {
   }
   const L = levelInfo();
   const next = UNLOCKS.find(u => u.item.unlock > L.lvl);
-  $('side').innerHTML = `<div class="lvl"><b>${L.lvl}</b><div><span>${L.lvl >= MAX_LEVEL ? 'Nível máximo' : `${L.need - L.cur} XP para o nível ${L.lvl + 1}`}</span>${bar(L.cur / L.need)}` +
-    `${next ? `<small>No nível ${next.item.unlock}: ${next.kind === 'Arma' ? esc(short(next.item)) : `${next.kind.toLowerCase()} ${esc(next.item.name)}`}</small>` : ''}</div></div>` +
-    (tab === 'jogar' ? `<ul class="daily">${missions.map(m => `<li class="${m.done ? 'done' : ''}"><span>${esc(m.name)}</span>${m.done ? icon('certo') : `<b>${m.got}<small>/${m.n}</small></b>`}${bar(m.got / m.n)}</li>`).join('')}</ul>${salaHtml()}` : '');
+  const at = stage(), lo = currentLoadout(), sk = SKINS[lo.sk];
+  $('side').innerHTML = `<button class="cracha" aria-label="Abrir o perfil"><i class="fundoC" style="background-image:url(${cartaoURL(lo.cd)})"></i><span class="rosto">${fotoSk(lo.sk)}</span>
+    <span class="quem"><b>${esc(S.name || 'Soldado')}</b><small>${esc(tituloDe(lo.tt))}</small>${bar(L.cur / L.need)}<small class="xp">${L.lvl >= MAX_LEVEL ? 'Nível máximo' : `${L.need - L.cur} XP para o nível ${L.lvl + 1}`}</small></span><strong>${L.lvl}</strong></button>` +
+    `${next && tab === 'jogar' ? `<p class="prox">${icon('cadeado')} Nível ${next.item.unlock}: <b>${next.kind === 'Arma' ? esc(short(next.item)) : `${next.kind.toLowerCase()} ${esc(next.item.name)}`}</b></p>` : ''}`;
+  $('side').querySelector('.cracha').onclick = () => { if (ocupada()) return; uiSfx('tick'); trial = {}; open('perfil'); };
+  const nome = sk.name.length;
+  $('heroi').innerHTML = tab === 'jogar' ? `<div class="tit"><span class="rar r-${sk.rar}">${RARITY[sk.rar] || ''}</span><h1 class="${nome > 13 ? 'longo' : ''}">${esc(sk.name)}</h1><button class="troca">Trocar visual ${icon('seta')}</button></div>
+    <section class="contratos"><h2>Missões de hoje<button class="todas">Ver todas</button></h2><ul>${missions.map(m => `<li class="${m.done ? 'done' : ''}"><i class="anelP" style="--k:${clamp(m.got / m.n, 0, 1)}">${m.done ? icon('certo') : `<b>${m.got}</b>`}</i><span>${esc(m.name)}<small>${m.done ? 'Concluída' : `${m.got} de ${m.n}`}</small></span></li>`).join('')}</ul></section>` : '';
+  if (tab === 'jogar') { $('heroi').querySelector('.troca').onclick = () => { uiSfx('tick'); skinTab = 'skin'; open('skins'); }; $('heroi').querySelector('.todas').onclick = () => { uiSfx('tick'); open('missoes'); }; }
   if (tab === 'jogar') ligaSala();
   $('kit').innerHTML = tab === 'jogar' ? S.classes.map((c, i) => `<button data-i="${i}" class="${i === S.classIdx ? 'on' : ''}" aria-pressed="${i === S.classIdx}">${gunSvg(WEAPONS[c.p].id, unlocked(WEAPONS[c.p]) ? '' : 'off')}<span>${esc(c.name)}</span>${unlocked(WEAPONS[c.p]) ? '' : need(WEAPONS[c.p])}</button>`).join('') : '';
   for (const b of $('kit').children) b.onclick = () => { S.classIdx = +b.dataset.i; changed(); };
   const sheet = $('sheet'), fn = SCREENS[tab], keep = sheet.scrollTop;
   sheet.classList.toggle('hide', !fn);
-  const at = stage();
   if (fn) { fn(sheet, at); sheet.scrollTop = keep; } else sheet.innerHTML = '';
   renderRooms();
   if (focus) document.querySelector(focus)?.focus({ preventScroll: true });   // a folha é refeita a cada troca: devolve o foco a quem usa o teclado
 }
 function focusKey() {
-  const el = document.activeElement, box = el?.closest?.('#tabs, #kit, #sheet, #side');
+  const el = document.activeElement, box = el?.closest?.('#tabs, #kit, #sheet, #side, #escolha, #match, #heroi');
   if (!box) return '';
   if (el.id) return '#' + CSS.escape(el.id);
   const d = [...el.attributes].find(a => a.name.startsWith('data-'));
@@ -489,28 +519,35 @@ function netHtml() {
   const botoes = dir.passo || paused && tun ? '' : `<div class="net"><button class="direto">${icon('sala')} ${amigos.length ? 'Chamar outro amigo' : 'Jogar pela internet'}</button>${tun ? '' : `<button class="liga" title="Baixa o cloudflared, programa grátis da Cloudflare (uns 55 MB), e cria um link">Criar um link, para quem não tem o jogo</button>`}${e === 'erro' ? `<p class="erro" role="alert">${esc(netz.erro)}</p>` : ''}</div>`;
   return lista + passo + tun + botoes;
 }
-let rooms = [], roomsOpen = false, minha = null, erroSala = '', entrando = false;
+let rooms = [], roomsOpen = false, minha = null, erroSala = '', entrando = false, salaAberta = false;
+function abreSala(v) { salaAberta = v; if (!v) { erroSala = ''; roomsOpen = false; } uiSfx(v ? 'abre' : 'tick'); document.activeElement?.blur?.(); renderRooms(); $('rooms').querySelector(v ? '.entra input, .copia' : '.abre')?.focus({ preventScroll: true }); }
 const mostra = c => mostraCodigo(c || '');
 function renderRooms() {
   { const a = document.activeElement; if (a?.closest?.('#rooms .entra') && a.value && !entrando && !dir.passo && !erroSala) return; }   // não apaga o que a pessoa está digitando
   const n = rooms.length, cod = minha?.codigos?.[0]?.codigo, remota = salaRemota();
-  $('rooms').innerHTML = `<div class="convite">
+  const l = G.joined && G.lobby?.length ? G.lobby.length : 1, cheio = netz.estado === 'baixando' || netz.estado === 'abrindo';
+  $('rooms').innerHTML = `<section class="esq"><h2>Esquadrão <small>${l > 1 ? `${l} na sala` : ligadoDireto() || amigosDiretos().length ? 'Ligado com amigos' : 'Só você por enquanto'}</small></h2>
+      ${lobbyHtml()}
+      ${remota ? `<button class="abre volta">Voltar para a minha sala</button>` : `<button class="abre ${salaAberta ? 'on' : ''}" aria-expanded="${salaAberta}">${icon('mais')} ${cheio ? 'Abrindo a sala na internet...' : dir.passo ? 'Continuar o convite' : paused ? 'Código da sala' : 'Convidar ou entrar em uma sala'}</button>`}
+    </section>
+    <div class="convite ${salaAberta || remota && erroSala ? '' : 'hide'}"><button class="fechaSala" aria-label="Fechar">${icon('fecha')}</button>
       <p class="rot">${remota ? 'Você vai jogar na' : 'Código da sua sala'}</p>
       ${remota ? `<b class="nomeSala">${esc(minha?.nome || (ligadoDireto() ? `Sala de ${nomeDireto()}` : servidor()))}</b>` : ''}
       <div class="cod"><b class="${cod && cod.length > 5 ? 'longo' : ''}">${cod ? esc(mostra(cod)) : visita || remota ? 'Pela internet' : '----'}</b>${cod ? `<button class="copia" title="Copiar o código">Copiar</button>` : ''}</div>
-      ${paused ? '' : remota ? `<button class="volta">Voltar para a minha sala</button>` : `<form class="entra"><input name="c" maxlength="7000" placeholder="Código, link ou convite" autocomplete="off" spellcheck="false" aria-label="Código da sala do amigo"><button ${entrando ? 'disabled' : ''}>${entrando ? '...' : 'Entrar'}</button></form>`}
+      ${paused || remota ? '' : `<form class="entra"><input name="c" maxlength="7000" placeholder="Código, link ou convite do amigo" autocomplete="off" spellcheck="false" aria-label="Código da sala do amigo"><button ${entrando ? 'disabled' : ''}>${entrando ? '...' : 'Entrar'}</button></form>`}
       ${netHtml()}
       ${erroSala ? `<p class="erro" role="alert">${esc(erroSala)}</p>` : ''}
-      ${lobbyHtml()}
-    </div>${paused ? '' : `
-    <button class="outras" aria-expanded="${roomsOpen}">${icon('sala')}${n ? `${n} ${n > 1 ? 'outras salas' : 'outra sala'} na rede` : 'Nenhuma outra sala achada na rede'}</button>`}` +
-    (roomsOpen && !paused ? `<div class="list">${n ? rooms.map((r, i) => `<a href="#" data-i="${i}"><b>${esc(r.nome)}</b><span>${esc(r.modo)}, ${esc(r.mapa)}, ${r.jogadores | 0} ${r.jogadores === 1 ? 'jogador' : 'jogadores'} · código ${esc(mostra(r.codigo))}</span></a>`).join('') : `<p>Passe o código acima para quem está na mesma rede (mesmo Wi-Fi ou cabo, sem rede de convidados).</p><details class="ajuda"><summary>Amigo não consegue entrar?</summary><ol><li>No PC que abriu a sala, quando o Windows perguntar sobre o Firewall, marque <b>Redes privadas</b> e clique em Permitir.</li><li>Se já clicou em cancelar: Painel de Controle, Firewall do Windows, Permitir um aplicativo, marque <b>ArenaLAN</b>.</li><li>Deixe a rede do Windows como <b>Privada</b> (Configurações, Rede, Propriedades).</li><li>Teste no navegador do amigo o endereço que aparece na janela preta do servidor.</li></ol></details>`}</div>` : '');
+    ${paused ? '' : `
+    <button class="outras" aria-expanded="${roomsOpen}">${icon('sala')}${n ? `${n} ${n > 1 ? 'outras salas' : 'outra sala'} na rede` : 'Nenhuma outra sala achada na rede'}</button>`}</div>` +
+    (roomsOpen && salaAberta && !paused ? `<div class="list">${n ? rooms.map((r, i) => `<a href="#" data-i="${i}"><b>${esc(r.nome)}</b><span>${esc(r.modo)}, ${esc(r.mapa)}, ${r.jogadores | 0} ${r.jogadores === 1 ? 'jogador' : 'jogadores'} · código ${esc(mostra(r.codigo))}</span></a>`).join('') : `<p>Passe o código acima para quem está na mesma rede (mesmo Wi-Fi ou cabo, sem rede de convidados).</p><details class="ajuda"><summary>Amigo não consegue entrar?</summary><ol><li>No PC que abriu a sala, quando o Windows perguntar sobre o Firewall, marque <b>Redes privadas</b> e clique em Permitir.</li><li>Se já clicou em cancelar: Painel de Controle, Firewall do Windows, Permitir um aplicativo, marque <b>ArenaLAN</b>.</li><li>Deixe a rede do Windows como <b>Privada</b> (Configurações, Rede, Propriedades).</li><li>Teste no navegador do amigo o endereço que aparece na janela preta do servidor.</li></ol></details>`}</div>` : '');
   const R = $('rooms');
   R.querySelector('.outras')?.addEventListener('click', () => { roomsOpen = !roomsOpen; renderRooms(); });
   const copia = b => navigator.clipboard?.writeText(mostra(cod)).then(() => { b.textContent = 'Código copiado'; uiSfx('confirma'); }, () => {});
   R.querySelector('.copia')?.addEventListener('click', e => copia(e.currentTarget));
   const copiaLink = b => navigator.clipboard?.writeText(netz.url || location.origin).then(() => { b.textContent = 'Link copiado'; uiSfx('confirma'); }, () => {});
-  for (const b of R.querySelectorAll('.convida')) b.onclick = () => (netz.url || visita ? copiaLink(b) : cod ? copia(b) : null);
+  for (const b of R.querySelectorAll('.convida')) b.onclick = () => abreSala(true);
+  R.querySelector('.fechaSala').onclick = () => abreSala(false);
+  const ab = R.querySelector('.abre:not(.volta)'); if (ab) ab.onclick = () => abreSala(!salaAberta);
   R.querySelector('.direto')?.addEventListener('click', () => { uiSfx('escolhe'); chamaDireto(); });
   R.querySelector('.copiaDir')?.addEventListener('click', e => { const b = e.currentTarget; navigator.clipboard?.writeText(dir.codigo).then(() => { b.textContent = 'Copiado'; uiSfx('confirma'); }, () => R.querySelector('.net textarea')?.select()); });
   R.querySelector('.fechaDir')?.addEventListener('click', () => { dir.passo = ''; renderRooms(); });
@@ -526,19 +563,18 @@ function renderRooms() {
 // lobby: quem está na sala, time preferido e "pronto" (todos prontos = partida nova)
 const NOMES_T = ['Tanto faz', 'Falcões', 'Lobos'];
 const COR_T = ['#a3aac6', '#4aa3ff', '#ff4d5a'];
-function vaga(nome, sub, team, pronto, status, cd = 0, tt = 0) {
-  return `<li class="${pronto ? 'ok' : ''} comCartao" style="--c:${COR_T[team | 0] || COR_T[0]};--cartao:url(${cartaoURL(cd | 0)})"><i class="av">${esc((nome || '?').trim()[0]?.toUpperCase() || '?')}</i><b>${esc(nome)}<small>${sub ? `${sub} · ` : ''}${esc(tituloDe(tt | 0))}</small></b><em>${status}</em></li>`;
+function vaga(nome, eu, team, pronto, cd = 0, tt = 0, sk = 0) {
+  return `<li class="${pronto ? 'ok' : ''} ${eu ? 'eu' : ''}" style="--c:${COR_T[team | 0] || COR_T[0]};--cartao:url(${cartaoURL(cd | 0)})" title="${esc(nome)}, ${esc(tituloDe(tt | 0))}">${fotoSk(sk)}<b>${esc(nome)}</b>${pronto ? `<em aria-label="Pronto">${icon('certo')}</em>` : ''}</li>`;
 }
 function lobbyHtml() {
-  const l = G.lobby || [], eu = l.find(r => r[0] === G.myId), times = G.joined ? G.teams && G.mode !== 'inf' : true, nv = levelInfo().lvl;
+  const l = G.lobby || [], eu = l.find(r => r[0] === G.myId), times = G.joined ? G.teams && G.mode !== 'inf' : true;
   const lo = currentLoadout();
-  const gente = G.joined && l.length ? l.map(r => vaga(r[1], r[0] === G.myId ? `Você, nível ${nv}` : '', r[4], r[3], r[3] ? 'Pronto' : 'Esperando', r[5], r[6]))
-    : [vaga(S.name || 'Soldado', `Você, nível ${nv}`, S.time | 0, false, 'Líder', lo.cd, lo.tt)];
+  const gente = G.joined && l.length ? l.map(r => vaga(r[1], r[0] === G.myId, r[4], r[3], r[5], r[6], r[7])) : [vaga(S.name || 'Soldado', true, S.time | 0, false, lo.cd, lo.tt, lo.sk)];
   const vazias = Math.max(0, 4 - gente.length);
   return `<div class="lobby">
-    <ul class="vagas" aria-label="Esquadrão">${gente.join('')}${Array.from({ length: vazias }, () => `<li class="vazia"><button class="convida">${icon('mais')} Convidar ${netz.url || visita ? 'com o link' : 'com o código'}</button></li>`).join('')}</ul>
+    <ul class="turma" aria-label="Esquadrão">${gente.join('')}${Array.from({ length: vazias }, () => `<li class="vazia"><button class="convida" aria-label="Convidar um amigo">${icon('mais')}</button></li>`).join('')}</ul>
     ${times ? `<div class="times"><span>Time</span>${NOMES_T.map((n, i) => `<button data-time="${i}" class="${(S.time | 0) === i ? 'on' : ''}" aria-pressed="${(S.time | 0) === i}">${n}</button>`).join('')}</div>` : ''}
-    ${G.joined && l.length ? `<button class="pronto ${eu?.[3] ? 'on' : ''}">${eu?.[3] ? 'Pronto! Esperando os outros' : 'Estou pronto'}</button><p class="dica">Com 2 ou mais pessoas e todas prontas, começa uma partida nova.</p>` : ''}
+    ${G.joined && l.length ? `<button class="pronto ${eu?.[3] ? 'on' : ''}" title="Com 2 ou mais pessoas e todas prontas, começa uma partida nova">${eu?.[3] ? 'Pronto! Esperando os outros' : 'Estou pronto'}</button>` : ''}
   </div>`;
 }
 on('disconnect', () => { if (ligadoDireto()) pollMinha(); });

@@ -33,11 +33,24 @@ function corpo(o) {
   const P = [], add = (zona, f, osso = null, k = 0.004) => P.push({ zona, f, osso, k }), g = o.gordo ?? 1, fem = o.fem || 0;
   // ----- macacão
   const quadril = elip([0, 0.955, -0.02], [0.15 * g + fem * 0.012, 0.115, 0.115 * g]), barriga = elip([0, 1.09, -0.012], [(0.13 - fem * 0.022) * g, 0.14, 0.1 * g]), peito = elip([0, 1.31, -0.012], [(0.178 - fem * 0.022) * g, 0.165, 0.125 * g]);
-  const ombroS = par(cap([0.09, 1.425, -0.04], [0.2, 1.437, -0.062], 0.07 * g, 0.066 * g)), pesc = cap([0, 1.42, -0.025], [0, 1.6, 0.0], 0.062, 0.056);
+  const ombroS = par(cap([0.09, 1.425, -0.04], [0.2, 1.437, -0.062], 0.07 * g, 0.066 * g)), pesc = cap([0, 1.42, -0.025], [0, 1.6, 0.0], 0.071, 0.064);
   const tronco = uni(0.06, quadril, barriga, peito, ombroS), braco = par(uni(0.03, cap([0.2, 1.439, -0.064], [0.455, 1.441, -0.07], 0.06 * g, 0.049 * g), cap([0.47, 1.441, -0.07], [0.735, 1.441, -0.065], 0.051 * g, 0.034 * g)));
   const coxa = par(cap([0.094, 0.9, -0.008], [0.089, 0.55, 0.002], (0.088 + fem * 0.004) * g, 0.061 * g)), canela = par(uni(0.03, cap([0.089, 0.53, 0], [0.089, 0.13, -0.034], 0.058 * g, 0.04 * g), cap([0.089, 0.42, -0.03], [0.089, 0.3, -0.035], 0.052 * g, 0.045 * g)));
   add(1, risca(uni(0.045, tronco, braco, coxa, canela), [(x, y) => abs(((y * 30) % 1) - 0.5) < 0.9 && y > 1.0 && y < 1.16 ? (((y * 34) % 1) - 0.5) / 34 : 1], 0.004, 0.0035));
   add(1, risca(pesc, [(x, y) => (((y * 45) % 1) - 0.5) / 45], 0.004, 0.004));
+  // dobras do tecido onde o corpo dobra (cotovelo, virilha, atrás do joelho) e zíper técnico nas laterais
+  const sanfona = (reg, eixo, passo, zona = 3, e = 0.006, osso = null) => add(zona, inter(0.004, mais((x, y, z) => (reg[0] === 'braco' ? braco(x, y, z) : reg[0] === 'canela' ? uni(0.04, canela, coxa)(x, y, z) : tronco(x, y, z)), e), (x, y, z) => { const v = eixo === 0 ? abs(x) : y; return max(reg[1] - v, v - reg[2], abs(((v / passo) % 1) - 0.5) * passo - passo * 0.3); }), osso, 0.006);
+  sanfona(['braco', 0.437, 0.505], 0, 0.0135); sanfona(['canela', 0.462, 0.492], 1, 0.0125, 3, 0.007);
+  for (const y of [1.09, 1.13, 1.17, 1.21]) add(3, par(inter(0.004, mais(tronco, 0.008), (x, yy, z) => abs(yy - y - (z + 0.02) * 0.5) - 0.0125, (x, yy, z) => abs(z + 0.015) - 0.055, (x) => 0.07 - x)), 'spine_02');   // costelas laterais
+  // músculo e placa do braço, cinta com fivela, mangueira do cinto ao peito
+  add(0, par(risca(inter(0.007, mais(braco, 0.0125), Xe(0.292, 0.348), pl([0, -1, 0.55], -1.265), (x, y, z) => z + 0.055 - 0.06), [(x) => x - 0.32], 0.002, 0.005)), 'upperarm');
+  add(4, par(cx([0.364, 1.5005, -0.066], [0.011, 0.005, 0.014], 0.003)), 'upperarm');
+  add(3, par(chifre([[0.1, 1.03, -0.095 * g], [0.142 * g, 1.1, -0.085 * g], [0.15 * g, 1.19, -0.07 * g], [0.135 * g, 1.27, -0.085 * g]], 0.0085, 0.0085)), 'spine_02');
+  // joelho: cinta por trás; coxa: bolso de perna com aba; tornozelo: fivela
+  add(7, par(inter(0.004, mais(uni(0.04, canela, coxa), 0.0075), Y(0.498, 0.513))), 'calf'); add(o.coxa > 1.2 ? 3 : 7, risca(cx([0.172 * g, 0.745, -0.02], [0.016, 0.052, 0.04], 0.009, [0, 0, -4]), [(x, y) => y - 0.768], 0.002, 0.005), 'thigh_l');
+  add(4, cx([0.189 * g, 0.768, -0.02], [0.004, 0.009, 0.01], 0.002, [0, 0, -4]), 'thigh_l'); add(4, par(cx([0.142, 0.205, -0.03], [0.006, 0.013, 0.012], 0.003)), 'calf'); add(7, par(inter(0.004, mais(canela, 0.01), Y(0.196, 0.216))), 'calf');
+  // cadarço e biqueira da bota
+  for (let i = 0; i < 4; i++) add(4, par(cx([0.089, 0.098 + i * 0.026, 0.052 - i * 0.0125], [0.021 - i * 0.001, 0.0032, 0.006], 0.002, [40, 0, i % 2 ? 9 : -9])), 'pe');
   // ----- mãos fechadas na empunhadura
   const dedo = i => { const z = -0.088 + i * 0.0195, e = [0.93, 1, 1.02, 0.97][i]; return chifre([[0.825, 1.446, z], [0.825 + 0.043 * e, 1.434, z], [0.825 + 0.046 * e, 1.4, z], [0.842, 1.383, z]], 0.0122, 0.0095); };
   const mao = par(uni(0.012, cx([0.787, 1.442, -0.06], [0.05, 0.0165, 0.041], 0.014), cap([0.735, 1.441, -0.065], [0.77, 1.441, -0.062], 0.03, 0.028)));
@@ -78,6 +91,12 @@ function corpo(o) {
     add(5, cx([0, 1.325, 0.142 * g], [0.008, 0.035, 0.012], 0.004), 'spine_03');
   }
   if (pe !== 4) for (const i of [0, 1, 2]) add(i === 1 ? 3 : 0, inter(0.006, mais(barriga, 0.014 + (pe === 2 ? 0.012 : 0)), (x, y) => abs(y - 1.185 + i * 0.05 - abs(x) * 0.18) - 0.021, (x) => abs(x) - (0.085 - i * 0.008) * g, Zf(0)), i ? 'spine_01' : 'spine_02');
+  if (o.cartucheira) for (const s of [-1, 1]) {   // cartucheiras cruzadas, com as balas à mostra
+    const fx = (x, y) => x * s * 0.76 + (y - 1.33) * 0.65; add(7, inter(0.004, mais(uni(0.05, base, ombroS), 0.024), (x, y) => abs(fx(x, y)) - 0.0225, (x, y) => 1.13 - y), 'spine_03');
+    for (let i = -3; i < 4; i++) { const t = i * 0.031, px = t * 0.65 * s, py = 1.33 - t * 0.76, r = 0.128 * g * sqrt(max(0.1, 1 - (px / (0.19 * g)) ** 2)) * (1 - max(0, 1.27 - py) * 0.9) + 0.014; add(4, cap([px - 0.016 * s * 0.76, py - 0.016 * 0.65, r], [px + 0.017 * s * 0.76, py + 0.017 * 0.65, r], 0.0072, 0.0055), 'spine_03', 0.002); }
+  }
+  if (o.pelo) for (let i = 0; i < 17; i++) for (const c of [0, 1]) { const a = (i + c * 0.5) / 17 * PI * 2, r = 0.098 + c * 0.03, sx = sin(a), cz = cos(a), y0 = 1.525 - c * 0.03; add(c ? 7 : 2, chifre([[sx * r * 1.12, y0, cz * r - 0.02], [sx * (r + 0.055) * 1.25, y0 - 0.028 - (i % 3) * 0.006, cz * (r + 0.05) - 0.02], [sx * (r + 0.07) * 1.3, y0 - 0.075 - (i % 2) * 0.016, cz * (r + 0.058) - 0.02]], 0.026, 0.003), 'spine_03'); }   // gola de pelo
+  if (o.crista) for (let i = 0; i < 9; i++) { const y = 1.5 - i * 0.055, z = (i < 5 ? -0.15 : -0.128) * g - 0.006; add(i % 2 ? 5 : 2, chifre([[0, y, z + 0.02], [0, y + 0.012, z - 0.035], [0, y + 0.05 - i * 0.002, z - 0.075 + i * 0.004]], 0.0135 - i * 0.0006, 0.002), y > 1.3 ? 'spine_03' : y > 1.15 ? 'spine_02' : 'spine_01'); }   // espinhos descendo a coluna
   // gola e costas
   add(o.gola === 2 ? 0 : 3, risca(menos(cap([0, 1.455, -0.03], [0, o.gola === 2 ? 1.56 : 1.505, -0.018], 0.118, o.gola === 2 ? 0.128 : 0.1), cap([0, 1.42, -0.01], [0, 1.7, 0.015], 0.092, 0.115), 0.008), [(x) => abs(x) - 0.05], 0.002, 0.004), 'spine_03');
   add(0, risca(chapa(base, 0.024, cx([0, 1.33, -0.1], [0.15 * g, 0.135, 0.1], 0.04), Zt(0.0)), [(x) => abs(x) - 0.028], 0.0024, 0.006), 'spine_03'); for (let i = 0; i < 6; i++) add(3, cx([0, 1.05 + i * 0.034, -0.105 * g - 0.008], [0.018 + i * 0.001, 0.012, 0.016], 0.006), i < 2 ? 'spine_01' : 'spine_02');
@@ -161,7 +180,60 @@ const CAB = {
     add(2, chifre([[0, 1.585, 0.12], [0, 1.545, 0.135], [0, 1.5, 0.128]], 0.02, 0.003), 'Head');
   },
 };
+Object.assign(CAB, {
+  // chapéu de meia-lua com estrelas, óculos redondos e respirador
+  sertao(add) {
+    add(3, risca(craneo, [(x, y, z) => (z < 0.02 ? abs(x) - 0.05 : 1), (x, y, z) => (z < 0.02 ? y - 1.64 : 1)], 0.0022, 0.005), 'Head');
+    const copa = uni(0.03, elip([0, 1.775, -0.008], [0.12, 0.098, 0.135]), cx([0, 1.8, -0.01], [0.075, 0.062, 0.095], 0.04)), so = pl([0, -1, 0], -1.742);
+    add(0, risca(inter(0.008, copa, so), [(x) => abs(x) - 0.032], 0.0024, 0.005), 'Head'); add(7, inter(0.004, mais(copa, 0.006), Y(1.748, 1.778)), 'Head');
+    const lua = (zc, H, L, dir) => (x, y, z) => { const v = max(0, y - 1.745), c = zc + dir * (0.05 * sqrt(min(1, v / 0.03)) + v * 0.12) - dir * x * x * 1.25, borda = hypot(x / L, max(0, y - 1.75) / H) - 1; return max(abs(z - c) - 0.0085, borda * 0.13, 1.742 - y - abs(x) * 0.06); };
+    const fr = lua(0.085, 0.165, 0.218, 1), tr = lua(-0.09, 0.14, 0.2, -1); add(0, fr, 'Head', 0.003); add(0, tr, 'Head', 0.003);
+    const trim = (f, H, L) => (x, y, z) => max(f(x, y, z) - 0.0045, abs(hypot(x / L, max(0, y - 1.75) / H) - 0.955) * 0.15 - 0.0062); add(4, trim(fr, 0.165, 0.218), 'Head', 0.002); add(4, trim(tr, 0.14, 0.2), 'Head', 0.002);
+    const estrela = (px, py, R0, pz) => (x, y, z) => { const a = Math.atan2(x - px, y - py), r = hypot(x - px, y - py), k = abs(((a / (PI * 2) * 5) % 1 + 1) % 1 - 0.5) * 2; return max((r - R0 * (0.46 + 0.54 * k ** 1.6)) * 0.62, abs(z - pz(px, py)) - 0.012); };
+    const sup = (x, y) => 0.085 + 0.05 + (y - 1.745) * 0.12 - x * x * 1.25 + 0.004; add(5, estrela(0, 1.832, 0.034, sup), 'Head', 0.002); for (const s of [-1, 1]) { add(4, estrela(0.083 * s, 1.815, 0.025, sup), 'Head', 0.002); add(5, inter(0.002, esf([0.143 * s, 1.79, sup(0.143, 1.79)], 0.0115)), 'Head', 0.002); }
+    add(7, par(chifre([[0.106, 1.745, 0.02], [0.1, 1.66, 0.045], [0.06, 1.585, 0.075]], 0.0065, 0.006)), 'Head');   // jugular
+    add(3, na(0.012, (x, y) => abs(y - 1.69) - 0.02), 'Head'); add(4, par(toro([0.041, 1.69, 0.128], 0.0315, 0.0095, 2)), 'Head'); add(5, par(elip([0.041, 1.69, 0.13], [0.029, 0.029, 0.017])), 'Head', 0.002);
+    add(0, risca(uni(0.016, elip([0, 1.618, 0.122], [0.049, 0.043, 0.047]), cx([0, 1.612, 0.158], [0.022, 0.024, 0.016], 0.008)), [(x, y, z) => (z > 0.14 ? (((y * 90) % 1) - 0.5) / 90 : 1)], 0.002, 0.005), 'Head'); add(3, par(cap([0.05, 1.605, 0.12], [0.083, 1.592, 0.14], 0.0245)), 'Head'); add(4, par(cap([0.08, 1.593, 0.138], [0.0895, 1.589, 0.142], 0.0185)), 'Head'); add(5, par(cap([0.0885, 1.5895, 0.1415], [0.0915, 1.588, 0.1428], 0.0085)), 'Head');
+    // lenço no pescoço
+    add(2, uni(0.02, toro([0, 1.507, -0.012], 0.103, 0.03, 1), (x, y, z) => { const v = 1.52 - y, zz = 0.112 + v * 0.36 - x * x * 2.2 + 0.006 * sin(x * 70); return max((abs(z - zz) - 0.0065) * 0.8, abs(x) - 0.105 + v * 0.7, -v, v - 0.15); }), 'spine_03'); add(4, cap([0, 1.497, 0.128], [0, 1.483, 0.139], 0.013), 'spine_03');
+  },
+  // caveira de veado: focinho comprido, órbitas acesas e galhada que se abre
+  anhanga(add) {
+    add(3, mais(craneo, -0.008), 'Head');
+    const osso = uni(0.035, elip([0, 1.735, 0.03], [0.092, 0.07, 0.09]), elip([0, 1.685, 0.105], [0.062, 0.05, 0.062]), cap([0, 1.675, 0.12], [0, 1.608, 0.212], 0.04, 0.0265), par(elip([0.068, 1.678, 0.07], [0.03, 0.028, 0.045])));
+    const orb = par(elip([0.062, 1.71, 0.115], [0.029, 0.0235, 0.036])), nar = par(elip([0.0135, 1.614, 0.232], [0.0085, 0.02, 0.022]));
+    add(0, risca(menos(menos(inter(0.01, osso, (x, y, z) => -0.03 - z), orb, 0.007), nar, 0.004), [(x, y, z) => (y > 1.7 ? x + 0.0035 * sin(y * 190) : 1), (x, y, z) => (z > 0.13 ? abs(x) - 0.021 - 0.002 * sin(z * 200) : 1), (x, y, z) => (y > 1.76 ? z - 0.055 - 0.004 * sin(x * 160) : 1)], 0.0017, 0.005), 'Head');
+    add(3, par(elip([0.06, 1.709, 0.103], [0.027, 0.022, 0.024])), 'Head'); add(5, par(elip([0.064, 1.71, 0.124], [0.0185, 0.0155, 0.0155])), 'Head', 0.002);
+    add(0, risca(uni(0.012, par(chifre([[0.068, 1.63, 0.05], [0.045, 1.585, 0.12], [0.018, 1.568, 0.19]], 0.0165, 0.0115)), cap([-0.012, 1.566, 0.193], [0.012, 1.566, 0.193], 0.0125)), [(x, y, z) => z - 0.1], 0.0018, 0.004), 'Head'); for (let i = 0; i < 5; i++) add(4, par(cap([0.031 - i * 0.0028, 1.616 - i * 0.0065, 0.138 + i * 0.0145], [0.03 - i * 0.0028, 1.603 - i * 0.0065, 0.139 + i * 0.0145], 0.0062, 0.004)), 'Head', 0.002);
+    // galhada
+    const G1 = [[0.05, 1.775, 0.01], [0.092, 1.84, -0.03], [0.165, 1.895, -0.05], [0.215, 1.965, -0.03], [0.225, 2.04, 0.01]], pontas = [[[0.088, 1.832, -0.026], [0.102, 1.865, 0.045], [0.108, 1.918, 0.075]], [[0.15, 1.885, -0.047], [0.142, 1.955, -0.035], [0.15, 2.022, -0.02]], [[0.205, 1.945, -0.037], [0.262, 1.975, -0.045], [0.298, 2.02, -0.03]], [[0.12, 1.862, -0.04], [0.15, 1.858, -0.11], [0.185, 1.89, -0.155]]];
+    add(4, par(risca(uni(0.014, chifre(G1, 0.0185, 0.0065), ...pontas.map(p => chifre(p, 0.0125, 0.0035))), [(x, y, z) => (((x * 30 + y * 22 + sin(z * 60) * 0.3) % 1) - 0.5) / 60], 0.0014, 0.0022)), 'Head'); add(7, par(toro([0.054, 1.782, 0.007], 0.021, 0.0095, 1)), 'Head');
+    for (const p of [G1[4], ...pontas.map(q => q[2])]) add(5, par(elip([p[0], p[1] - 0.004, p[2]], [0.0095, 0.018, 0.0095])), 'Head', 0.003);
+    add(0, par(menos(elip([0.128, 1.735, -0.03], [0.05, 0.021, 0.03]), elip([0.135, 1.737, -0.006], [0.038, 0.012, 0.018]), 0.004)), 'Head'); add(2, par(elip([0.13, 1.735, -0.014], [0.034, 0.01, 0.012])), 'Head');   // orelhas
+    for (const [y, x, z] of [[1.78, 0.0, -0.09], [1.75, 0.045, -0.1], [1.71, 0.085, -0.075], [1.69, 0.02, -0.12], [1.64, 0.06, -0.1], [1.61, 0.095, -0.05], [1.6, 0.02, -0.105]]) add(7, par(chifre([[x, y, z], [x * 1.35 + 0.004, y - 0.02, z - 0.045], [x * 1.55 + 0.006, y - 0.085, z - 0.075]], 0.031, 0.003)), 'Head');   // crina
+  },
+  // cobra de capelo: escudo aberto dos lados, presas e olhos em fenda
+  boiuna(add) {
+    const cab = uni(0.035, elip([0, 1.715, 0.02], [0.092, 0.072, 0.115]), elip([0, 1.69, 0.12], [0.064, 0.042, 0.072]), par(elip([0.052, 1.733, 0.075], [0.034, 0.024, 0.05])));
+    const escama = [(x, y, z) => { const u = z * 38 + (Math.floor(y * 38 + 99) % 2) * 0.5; return (abs(((u % 1) + 1) % 1 - 0.5) - 0.46) / 38 * (z < 0.09 ? 1 : 99); }, (x, y, z) => (z < 0.09 ? (((y * 38 + 9) % 1) - 0.5) / 38 : 1)];
+    add(0, risca(cab, [...escama, (x, y, z) => (z > 0.06 ? abs(x) - 0.024 - (0.19 - z) * 0.05 : 1), (x, y, z) => (z > 0.02 ? y - 1.678 - (0.18 - z) * 0.1 : 1)], 0.0016, 0.0035), 'Head');
+    add(3, uni(0.02, elip([0, 1.64, 0.055], [0.062, 0.05, 0.075]), mais(elip([0, 1.62, 0.0], [0.075, 0.07, 0.08]), 0)), 'Head');
+    add(0, risca(uni(0.02, elip([0, 1.624, 0.112], [0.052, 0.022, 0.066]), par(cap([0.058, 1.655, 0.03], [0.045, 1.628, 0.1], 0.018, 0.015))), [(x) => x], 0.0018, 0.004), 'Head');
+    add(5, par(inter(0.003, mais(cab, 0.006), (x, y, z) => hypot((z - 0.112) * 0.8, (y - 1.724 - (0.112 - z) * 0.35) * 1.75) - 0.026, (x) => 0.022 - x)), 'Head', 0.002); add(3, par(inter(0.002, mais(cab, 0.009), (x, y, z) => hypot((z - 0.114) * 3.4, y - 1.722) - 0.0125, (x) => 0.025 - x)), 'Head', 0.001); add(2, par(chifre([[0.07, 1.742, 0.05], [0.058, 1.752, 0.105], [0.034, 1.742, 0.155]], 0.0125, 0.006)), 'Head');
+    add(4, par(chifre([[0.031, 1.672, 0.158], [0.032, 1.636, 0.172], [0.031, 1.6, 0.163]], 0.0098, 0.0012)), 'Head'); add(4, par(chifre([[0.02, 1.632, 0.166], [0.02, 1.653, 0.172]], 0.006, 0.001)), 'Head');
+    // capelo
+    const L = y => { const t = max(0, min(1, (y - 1.5) / 0.32)); return 0.075 + 0.155 * sin(PI * t ** 0.8) ** 0.75; }, zc = (x, y) => -0.052 + x * x * 1.9 - 0.25 * max(0, 1.62 - y);
+    const cap0 = (x, y, z) => max((abs(z - zc(x, y)) - 0.0105) * 0.7, (abs(x) - L(y)) * 0.75, 1.5 - y, y - 1.815);
+    add(0, risca(cap0, [(x, y) => { const u = x * 34 + (Math.floor(y * 34) % 2) * 0.5; return (abs(((u % 1) + 1) % 1 - 0.5) - 0.45) / 34; }, (x, y) => (((y * 34) % 1) - 0.5) / 34], 0.0017, 0.0035), 'Head'); add(2, (x, y, z) => max(cap0(x, y, z) - 0.004, L(y) - 0.0165 - abs(x)), 'Head', 0.003);
+    for (let i = 0; i < 5; i++) add(i % 2 ? 7 : 2, par(inter(0.003, (x, y, z) => cap0(x, y, z) - 0.0035, (x, y, z) => zc(x, y) + 0.002 - z, (x, y) => abs(y - 1.735 + i * 0.045 + x * 0.25) - 0.0125, (x, y) => 0.055 - x, (x, y) => x - L(y) + 0.028)), 'Head', 0.002);
+    add(5, par((x, y, z) => { const r = hypot(x - 0.112, (y - 1.665) * 0.8); return max(abs(r - 0.03) - 0.0055, cap0(x, y, z) - 0.004, z - zc(x, y)); }), 'Head', 0.002); add(5, par((x, y, z) => max(hypot(x - 0.112, (y - 1.665) * 0.8) - 0.0125, cap0(x, y, z) - 0.004, z - zc(x, y))), 'Head', 0.002);
+    for (const i of [0, 1, 2, 3]) add(i % 2 ? 5 : 2, chifre([[0, 1.775 - i * 0.012, 0.06 - i * 0.045], [0, 1.82 - i * 0.008, 0.02 - i * 0.055]], 0.0125, 0.0015), 'Head');
+  },
+});
 export const PERS = {
+  sertao: { peito: 1, ombro: 4, costas: 1, cartucheira: 1, saia: 1, gordo: 0.98, antebraco: 1.05, canela: 1.1, cabeca: CAB.sertao },
+  anhanga: { peito: 4, ombro: 3, costas: 4, pelo: 1, garra: 1, joelho: 2, saia: 1, gordo: 0.96, coldre: 0, cabeca: CAB.anhanga },
+  boiuna: { peito: 4, ombro: 1, crista: 1, lamina: 1, garra: 1, gordo: 0.97, antebraco: 1.06, coldre: 0, cabeca: CAB.boiuna },
   vulto: { peito: 3, ombro: 1, costas: 5, antebraco: 0.92, canela: 0.85, gordo: 0.94, lamina: 1, cabeca: CAB.vulto },
   tita: { peito: 2, ombro: 2, costas: 2, antebraco: 1.28, canela: 1.6, coxa: 1.5, gordo: 1.1, gola: 2, coldre: 0, cabeca: CAB.tita },
   falcao: { peito: 1, ombro: 3, costas: 3, cabeca: CAB.falcao },
@@ -185,7 +257,7 @@ function pesos(x, y, z, osso) {
   for (let i = 0; i < 6; i++) bota(n[i], t * (i ? e[i - 1] : 1) * (i < 5 ? 1 - e[i] : 1)); return W;
 }
 // ---------- malha
-function esculpe(nome, C = 0.0058) {
+function esculpe(nome, C = +process.env.PASSO || 0.0046) {
   const P = corpo(PERS[nome]), ini = [-0.97, -0.006, -0.62], dim = [1.94, 2.08, 0.9].map(v => Math.ceil(v / C)), NZ = 8;
   // caixa de influência de cada peça, medida numa grade grossa, para não avaliar tudo em todo lugar
   const G = 0.05, gd = [1.94, 2.08, 0.9].map(v => Math.ceil(v / G) + 1), cel = Array(gd[0] * gd[1] * gd[2]), ci = (i, j, k) => (i * gd[1] + j) * gd[2] + k;
@@ -222,7 +294,7 @@ function esculpe(nome, C = 0.0058) {
   }
   return { Vs, Is };
 }
-function grava(nome, { Vs, Is }, alvo = 15000, longe = 4200) {
+function grava(nome, { Vs, Is }, alvo = 23000, longe = 4400) {
   const n = Vs.length, pos = new Float32Array(n * 3), at = new Float32Array(n * 5); Vs.forEach((v, i) => { pos.set(v.p, i * 3); at.set([...v.n, v.ao * 0.6, v.q * 0.4], i * 5); });
   const idx = Uint32Array.from(Is), simp = (q, e) => MS.simplifyWithAttributes(idx, pos, 3, at, 5, [0.35, 0.35, 0.35, 0.25, 0.15], null, q * 3, e, [])[0];
   let perto = simp(alvo, 0.02), lon = MS.simplifySloppy ? simp(longe, 0.08) : perto; if (lon.length > perto.length) lon = perto;

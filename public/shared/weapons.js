@@ -72,6 +72,7 @@ export const KNIVES = [
   { id: 'piranha', name: 'Piranha', rar: 'comum', unlock: 1 },
   { id: 'karambit', name: 'Karambit', rar: 'rara', unlock: 2 },
   { id: 'butterfly', name: 'Butterfly', rar: 'epica', unlock: 4 },
+  { id: 'gemeas', name: 'Presas Gêmeas', rar: 'lendaria', unlock: 6 },   // uma em cada mão
 ];
 
 // Corrida Armada: a cada abate o jogador passa para a próxima; eliminar com a última vence.
@@ -222,6 +223,12 @@ export const SKINS = [
   { id: 'c_vitoriaregia', name: 'Vitória-Régia', casa: 'iara', tinta: [0xf6d7e4, 0x2b4a3a, 0xe8468f, 0x355a48, 0xf2dd9a, 0xffa6d8, 0x5a1040, 0x3f7a55], tinta2: 0xf08fb8, estampa: 'degrade', main: 0xf6d7e4, joints: 0x2b4a3a, pat: 'respingos', cols: [0xf6d7e4, 0xe8468f, 0xffa6d8], fosco: 0.3, rar: 'epica', unlock: 1 },
   { id: 'c_carranca', name: 'Carranca', casa: 'carranca', tinta: [0xc4201f, 0x1a1413, 0x16110f, 0x2a2220, 0xf0d79a, 0xffb52e, 0x1a0a02, 0x5a1512], tinta2: 0x6e0d10, estampa: 'laca', main: 0xc4201f, joints: 0x1a1413, pat: 'cordel', cols: [0xc4201f, 0x16110f, 0xffb52e], fosco: 0.2, rar: 'lendaria', unlock: 1 },
   { id: 'c_carrancajade', name: 'Carranca de Jade', casa: 'carranca', tinta: [0x1f8a62, 0x14201c, 0xf3efe0, 0x22302b, 0xe6c25a, 0xc8ff5a, 0x08160c, 0xd8cfb4], tinta2: 0x0f4f3a, estampa: 'laca', main: 0x1f8a62, joints: 0x14201c, pat: 'ondas', cols: [0x1f8a62, 0xf3efe0, 0xc8ff5a], fosco: 0.22, rar: 'epica', unlock: 1 },
+  { id: 'c_sertao', name: 'Sertão 2099', casa: 'sertao', tinta: [0x9a5a2c, 0x2a221d, 0xd23a22, 0x2c2622, 0xf0c050, 0x35f0d8, 0x06262a, 0x5a3218], tinta2: 0x5f3216, estampa: 'laca', main: 0x9a5a2c, joints: 0x2a221d, pat: 'cordel', cols: [0x9a5a2c, 0xd23a22, 0xf0c050], fosco: 0.46, metal: 0.12, rar: 'lendaria', unlock: 1 },
+  { id: 'c_luar', name: 'Luar do Sertão', casa: 'sertao', tinta: [0x20263a, 0x12141d, 0x3f6bff, 0x1b1f2c, 0xc8d2e6, 0xff4fa0, 0x240618, 0x2c3350], tinta2: 0x10131f, estampa: 'laca', main: 0x20263a, joints: 0x12141d, pat: 'cordel', cols: [0x20263a, 0x3f6bff, 0xc8d2e6], fosco: 0.3, metal: 0.45, rar: 'epica', unlock: 1 },
+  { id: 'c_anhanga', name: 'Anhangá', casa: 'anhanga', tinta: [0xeadfc6, 0x1a201c, 0x1d5a45, 0x23291f, 0xb58a55, 0x6dffb0, 0x04140c, 0x4a3a2c], tinta2: 0xb09a72, estampa: 'camuflado', main: 0xeadfc6, joints: 0x1a201c, pat: 'cristal', cols: [0xeadfc6, 0x1d5a45, 0x6dffb0], fosco: 0.55, metal: 0.05, luzF: 2.2, rar: 'lendaria', unlock: 1 },
+  { id: 'c_anhangarubro', name: 'Anhangá Rubro', casa: 'anhanga', tinta: [0x26222a, 0x121014, 0x8a1226, 0x1b181d, 0x57505c, 0xff3340, 0x180206, 0x3a1018], tinta2: 0x4a1420, estampa: 'camuflado', main: 0x26222a, joints: 0x121014, pat: 'lava', cols: [0x26222a, 0x8a1226, 0xff3340], fosco: 0.4, metal: 0.4, luzF: 2.2, rar: 'epica', unlock: 1 },
+  { id: 'c_boiuna', name: 'Boiúna', casa: 'boiuna', tinta: [0x15403a, 0x101816, 0xd8a42e, 0x1a2422, 0xf2e6c4, 0xffc62e, 0x141004, 0x2c4038], tinta2: 0x3fae7c, estampa: 'escama', main: 0x15403a, joints: 0x101816, pat: 'escamas', cols: [0x15403a, 0xd8a42e, 0xffc62e], fosco: 0.24, metal: 0.55, rar: 'lendaria', unlock: 1 },
+  { id: 'c_coral', name: 'Cobra-Coral', casa: 'boiuna', tinta: [0x17161a, 0x101012, 0xe2261f, 0x201f24, 0xf4eee0, 0xff5a2a, 0x180603, 0xe8dcc0], tinta2: 0xe2261f, estampa: 'aneis', main: 0x17161a, joints: 0x101012, pat: 'listras', cols: [0xe2261f, 0x17161a, 0xf4eee0], fosco: 0.2, metal: 0.4, rar: 'epica', unlock: 1 },
 ];
 export const CAMOS = [
   { id: 'fabrica', name: 'De fábrica', color: null, pat: 'solido', cols: [], rar: 'comum', unlock: 1 },
@@ -297,6 +304,15 @@ for (const c of COLECOES) c.vars.forEach((v, vi) => NIVEIS_COLECAO.forEach((_, l
     color: v.cols[0], pat: c.pat, cols: v.cols, metal: c.metal, brilho: n >= 2 ? c.brilho : 0, anim: n >= 2,
     vfx: n - 1, fx: n >= 3 ? c.fx : undefined, tiro: n >= 4 ? v.tiro : undefined, rar: c.rar, unlock: c.unlock, royale: c.royale });
 }));
+// --- Aços: acabamento de metal tratado (skins.js), sem emenda entre as peças. Entram depois das coleções para não mexer nos índices salvos.
+CAMOS.push(
+  { id: 'damasco', name: 'Aço Damasco', color: 0x6d747d, pat: 'damasco', cols: [0x3a3f47, 0xc9d2da, 0xf4f8fb], metal: 1, anim: true, vfx: 0, rar: 'epica', unlock: 3 },
+  { id: 'temperado', name: 'Têmpera Azul', color: 0x2f6fd0, pat: 'temperado', cols: [0x1f58c8, 0xe0a83a, 0x7a3fa8], metal: 1, anim: true, vfx: 0, tiro: 0x7fb4ff, rar: 'lendaria', unlock: 5 },
+  { id: 'arrebol', name: 'Arrebol', color: 0xff5a4a, pat: 'degrade', cols: [0xffb52e, 0xff2e6a, 0x5a2cff], metal: 1, anim: true, vfx: 0, tiro: 0xff7a5a, rar: 'lendaria', unlock: 7 },
+  { id: 'jabuticaba', name: 'Jabuticaba', color: 0x3a1a6a, pat: 'turvo', cols: [0x0d0a1c, 0x6a22d8, 0xff3f9a], metal: 1, brilho: 0.25, anim: true, vfx: 0, tiro: 0xb06aff, rar: 'lendaria', unlock: 9 },
+  { id: 'esmeralda', name: 'Esmeralda Bruta', color: 0x0f8a5a, pat: 'turvo', cols: [0x03231a, 0x12b877, 0xc8ffd8], metal: 1, brilho: 0.25, anim: true, vfx: 0, tiro: 0x5affb0, rar: 'epica', unlock: 11 },
+  { id: 'damascorubro', name: 'Damasco Rubro', color: 0x8a1a22, pat: 'damasco', cols: [0x2a0a0e, 0xd8353a, 0xffc9a0], metal: 1, anim: true, vfx: 0, tiro: 0xff5a4a, rar: 'lendaria', unlock: 13 },
+);
 export const indiceColecao = (id, vari = 0, nivel = 1) => CAMOS.findIndex(x => x.id === `${id}.${vari}.${nivel}`);
 
 export function damageAt(W, dist) {

@@ -76,7 +76,7 @@ ARSENAL
   Clique numa arma bloqueada para ver como ela é antes de liberar.
 
 SKINS, MISSÕES E MAESTRIA
-  Uniformes, pinturas e facas (Piranha, Karambit e Butterfly) saem jogando, sem dinheiro real. Cada arma guarda a sua
+  Uniformes, pinturas e facas (Piranha, Karambit, Butterfly e as Presas Gêmeas, uma em cada mão) saem jogando, sem dinheiro real. Cada arma guarda a sua
   pintura, e as facas só mudam de aparência. São 3 missões por dia, e completar as três dá um bônus de XP.
   Cada arma tem 5 níveis de maestria (10, 30, 75, 150 e 300 abates), que dão XP
   e liberam pinturas só para ela. Tudo fica salvo no navegador deste PC.

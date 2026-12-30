@@ -15,6 +15,7 @@ const GUNS = {
   faca: ['8,17 40,15 44,17 44,27 40,29 8,27 4,22', '44,11 49,11 49,33 44,33', '49,15 104,14 122,23 104,28 49,28'],
   karambit: [anel(15, 15, 11, 5.5), '24,9 40,6 62,7 64,24 50,22 40,25 30,21 24,21', '66,5 84,4 102,9 115,20 121,38 108,29 94,24 80,23 66,25'],
   butterfly: ['3,30 58,23 59,30 5,38', '14,1 62,14 59,21 11,9', '62,16 104,14 125,22 106,29 62,30'],
+  gemeas: ['6,36 14,42 40,24 34,16', '38,13 46,27 42,29 34,15', '44,17 78,2 104,2 82,12 48,25', '6,8 14,2 40,20 34,28', '46,17 38,31 34,29 42,15', '48,19 82,32 104,42 78,42 44,27'],
   coronhada: ['24,12 52,10 78,15 78,27 52,34 24,34', '78,17 112,19 112,24 78,26'],
   frag: ['54,12 74,12 82,20 82,32 74,40 54,40 46,32 46,20', '58,5 70,5 70,12 58,12', '70,4 84,6 88,18 84,18 81,9 70,8'],
   morteiro: ['44,40 78,8 88,16 58,42', '36,38 70,38 70,42 36,42', '84,2 94,10 90,15 80,7'],
@@ -23,7 +24,7 @@ const GUNS = {
 const gunParts = id => (GUNS[id] || GUNS.fuzil).map(p => `<polygon points="${p}"/>`).join('');
 export const gunSvg = (id, cls = '') => `<svg class="gun ${cls}" viewBox="0 0 128 44" aria-hidden="true">${gunParts(id)}</svg>`;
 // f: modelo da faca de quem usa (lo.f), para a silhueta certa
-export const knifeId = f => ['faca', 'karambit', 'butterfly'][f] || 'faca';
+export const knifeId = f => ['faca', 'karambit', 'butterfly', 'gemeas'][f] || 'faca';
 export const killIconId = (w, W, f = 0) => (W[w]?.melee ? knifeId(f) : w === 100 ? 'frag' : w === 101 ? 'morteiro' : w === 102 ? 'coronhada' : W[w]?.id || 'fuzil');
 
 // Símbolos de traço único (24 x 24)
@@ -31,6 +32,15 @@ const LINE = {
   cadeado: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   certo: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   mais: '<path d="M12 5v14M5 12h14"/>', menos: '<path d="M5 12h14"/>',
+  duelo: '<path d="M4 4l12 12M20 4L8 16M13.500 18.500l5-5M5.500 13.500l5 5M17 17l3 3M7 17l-3 3"/>',
+  todos: '<circle cx="12" cy="12" r="2.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.800 2.800M16.200 16.200L19 19M19 5l-2.800 2.800M7.800 16.200L5 19"/>',
+  bandeira: '<path d="M6 21V3.500M6 4.500c4-2 7 2 12 0v9c-5 2-8-2-12 0"/>',
+  plaqueta: '<path d="M8 3l4 5 4-5"/><rect x="7" y="8" width="10" height="13" rx="3"/><path d="M10 13h4M10 16.500h4"/>',
+  escada: '<path d="M3 20h5v-5h5v-5h5V5h3M14 4l4-1"/>',
+  virus: '<circle cx="12" cy="12" r="5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.600 5.600l2.900 2.900M15.500 15.500l2.900 2.900M18.400 5.600l-2.900 2.900M8.500 15.500l-2.900 2.900"/>',
+  lamina: '<path d="M4 20l4-4M6.500 13.500l4 4M9 15L18.500 3.500c2 4 1 8-7 13.500"/>',
+  alvo: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  fecha: '<path d="M6 6l12 12M18 6L6 18"/>', seta: '<path d="M9 5l7 7-7 7"/>',
   sala: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   estrela: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z"/>',
   mira: '<circle cx="12" cy="12" r="6"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',

@@ -127,10 +127,11 @@ export function showWeapon(i) {
   }
   for (const o of VM.guns.values()) if (o !== g) o.parent?.remove(o);
   FP.holder.add(g); FP.arma = g;
+  if (FP.par) FP.par.parent?.remove(FP.par); FP.par = g.userData.par || null; if (FP.par) FP.esq.add(FP.par);   // Presas Gêmeas: a segunda lâmina mora na mão esquerda
   const u = g.userData;
   u.muzzle.add(VM.flash); VM.flash.position.set(0, 0, -0.03);
   FP.baseE = u.pistola ? V(...AJUSTE.pistola) : V(...u.pts.fore).add(V(...AJUSTE.apoio)); if (!u.pistola && u.vertical) FP.baseE.y -= 0.01;
-  FP.esq.visible = FP.bracoE.visible = W.id !== 'faca'; E.saque = 0;
+  FP.esq.visible = FP.bracoE.visible = W.id !== 'faca' || !!FP.par; E.saque = 0; E.bateu = -1;
   pente.o && (VM.root.remove(pente.o), pente.o = null);
 }
 
@@ -264,7 +265,12 @@ let VMid = '';
 // ---------- Quadro a quadro
 const QUADRIL = { pistola: [0.125, -0.145, -0.5], revolver: [0.125, -0.15, -0.52], smg: [0.155, -0.178, -0.43], compacta: [0.15, -0.172, -0.43], fuzil: [0.172, -0.203, -0.44], escopeta: [0.162, -0.183, -0.44], faca: [0.155, -0.14, -0.48] };
 // facas: pose de guarda [rx, ry, rz], pose da inspeção [x, y, z] e o golpe de cada uma
-const GUARDA = [[-0.62, 0.42, 0.34], [-0.42, 0.5, 0.3], [-0.5, 0.42, 0.26]], SACA = [0.45, 0.8, 0.85];
+const GUARDA = [[-0.62, 0.42, 0.34], [-0.42, 0.5, 0.3], [-0.5, 0.42, 0.26], [-0.34, 0.3, 0.5]], SACA = [0.45, 0.8, 0.85, 0.8];
+// Presas Gêmeas, inspeção: as lâminas se cruzam e batem, cada mão gira a sua e elas abrem mostrando os dois lados. [t, x, y, z, rx, ry, rz] da direita; a esquerda é o espelho, um tempo depois
+const INSP_GEMEAS = [[0, 0, 0, 0, 0, 0, 0], [0.1, 0.035, 0.0, 0.05, 0.12, -0.25, -0.35], [0.19, -0.075, 0.062, -0.03, 0.05, 0.42, 0.62], [0.27, -0.07, 0.066, -0.03, 0.08, 0.38, 0.56], [0.4, -0.01, 0.06, 0, 0.0, 0.1, 0.0], [0.66, 0.0, 0.066, 0, 0.05, 0.05, 0.05], [0.8, -0.03, 0.055, -0.02, 0.1, 0.95, -0.25], [0.9, -0.028, 0.045, -0.02, 0.06, 0.8, -0.15], [1, 0, 0, 0, 0, 0, 0]];
+const gd = [0, 0, 0, 0, 0, 0], ge = [0, 0, 0, 0, 0, 0], MD = [0, 0, 0, 0, 0, 0], ME = [0, 0, 0, 0, 0, 0];
+// golpe de uma das mãos: corte de fora para dentro (m) e estocada (arma o braço, a; estoca, e). Devolve o deslocamento e o giro da direita
+function golpeGemea(m, a, e, o) { o[0] = -0.17 * m + 0.045 * a - 0.075 * e; o[1] = -0.025 * m + 0.05 * a - 0.005 * e; o[2] = -0.24 * m + 0.09 * a - 0.27 * e; o[3] = 0.12 * m + 0.5 * a - 0.5 * e; o[4] = 0.95 * m + 0.2 * a - 0.12 * e; o[5] = 0.85 * m + 0.35 * a + 0.3 * e; return o; }
 const golpe = k => (k < 0.28 ? Math.sin(k / 0.28 * Math.PI / 2) : Math.cos((k - 0.28) / 0.72 * Math.PI / 2));
 // faca: arma um pouco para trás, corta rápido passando do ponto e volta com um leve balanço (antecipação e continuidade)
 const golpeFaca = k => {
@@ -272,6 +278,7 @@ const golpeFaca = k => {
   if (k < 0.3) { const t = (k - 0.1) / 0.2; return -0.22 + 1.37 * (1 - (1 - t) ** 3); }
   const t = (k - 0.3) / 0.7; return 1.15 * (1 - t * t * (3 - 2 * t)) + Math.sin(t * 15) * 0.05 * (1 - t);
 };
+const livreG = [0, 0, 0, 0, 0, 0];
 const _p = V(), _m = V(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _pu = V(), _co = V(), _eu = new THREE.Matrix4(), UP = V(0, 1, 0);
 // punho preso à mão e cotovelo ancorado fora da tela
 function poeBraco(braco, maoM, punho, cx, cy, cz) {
@@ -316,12 +323,14 @@ export function updateViewmodel(dt, s, time) {
   E.tat = damp(E.tat || 0, s.tatica && W.id !== 'faca' ? E.corre : 0, 9, dt); const tt = E.tat * hip;
   // mirar: a arma chega num arco curto, com um leve giro
   E.arco = Math.sin(clamp(s.ads, 0, 1) * Math.PI);
+  // calma: parado e sem atirar os dedos relaxam; qualquer ação firma a mão na hora
+  { const agindo = s.melee > 0 || s.reload >= 0 || E.fer > 0 || s.switching > 0 || s.inspect >= 0 || nd >= 0 || s.ads > 0.15 || s.sprint || s.escala >= 0; E.quieto = agindo ? 0 : (E.quieto || 0) + dt; E.calma = damp(E.calma || 0, E.quieto > 0.7 ? 1 - Math.min(0.6, s.speed * 0.12) : 0, agindo ? 16 : 2.5, dt); }
   // saque: a arma nova sobe de baixo com um leve estalo
   const sq = s.switching > 0 ? 1 - Math.min(1, s.switching) : 0, baixo = Math.max(sq * sq * sq, E.baixa), estalo = s.switching > 0 ? Math.sin(Math.min(1, s.switching) * Math.PI) * 0.09 : 0;
-  const ml = s.melee > 0 && !s.forte ? (W.id === 'faca' ? golpeFaca(s.melee) : golpe(s.melee)) : 0,
+  const gemeas = u.faca === 3, mlG = s.melee > 0 && !s.forte ? (W.id === 'faca' ? golpeFaca(s.melee) : golpe(s.melee)) : 0, ml = gemeas ? 0 : mlG,
     // golpe forte: arma o braço para trás e para cima, estoca para a frente e volta
-    armaF = s.forte && s.melee > 0 ? suave(faixa(s.melee, 0, 0.4)) * (1 - suave(faixa(s.melee, 0.4, 0.52))) : 0,
-    estoca = s.forte && s.melee > 0 ? suave(faixa(s.melee, 0.4, 0.52)) * (1 - suave(faixa(s.melee, 0.66, 1))) : 0, faca = W.id === 'faca', c = E.corre * hip, b1 = Math.sin(E.bob), b2 = Math.cos(E.bob * 2);
+    armaG = s.forte && s.melee > 0 ? suave(faixa(s.melee, 0, 0.4)) * (1 - suave(faixa(s.melee, 0.4, 0.52))) : 0, armaF = gemeas ? 0 : armaG,
+    estocaG = s.forte && s.melee > 0 ? suave(faixa(s.melee, 0.4, 0.52)) * (1 - suave(faixa(s.melee, 0.66, 1))) : 0, estoca = gemeas ? 0 : estocaG, faca = W.id === 'faca', c = E.corre * hip, b1 = Math.sin(E.bob), b2 = Math.cos(E.bob * 2);
   let rx = krx * (0.2 + 0.8 * hip) - E.sy * 1.1 * hip - c * 0.34 + pose[3] * rk - baixo * 0.95 + estalo + (b2 * 0.008 + 0.0) * E.amp + gran[3] + tt * 1.12 + E.arco * 0.03 + Math.sin(time * 1.15 + 0.6) * 0.004 * hip;
   let ry = kry * (0.15 + 0.85 * hip) + E.sx * 1.5 * hip + c * 0.5 + pose[4] * rk + 0.035 * hip + b1 * (0.012 + 0.05 * c) * E.amp + gran[4] - tt * 0.28;
   rx += noAr * 0.07 * (0.3 + 0.7 * hip);   // subindo: a arma fica para trás; caindo: levanta o cano
@@ -334,31 +343,44 @@ export function updateViewmodel(dt, s, time) {
   rx += armaF * 0.55 - estoca * 0.4; ry += armaF * 0.3 - estoca * 0.25; rz += armaF * 0.7 - estoca * 0.2;
   let gx = 0, gz = 0, mostra = 0;
   if (faca) {
-    if (ml && !E.ml0) {
+    if (mlG && !E.ml0) {
       // combo de três: corte, contragolpe e estocada; parado por mais de 1,2 s, recomeça do primeiro
       E.combo = time - (E.ultGolpe || 0) > 1.2 ? 0 : ((E.combo ?? -1) + 1) % 3; E.ultGolpe = time;
       E.lado = E.combo === 1 ? -1 : 1; E.saque = 1;
       const d = E.combo === 1 ? -1 : 1; M.rz.v += d * 3.4; M.ry.v += d * 2.2; M.z.v -= E.combo === 2 ? 2.6 : 1.2; M.rx.v += 0.8;
-      corteFaca(vmScene, E.combo, corFaca());
+      corteFaca(vmScene, E.combo, corFaca()); if (gemeas && E.combo === 2) corteFaca(vmScene, 1, corFaca());
     }
-    E.ml0 = ml;
-    if (estoca > 0 && !E.es0) { corteFaca(vmScene, 3, corFaca()); M.z.v -= 3.5; M.rx.v -= 1.2; }
-    E.es0 = estoca > 0;
+    E.ml0 = mlG;
+    if (estocaG > 0 && !E.es0) { corteFaca(vmScene, 3, corFaca()); M.z.v -= 3.5; M.rx.v -= 1.2; }
+    E.es0 = estocaG > 0;
     E.saque = Math.min(1, E.saque + dt / SACA[u.faca]);
-    const insp = s.inspect >= 0 && !ml; u.posa(insp ? s.inspect : E.saque, insp ? 'mostra' : 'saca');
+    const insp = s.inspect >= 0 && !mlG; u.posa(insp ? s.inspect : E.saque, insp ? 'mostra' : 'saca');
     const firme = 1 - u.solta, G = GUARDA[u.faca]; mostra = insp ? Math.sin(clamp(s.inspect * 1.02, 0, 1) * Math.PI) ** 0.35 : 0;
     rx += G[0] * firme; ry += G[1] * firme; rz += G[2] * firme;
+    // parado, a lâmina balança de leve entre os dedos, junto com o tamborilar da mão
+    { const q = E.calma || 0, w = (time % 8.4) - 2, r = w > 0 && w < 1.1 ? Math.sin(w / 1.1 * Math.PI) ** 2 * Math.sin(w * 11) : 0; if (firme > 0.99 && q > 0.01) { u.eixo.rotateX((Math.sin(time * 0.9) * 0.02 + r * 0.09) * q); u.eixo2?.rotateX((Math.sin(time * 0.9 + 1.4) * 0.02 + r * 0.07) * q); } rx += Math.sin(time * 0.8) * 0.018 * q; ry += Math.sin(time * 0.55 + 1) * 0.03 * q; rz += Math.sin(time * 0.67 + 2) * 0.035 * q; }
+    if (gemeas) {
+      if (insp) { curva(INSP_GEMEAS, s.inspect, gd); curva(INSP_GEMEAS, Math.max(0, s.inspect - 0.03), ge); if (s.inspect > 0.185 && E.bateu < 0) { E.bateu = 1; M.rz.v += 1.4; M.z.v -= 0.7; } } else { gd.fill(0); ge.fill(0); if (s.inspect < 0) E.bateu = -1; }
+      const cb = E.combo, d = golpeGemea(cb === 1 ? mlG * 0.12 : mlG, armaG, estocaG, MD), e = golpeGemea(cb === 0 ? mlG * 0.12 : mlG * (cb === 2 ? 0.96 : 1), armaG * 0.92, estocaG * 0.97, ME), b0 = mostra;
+      rx -= pose[3]; ry -= pose[4]; rz -= pose[5];
+      for (let i = 0; i < 6; i++) { gd[i] += d[i]; ge[i] += e[i]; }
+      // esquerda: espelho da pose da direita, com o próprio golpe
+      E.gx = -(QUADRIL.faca[0] + 0.03) - ge[0] + b1 * 0.006 * E.amp; E.gy = ge[1]; E.gz = ge[2]; E.grx = rx + ge[3]; E.gry = -(G[1] + ge[4]) + E.sx * 1.5 + b1 * 0.02 * E.amp; E.grz = -(G[2] + ge[5]) + E.sx * 0.9 - lado * 0.09;
+      rx += gd[3]; ry += gd[4]; rz += gd[5]; mostra = 0; E.mostraG = b0;
+    }
     if (u.faca && mostra) { rx -= pose[3]; ry -= pose[4]; rz -= pose[5]; }
     if (ml && u.faca === 1) { ry += ml * (E.lado > 0 ? -0.1 : -0.9); rz += ml * (E.lado > 0 ? 0.5 : -1.5); gx = ml * (E.lado > 0 ? -0.02 : 0.12); }
     if (ml && u.faca === 2) { ry -= ml * 1.1; rx -= ml * 0.35; rz += ml * (E.lado > 0 ? -0.7 : 0.5); gz = -ml * 0.1; }
     if (ml && E.combo === 2) gz -= ml * 0.14;
     // karambit: o indicador fica na argola e solta os outros dedos na manobra; as outras abrem a mão quando a faca sai do punho
     if (u.faca === 1) maoD.pose({ anel: 1 - u.solta, gira: u.solta }); else maoD.pose({ punho: 1 - u.solta * 0.8, aberta: u.solta * 0.8 });
-    if (ml || estoca) for (let i = 0; i < 4; i++) maoD.extra(i, 2, (Math.abs(ml) + estoca) * 7);   // aperta o cabo no golpe
+    maoD.vida(time, (E.calma || 0) * firme, u.faca === 1 ? 1 : 0); if (u.solta > 0.02) maoD.onda((insp ? s.inspect * 4.5 : E.saque * 2.2), 15 * u.solta);   // na manobra os dedos passam a faca de um para o outro
+    if (mlG || estocaG) for (let i = 0; i < 4; i++) maoD.extra(i, 2, (Math.abs(mlG) + estocaG) * 7);   // aperta o cabo no golpe
   } else {
     const puxa = clamp(E.fer / 0.07, 0, 1), dedoFora = Math.max(E.corre * hip, rec ? 0.85 : 0, s.inspect >= 0 ? 1 : 0, s.switching > 0 ? 0.6 : 0);
     maoD.pose({ gatilho: (1 - puxa) * (1 - dedoFora), puxa: puxa * (1 - dedoFora), seguro: dedoFora });
-    for (let i = 1; i < 4; i++) maoD.extra(i, 2, puxa * 5 + Math.sin(time * 0.9 + i * 1.7) * 1.2);   // aperta no coice e "respira" parado
+    for (let i = 1; i < 4; i++) maoD.extra(i, 2, puxa * 6).extra(i, 0, puxa * 2.5);   // aperta no coice
+    maoD.vida(time, (E.calma || 0) * (1 - puxa), 1);   // e respira, tamborilando no punho
   }
   if (E.bomba > 0) E.bomba -= dt;
   if (!faca) { movePecas(u, s, dt); rx += FP.sx + E.k * 0.1 * hip; ry += FP.sy; rz += FP.sz - E.k * 0.14 * (0.3 + hip * 0.7); }
@@ -373,6 +395,7 @@ export function updateViewmodel(dt, s, time) {
   _p.y += noAr * 0.018 * (0.2 + 0.8 * hip);
   _p.y += (b2 * 0.0065 * E.amp + Math.sin(time * 1.5) * 0.0016) * (0.1 + 0.9 * hip) + ky * hip * 0.5 + ch * 0.09 * (0.25 + hip * 0.75) - c * 0.06 + pose[1] * rk - baixo * 0.26 - (s.crouch ? 0.006 : 0) * hip;
   _p.z += kz * (0.55 + 0.45 * hip) + pose[2] * rk - ml * (faca ? 0.26 : 0.2) + c * 0.02;
+  if (gemeas) { _p.x += gd[0] + 0.03 - pose[0] * rk; _p.y += gd[1] - pose[1] * rk; _p.z += gd[2] - pose[2] * rk; }
   if (faca) { _p.x += gx - mostra * 0.055 - estoca * 0.06 + armaF * 0.02; _p.y += mostra * 0.045 + armaF * 0.06 - estoca * 0.02; _p.z += gz + armaF * 0.08 - estoca * 0.24; }
   FP.holder.position.copy(_p);
 
@@ -400,7 +423,8 @@ export function updateViewmodel(dt, s, time) {
   const beira = s.escala >= 0 && nd < 0 ? s.escala : -1; let pl = 0;
   if (nd >= 0) { curva(MAO_GRANADA, nd, livre); pl = faca ? 1 : suave(faixa(nd, 0, 0.09)) * (1 - suave(faixa(nd, 0.62, 0.84))); }
   else if (beira >= 0) { curva(MAO_BEIRA, beira, livre); pl = faca ? 1 : suave(faixa(beira, 0, 0.2)) * (1 - suave(faixa(beira, 0.78, 1))); }
-  maoLivre(livre, pl); FP.esq.visible = FP.bracoE.visible = !faca || pl > 0;
+  if (gemeas) { livreG[0] = E.gx; livreG[1] = _p.y - gd[1] + E.gy + b2 * 0.003 * E.amp; livreG[2] = _p.z - gd[2] + E.gz + 0.015; livreG[3] = E.grx; livreG[4] = E.gry; livreG[5] = E.grz; maoLivre(livreG, 1); pl = nd >= 0 ? suave(faixa(nd, 0, 0.09)) * (1 - suave(faixa(nd, 0.62, 0.9))) : beira >= 0 ? suave(faixa(beira, 0, 0.2)) * (1 - suave(faixa(beira, 0.78, 1))) : 0; FP.par.visible = pl < 0.05; }
+  maoLivre(livre, pl); FP.esq.visible = FP.bracoE.visible = !faca || gemeas || pl > 0;
   const naMao = nd >= 0.06 && nd < ARREMESSO.solta;
   if (naMao || gra.m?.g.visible) {
     const m = granadaNaMao(naMao ? s.nadeK | 0 : gra.k);
@@ -412,7 +436,8 @@ export function updateViewmodel(dt, s, time) {
   // dedos da esquerda: apoio -> abre indo ao pente -> fecha no pente novo -> pinça na alavanca
   if (pl > 0.35) { const ab = nd >= 0 ? suave(faixa(nd, ARREMESSO.solta - 0.02, ARREMESSO.solta + 0.05)) * (1 - suave(faixa(nd, 0.6, 0.78))) : 0; maoE.pose(nd < 0 ? { empurra: 1 } : nd > 0.6 ? { solta: ab, aberta: 1 - ab } : { granada: 1 - ab, solta: ab }); if (nd > 0.2 && nd < 0.27) maoE.extra(4, 2, -14); }
   else if (rec) maoE.pose({ [u.pistola ? 'apoioPistola' : 'apoio']: (1 - mao[0]) * (1 - mao[2]), aberta: 2.2 * mao[0] * (1 - mao[0]) + 0.6 * onda(mao[2], 0, 0.5), pega: mao[0] * mao[0] * (1 - mao[2]), pinca: mao[2] });
-  else maoE.pose({ [u.pistola ? 'apoioPistola' : 'apoio']: 1 }).extra(0, 0, Math.sin(time * 0.8) * 1.5);
+  else if (gemeas) { const q = u.solta2 || 0; maoE.pose({ punho: 1 - q * 0.8, aberta: q * 0.8 }).vida(time, (E.calma || 0) * (1 - q), 0, 1); if (q > 0.02) maoE.onda((s.inspect >= 0 ? s.inspect * 4.5 : E.saque * 2.2) - 0.2, 15 * q); }
+  else maoE.pose({ [u.pistola ? 'apoioPistola' : 'apoio']: 1 }).vida(time, E.calma || 0, 0, 1);
   maoD.passo(dt, faca ? 26 : 30); if (FP.esq.visible) maoE.passo(dt, nd >= 0 ? 34 : 18);
   // pente: preso -> cai -> novo vem na mão -> encaixa
   if (u.pente) {

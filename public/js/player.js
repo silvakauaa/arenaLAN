@@ -30,6 +30,7 @@ function arma(w) {
   return ajustadas.get(k);
 }
 const weapon = () => arma(slot()?.w ?? 0);
+const INSPECIONA = 2.6;   // duração da inspeção, em segundos
 const naFaca = () => slot()?.w === KNIFE;
 const ritmoGolpe = () => (naFaca() ? (W.forte ? MELEE.forteRate : WEAPONS[KNIFE].rate) : MELEE.rate);
 const duraGolpe = () => (W.forte ? 0.72 : 0.42);
@@ -53,7 +54,7 @@ addEventListener('keydown', e => {
     case 'recarregar': reload(); break;
     case 'granada': throwNade(); break;
     case 'coronhada': melee(); break;
-    case 'inspecionar': if (!busy()) { W.inspectStart = t(); if (naFaca()) for (const a of [380, 640, 900, 1300]) setTimeout(() => { if (naFaca() && t() - W.inspectStart < 2.4) AU.facaSfx('gira'); }, a); } break;
+    case 'inspecionar': if (!busy()) { W.inspectStart = t(); if (naFaca()) for (const [a, som] of (me.lo?.f | 0) === 3 ? [[0.19, 'bate'], [0.4, 'gira'], [0.5, 'gira'], [0.6, 'gira'], [0.72, 'gira']] : [[0.16, 'gira'], [0.27, 'gira'], [0.38, 'gira'], [0.54, 'gira']]) setTimeout(() => { if (naFaca() && t() - W.inspectStart < INSPECIONA) AU.facaSfx(som); }, a * INSPECIONA * 1000); } break;
     case 'agachar': onCrouch(); break;
     case 'deitar': onProne(); break;
     case 'pular': puloEm = t(); break;
@@ -464,7 +465,7 @@ export function updatePlayer(dt) {
     reload: W.reloadEnd ? clamp((now - W.reloadStart) / (W.reloadEnd - W.reloadStart), 0, 1) : -1, reloadEmpty: W.reloadEmpty,
     switching: now < W.switchStart + W.switchDur ? Math.max(0.001, (now - W.switchStart) / W.switchDur) : 0,
     baixa: me.mantle, nade: now - W.nadeStart < ARREMESSO.fim ? now - W.nadeStart : -1, nadeK: me.lo.g | 0, escala: me.mantle ? clamp(me.mantle.t, 0, 1) : -1, tatica: me.tac > 0, slide: me.slide > 0, melee: now - W.meleeStart < duraGolpe() ? (now - W.meleeStart) / duraGolpe() : 0, forte: W.forte,
-    inspect: now - W.inspectStart < 2.4 ? (now - W.inspectStart) / 2.4 : -1, land: caiu,
+    inspect: now - W.inspectStart < INSPECIONA ? (now - W.inspectStart) / INSPECIONA : -1, land: caiu,
     strafe: me.vel.x * Math.cos(me.yaw) - me.vel.z * Math.sin(me.yaw), vy: me.vel.y,
     lean: me.lean, crouch: me.ps, scoped: scoped && W.adsK > 0.92, visible: me.alive && !G.killcam,
   }, now);

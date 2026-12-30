@@ -289,6 +289,16 @@ Object.assign(DESENHO, {
     });
   },
 });
+// aços tratados: a arma é pintada no shader (anima 13 a 16); aqui sai a amostra que aparece no menu, sem emenda
+{
+  const P = 6.28318, on = (x, y, a, b, f) => Math.sin(P * (a * x + b * y) + f), ruido = (x, y) => { const u = x + 0.09 * on(x, y, 1, 2, 1), v = y + 0.09 * on(x, y, 2, -1, 4); return 0.5 * on(u, v, 1, 1, 0) + 0.4 * on(u, v, 2, -1, 2) + 0.3 * on(u, v, -1, 3, 5) + 0.18 * on(u, v, 4, 2, 1); };
+  Object.assign(DESENHO, {
+    damasco(g, c) { const [a, b, d] = c.map(rgb); pinta(g, (x, y) => { const l = 0.5 + 0.5 * Math.sin(ruido(x, y) * 17); return junta(junta(a, b, (l - 0.22) / 0.5), d, (l - 0.9) * 6); }); },
+    temperado(g, c) { const [a, b, d] = c.map(rgb); pinta(g, (x, y) => { const n = ruido(x, y); return junta(junta(junta(a, a.map(v => v * 1.6 + 15), n), d, 1 - Math.abs(n + 0.25) * 7), b, (-0.3 - n) * 6); }); },
+    degrade(g, c) { const [a, b, d] = c.map(rgb); pinta(g, x => { const k = 0.5 - 0.5 * Math.cos(P * x); return k < 0.5 ? junta(a, b, k * 2) : junta(b, d, k * 2 - 1); }); },
+    turvo(g, c) { const [a, b, d] = c.map(rgb); pinta(g, (x, y) => { const n = ruido(x, y), m = ruido(y, x); return junta(junta(a, b, (n + 0.3) * 0.9), d, 1 - Math.abs(n - 0.35 * m) * 9); }); },
+  });
+}
 const cache = new Map();
 export function estampa(def) {
   const cols = def.cols?.length ? def.cols : [def.main ?? def.color ?? 0xffffff];
@@ -307,7 +317,7 @@ export function estampa(def) {
 // ---------- Material pintado
 export const TEMPO = { value: 0 };
 const V4 = (c, e = 0) => { const k = new THREE.Color(c); return new THREE.Vector4(k.r, k.g, k.b, e); };
-const ANIMA = { chamas: 1, raios: 2, circuito: 3, neon: 3, lava: 4, rachado: 4, marajoara: 3, galaxia: 5, holografico: 6, escamas: 7, cristal: 8, plasma: 9, aurora: 10, ouroliquido: 11, glitch: 12 };
+const ANIMA = { chamas: 1, raios: 2, circuito: 3, neon: 3, lava: 4, rachado: 4, marajoara: 3, galaxia: 5, holografico: 6, escamas: 7, cristal: 8, plasma: 9, aurora: 10, ouroliquido: 11, glitch: 12, damasco: 13, temperado: 14, degrade: 15, turvo: 16 };
 // def: estampa da zona 0 ({ pat, cols, brilho, metal, anim }); paleta: [[cor, aspereza, metal, emissivo], ...] das zonas 1 em diante
 // vfx (só armas e facas): 0 nada | 1 aro de energia e faixa de luz correndo | 2 mais forte | 3 e faíscas no metal.
 // Pinturas de coleção trazem o nível; as outras épicas/lendárias animadas ganham 1 ou 2. Tudo no mesmo programa de shader.
@@ -358,6 +368,22 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
             float n = snoise(q * 0.4 + vec3(0.0, tempo * 0.12, 0.0)); n = snoise(q * 0.45 + n * 0.9 + vec3(tempo * 0.07, 0.0, 0.0));
             float f = pow(max(0.0, 0.5 + 0.5 * sin(n * 8.0 + tempo * 0.6)), 8.0);
             tE = mix(mix(base, cB, n * 0.5 + 0.5), cC, f); bri = f * 1.6;
+          } else if (anima > 12.5) {   // aços tratados: parados, só o metal responde à luz
+            float v = pow(1.0 - saturate(dot(nV, oV)), 2.0);
+            if (anima < 13.5) {   // damasco: camadas dobradas na forja, em curvas de nível
+              float n = snoise(q * vec3(0.5, 0.36, 0.36)) + 0.45 * snoise(q * 1.05 + 4.0), l = 0.5 + 0.5 * sin(n * 21.0 + q.y * 1.4);
+              tE = mix(base, cB, smoothstep(0.22, 0.72, l)); tE = mix(tE, cC, smoothstep(0.9, 1.0, l) * 0.65);
+            } else if (anima < 14.5) {   // têmpera: manchas de azul, ouro e roxo, como aço que esfriou de repente
+              float n = snoise(q * 0.42) + 0.5 * snoise(q * 0.95 + 7.0) + 0.22 * snoise(q * 2.4), g = snoise(q * 0.3 + 21.0);
+              tE = mix(base, base * 1.9 + 0.06, smoothstep(0.1, 0.7, n)); tE = mix(tE, cC, smoothstep(0.12, 0.0, abs(n + 0.18)) * 0.9); tE = mix(tE, cB, smoothstep(-0.2, -0.42, n)); tE = mix(tE, vec3(0.75, 0.8, 0.86), smoothstep(0.55, 0.8, g) * 0.55);
+            } else if (anima < 15.5) {   // degradê anodizado ao longo da peça
+              float k = 0.5 + 0.5 * sin(q.z * 0.3 + q.y * 0.4 + 0.25 * snoise(q * 0.25));
+              tE = k < 0.5 ? mix(base, cB, smoothstep(0.0, 0.5, k)) : mix(cB, cC, smoothstep(0.5, 1.0, k)); tE *= 0.94 + 0.1 * snoise(vec3(q.x * 3.0, q.y * 3.0, q.z * 0.4));
+            } else {   // turvo: tinta que se mistura dentro do vidro
+              float a = snoise(q * 0.32), b = snoise(q * 0.4 + a * 1.5 + 3.0), n = snoise(q * 0.5 + vec3(b, a, b) * 1.3);
+              tE = mix(base, cB, smoothstep(-0.15, 0.75, n)); float f = smoothstep(0.17, 0.0, abs(n - 0.32 * b)); tE = mix(tE, cC, f * 0.75); bri = f * 0.8 + 0.15;
+            }
+            tE = mix(tE, tE.brg * 0.6 + cC * 0.5, v * 0.35);   // a cor muda no ângulo rasante
           } else {
             float pulo = floor(tempo * 7.0), lin = floor(q.y * 5.0), s1 = step(0.15, snoise(vec3(floor(q.x * 1.6 + snoise(vec3(lin, pulo, 0.0)) * 2.0), lin, pulo * 0.35)));
             float s2 = step(0.45, snoise(vec3(lin * 1.7, floor(q.z * 1.5), pulo * 0.5 + 9.0)));
