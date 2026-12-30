@@ -2,12 +2,14 @@
 // O servidor é autoritativo: decide acertos (com lag compensation), dano, explosões, placar, modos e bots.
 'use strict';
 const http = require('node:http');
+const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const dgram = require('node:dgram');
-const { execFile, exec } = require('node:child_process');
+const zlib = require('node:zlib');
+const { execFile, exec, spawn: abreProcesso } = require('node:child_process');
 
 /*INLINE*/ const M = require('./public/shared/map.js');
 /*INLINE*/ const WP = require('./public/shared/weapons.js');
@@ -76,7 +78,7 @@ const THREE_BUILD = path.join(__dirname, 'node_modules', 'three', 'build');
 const THREE_ADDONS = path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
                 '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
-                '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.txt': 'text/plain; charset=utf-8' };
+                '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.txt': 'text/plain; charset=utf-8', '.esc': 'application/octet-stream' };
 const cache = new Map();
 function diskPath(route) {
   let base = PUB, rel = route;
@@ -103,19 +105,91 @@ function serveStatic(req, res) {
   try { route = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { res.writeHead(400); return res.end(); }
   if (route === '/api/servidores') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
+    if (deFora(req)) return res.end('[]');   // quem vem pela internet não vê a rede de casa
     return res.end(JSON.stringify(lanServers().map(x => ({ ...x, codigo: SALA.codigoSala(x.host, x.porta) }))));
   }
   // código da sala: o amigo digita no menu dele e o jogo conecta aqui (CORS aberto: a página dele vem do próprio localhost)
   if (route === '/api/sala') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
-    return res.end(JSON.stringify(infoSala()));
+    const i = infoSala(); if (deFora(req)) { i.nome = 'Sala do amigo'; i.codigos = []; }   // nem o IP, nem o nome do PC
+    return res.end(JSON.stringify(i));
   }
+  if (route === '/api/internet') return apiInternet(req, res);
   const data = loadFile(route);
   if (!data) { res.writeHead(404); return res.end('404'); }
   const ext = path.extname(route === '/' ? '/index.html' : route);
-  res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-  res.end(data);
+  // etiqueta por conteúdo: na segunda visita só vem o que mudou. Pela internet, texto e modelos vão comprimidos.
+  let e = etiquetas.get(route);
+  if (!e || (e.data !== data && !(e.tam === data.length && e.hash === resumo(data)))) etiquetas.set(route, e = { data, tam: data.length, hash: resumo(data), gz: null });
+  const h = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': deFora(req) && route.startsWith('/assets/') ? 'public, max-age=3600' : 'no-cache', ETag: `"${e.hash}"`, Vary: 'Accept-Encoding' };
+  if (String(req.headers['if-none-match'] || '').includes(e.hash)) { res.writeHead(304, h); return res.end(); }
+  if (deFora(req) && /gzip/.test(req.headers['accept-encoding'] || '') && /^\.(html|js|css|json|svg|glb|esc|txt)$/.test(ext)) { e.gz ??= zlib.gzipSync(data, { level: 6 }); h['Content-Encoding'] = 'gzip'; res.writeHead(200, h); return res.end(e.gz); }
+  res.writeHead(200, h); res.end(data);
 }
+const etiquetas = new Map(), resumo = d => crypto.createHash('sha1').update(d).digest('hex').slice(0, 20);
+
+// ---------- Jogar pela internet, sem mesma rede, VPN nem porta aberta no roteador
+// Um túnel rápido do cloudflared (programa oficial da Cloudflare) dá um endereço https://….trycloudflare.com que chega neste servidor.
+// Só quem abriu o jogo neste PC liga e desliga; o endereço muda a cada vez e morre quando o jogo fecha.
+const doTunel = req => !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray']);
+const deFora = req => doTunel(req) || /\.trycloudflare\.com$/i.test(String(req.headers.host || ''));
+const ehLocal = req => !deFora(req) && /^(::1|(::ffff:)?127\.\d+\.\d+\.\d+)$/.test(req.socket.remoteAddress || '') && /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host || '');
+const net = { estado: 'desligado', url: '', erro: '', pct: 0 }; let tunel = null, vezNet = 0;
+const CF_DIR = path.join(process.env.LOCALAPPDATA || process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'ArenaLAN'), CF_BASE = 'https://github.com/cloudflare/cloudflared/releases/latest/download/';
+function apiInternet(req, res) {
+  const responde = (c, o) => { res.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+  if (!ehLocal(req)) return responde(403, { erro: 'Só no PC que abriu o jogo.' });
+  if (req.method === 'POST') {
+    if (req.headers['x-arena'] !== '1') return responde(403, { erro: 'Pedido recusado.' });   // outro site aberto no navegador não consegue mandar este cabeçalho
+    if (new URL(req.url, 'http://localhost').searchParams.get('v') === '0') desligaNet(); else if (net.estado === 'desligado' || net.estado === 'erro') ligaNet();
+  }
+  responde(200, net);
+}
+function desligaNet() { vezNet++; const t = tunel; tunel = null; try { t?.kill(); } catch { /* */ } Object.assign(net, { estado: 'desligado', url: '', erro: '', pct: 0 }); }
+const roda = (cmd, a, o = {}) => new Promise((ok, nao) => execFile(cmd, a, { windowsHide: true, timeout: 60000, ...o }, (e, out) => (e ? nao(e) : ok(String(out)))));
+async function assinado(arq) {   // Windows: só executa se a assinatura digital for válida e da própria Cloudflare
+  if (process.platform !== 'win32') return true;
+  const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), env = { ...process.env, ARENA_ARQ: arq }; delete env.PSModulePath;
+  const r = await roda(ps, ['-NoProfile', '-NonInteractive', '-Command', '$s = Get-AuthenticodeSignature -LiteralPath $env:ARENA_ARQ; "$($s.Status)|$($s.SignerCertificate.Subject)"'], { env });
+  return /^Valid\|.*\bCN="?Cloudflare, Inc\."?/.test(r.trim());
+}
+async function pegaCloudflared(vez) {
+  const win = process.platform === 'win32', arq = path.join(CF_DIR, win ? 'cloudflared.exe' : 'cloudflared');
+  if (fs.existsSync(arq)) { if (await assinado(arq)) return arq; fs.rmSync(arq, { force: true }); }
+  if (!win) { try { await roda('cloudflared', ['--version']); return 'cloudflared'; } catch { /* não instalado */ } }
+  const arqs = { win32: { x64: 'windows-amd64.exe', ia32: 'windows-386.exe', arm64: 'windows-amd64.exe' }, linux: { x64: 'linux-amd64', arm64: 'linux-arm64', arm: 'linux-arm' } }, nome = arqs[process.platform]?.[process.arch];
+  if (!nome) throw new Error('Instale o cloudflared (no Mac: brew install cloudflared) e tente de novo.');
+  net.estado = 'baixando'; const r = await fetch(CF_BASE + 'cloudflared-' + nome); if (!r.ok) throw new Error(`Não deu para baixar o programa da Cloudflare (${r.status}).`);
+  const total = Number(r.headers.get('content-length')) || 6e7, partes = []; let n = 0;
+  for await (const p of r.body) { if (vez !== vezNet) throw new Error('cancelado'); partes.push(p); n += p.length; net.pct = Math.min(99, Math.round(n / total * 100)); if (n > 2e8) throw new Error('O arquivo baixado é grande demais.'); }
+  fs.mkdirSync(CF_DIR, { recursive: true }); const tmp = path.join(CF_DIR, win ? 'baixando.exe' : 'baixando'); fs.writeFileSync(tmp, Buffer.concat(partes), { mode: 0o755 });
+  if (!await assinado(tmp)) { fs.rmSync(tmp, { force: true }); throw new Error('O programa baixado não tem a assinatura da Cloudflare, então não foi aberto.'); }
+  fs.renameSync(tmp, arq); return arq;
+}
+async function ligaNet() {
+  const vez = ++vezNet; Object.assign(net, { estado: 'abrindo', url: '', erro: '', pct: 0 });
+  try {
+    const exe = await pegaCloudflared(vez); if (vez !== vezNet) return; net.estado = 'abrindo';
+    fs.mkdirSync(CF_DIR, { recursive: true }); const conf = path.join(CF_DIR, 'tunel.yml'); fs.writeFileSync(conf, '# vazio de propósito: o túnel do jogo não usa a configuração de outros túneis\n');
+    const t = tunel = abreProcesso(exe, ['tunnel', '--config', conf, '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    let url = '', ligado = false, txt = '';
+    t.stderr.on('data', d => { txt = (txt + d).slice(-6000); url ||= (txt.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/) || [''])[0]; ligado ||= /Registered tunnel connection/.test(txt); });
+    t.on('error', e => { if (tunel === t) { tunel = null; Object.assign(net, { estado: 'erro', erro: `O túnel não abriu: ${e.message}` }); } });
+    t.on('exit', () => { if (tunel === t) { tunel = null; Object.assign(net, { estado: 'erro', url: '', erro: 'O túnel fechou. A internet caiu ou a Cloudflare recusou; tente de novo.' }); } });
+    for (let i = 0; i < 90 && !(url && ligado); i++) { await new Promise(r => setTimeout(r, 500)); if (vez !== vezNet || tunel !== t) return; }
+    if (!url || !ligado) { tunel = null; t.kill(); throw new Error('A Cloudflare não respondeu. A rede pode estar bloqueando o túnel; tente de novo ou use o 4G do celular.'); }
+    // nem todo túnel criado fica acessível: só mostra o link depois que a borda da Cloudflare chega de verdade neste servidor.
+    // Pergunta direto à borda, para o Windows não guardar um "não existe" do nome recém-criado.
+    const host = new URL(url).hostname, chega = () => new Promise(ok => { const q = https.get({ host: 'trycloudflare.com', servername: host, path: '/api/sala', headers: { host }, timeout: 5000 }, r => { r.resume(); ok(r.statusCode === 200); }); q.on('timeout', () => q.destroy()); q.on('error', () => ok(false)); });
+    let foi = false;
+    for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 2000)); if (vez !== vezNet || tunel !== t) return; if (foi = await chega()) break; }
+    if (vez !== vezNet || tunel !== t) return;
+    if (!foi) { tunel = null; t.kill(); throw new Error('A Cloudflare criou o link, mas ele não está abrindo agora. Use o convite direto ou tente mais tarde.'); }
+    Object.assign(net, { estado: 'ligado', url }); console.log(`\n  Amigos pela INTERNET: ${url}\n`);
+  } catch (e) { if (vez === vezNet) Object.assign(net, { estado: 'erro', erro: e.message === 'fetch failed' ? 'Sem internet para abrir o túnel.' : e.message }); }
+}
+process.on('exit', () => { try { tunel?.kill(); } catch { /* */ } });
+for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, () => process.exit(0));
 
 // ---------- WebSocket mínimo (RFC 6455)
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -131,7 +205,7 @@ class Conn {
   constructor(socket) {
     this.s = socket; this.buf = Buffer.alloc(0); this.frag = []; this.open = true;
     this.onmsg = null; this.onclose = null;
-    this.lastRx = Date.now(); this.rtt = 0;
+    this.lastRx = Date.now(); this.rtt = 0; this.soma = 0;
     socket.setNoDelay(true);
     socket.on('data', c => this.data(c));
     socket.on('close', () => this.closed());
@@ -162,8 +236,9 @@ class Conn {
         continue;
       }
       if (op === 1 || op === 0) {
-        this.frag.push(payload);
+        this.frag.push(payload); this.soma += len; if (this.soma > 1 << 20) return this.s.destroy();   // mensagem em pedaços também tem limite
         if (fin) {
+          this.soma = 0;
           const text = Buffer.concat(this.frag).toString('utf8'); this.frag = [];
           let msg; try { msg = JSON.parse(text); } catch { continue; }
           try { this.onmsg?.(msg); } catch (e) { console.error('Erro ao tratar mensagem:', e); }
@@ -300,7 +375,7 @@ function contaInfectados() {
   if (state === 'play' && players.size > 1 && teamScore[1] === 0 && now() - inicioPartida > 3) endMatch();
 }
 // Lobby da sala: quem está, time escolhido e quem marcou "pronto". Com 2+ pessoas e todas prontas, começa uma partida nova.
-const lobby = () => ({ l: [...players.values()].filter(p => !p.bot).map(p => [p.id, p.name, p.querTime || 0, p.pronto ? 1 : 0, p.team, p.lo.cd, p.lo.tt]) });
+const lobby = () => ({ l: [...players.values()].filter(p => !p.bot).map(p => [p.id, p.name, p.querTime || 0, p.pronto ? 1 : 0, p.team, p.lo.cd, p.lo.tt, p.lo.sk, p.lo.cm, p.lo.p]) });
 function confereProntos() {
   const h = [...players.values()].filter(p => !p.bot);
   if (h.length < 2 || !h.every(p => p.pronto)) return;
@@ -1273,7 +1348,7 @@ function snapshot(t) {
   for (const q of players.values()) {
     const flagsBits = (perkId(q) === 'silencioso' ? 1 : 0) | (t - q.firedAt < 1.5 ? 2 : 0) | (q.sprint ? 4 : 0) | (q.alive && t < q.safeUntil ? 8 : 0) | (q.alive && q.guns[q.cur]?.reloadEnd > t ? 16 : 0);   // 8: protegido ao renascer; 16: recarregando
     p.push([q.id, q.name, q.color, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw), r2(q.pitch), q.alive ? 1 : 0, q.guns[q.cur]?.w ?? q.lo.p,
-            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm, q.conn ? q.conn.rtt : 0,
+            q.k, q.d, q.bot ? 1 : 0, Math.ceil(q.hp), q.team, q.ps, r2(q.lean), q.score, flagsBits, q.lo.sk, q.lo.cm, q.conn ? Math.max(q.conn.rtt | 0, q.conn.longe | 0) : 0,
             mode === 'gg' ? q.step : 0, attOf(q).reduce((n, i, k) => n + i * 10 ** k, 0),   // 22: passo na Corrida Armada; 23: acessórios (mira + 10·cano + 100·pente)
             q.lo.f, q.lo.fm, q.lo.cd, q.lo.tt]);   // 24: modelo da faca; 25: pintura da faca; 26: cartão; 27: título
   }
@@ -1306,10 +1381,10 @@ function handleConn(rawConn) {
     closed: () => rawConn.closed(),
     send: o => { const s = typeof o === 'string' ? o : JSON.stringify(o); setTimeout(() => rawConn.send(s), LAG_MS); },
   } : rawConn;
-  let me = null;
+  let me = null; setTimeout(() => { if (!me && rawConn.open) { try { rawConn.s?.destroy(); } catch { /* */ } } }, 20000).unref();   // conectou e não entrou: libera a vaga
   const onmsg = m => {
     if (!m || typeof m.t !== 'string') return;
-    if (m.t === 'pi') { conn.send({ t: 'po', c: m.c }); return; }
+    if (m.t === 'pi') { conn.longe = Math.max(0, Math.min(999, m.p | 0)); conn.send({ t: 'po', c: m.c }); return; }
     if (m.t === 'join' && !me) {
       if (m.v !== PROTO) { conn.send({ t: 'err', m: 'Versão do jogo diferente da do servidor. Recarregue a página (Ctrl+F5).' }); return; }
       const name = cleanName(m.name, 16) || 'Jogador';
@@ -1354,6 +1429,7 @@ function handleConn(rawConn) {
       case 'pronto': me.pronto = !!m.v; broadcast({ t: 'lob', ...lobby() }); confereProntos(); break;
       case 'sala': escolhePartida(me, m); break;
       case 'gr': onGrenade(me, m); break;
+      case 'gp': if (me.alive && me.nadeCount > 0 && now() - (me.armouEm || 0) > 0.4) { me.armouEm = now(); broadcast({ t: 'np', i: me.id }, me); } break;   // armou o braço: só animação
       case 'ks': useStreak(me, String(m.i), m); break;
       case 'rs': if (!me.alive) me.respawnAt = Math.min(me.respawnAt, Math.max(now(), me.diedAt + QUICK_RESPAWN)); break;   // pulou a repetição
       case 'lo': {
@@ -1457,11 +1533,12 @@ function broadcastAddrs() {
 
 // ---------- Servidor HTTP + upgrade para WebSocket
 const server = http.createServer(serveStatic);
-const conns = new Set();
+const conns = new Set(), MAX_CONEXOES = 40;
 setInterval(() => { for (const c of conns) { c.heartbeat(); if (!c.open) conns.delete(c); } }, PING_MS);
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
   if (!key || (req.headers.upgrade || '').toLowerCase() !== 'websocket') return socket.destroy();
+  if (conns.size >= MAX_CONEXOES) return socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
   const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
                `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
@@ -1470,7 +1547,7 @@ server.on('upgrade', (req, socket) => {
   handleConn(c);
 });
 
-const PRONTOS = SKINS.map((s, i) => (s.anime ? i : -1)).filter(i => i >= 0);   // bots só usam os personagens modelados por artistas
+const PRONTOS = SKINS.map((s, i) => (s.anime || s.casa ? i : -1)).filter(i => i >= 0);   // bots só usam os personagens modelados por artistas
 function botLoadout(i) {
   const E = ESTILOS[NOMES_ESTILO[i % NOMES_ESTILO.length]], pref = PRIMARIES.filter(k => E.armas.includes(WEAPONS[k].id));
   return { p: Math.random() < 0.8 && pref.length ? pick(pref) : pick(PRIMARIES), s: pick(SECONDARIES), g: Math.random() < 0.8 ? 0 : 1, k: i % PERKS.length, sk: PRONTOS[(i * 5) % PRONTOS.length], cm: (i * 7) % CAMOS.length,
@@ -1566,6 +1643,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  Modos: ${modeList.map(m => MODES[m].name).join(' → ')}  |  Mapas: ${mapList.join(', ')}\n`);
   console.log(`  Neste PC:      http://localhost:${PORT}`);
   for (const ip of lanIps()) console.log(`  Amigos na LAN: http://${ip}:${PORT}   (código da sala: ${SALA.mostraCodigo(SALA.codigoSala(ip, PORT))})`);
+  console.log('  Pela internet: no menu do jogo, clique em "Jogar pela internet" e mande o link.');
   console.log('\n  Amigo não conecta? 1) Os dois na mesma rede (mesmo Wi-Fi ou cabo, sem "rede de convidados").');
   console.log('  2) Na primeira vez o Windows pergunta sobre o Firewall: marque "Redes privadas" e clique em Permitir.');
   console.log('  3) Se já negou: Painel de Controle > Firewall do Windows > Permitir um aplicativo > marque ArenaLAN.');

@@ -1,4 +1,5 @@
 // Efeitos visuais: partículas (1 draw call por sistema), marcas de bala, tracers, cápsulas, explosões, fumaça e granadas.
+import { geoGranada, matGranada } from './granada.js';
 import * as THREE from 'three';
 import { scene, camera, renderer } from './world.js';
 import { preset } from './settings.js';
@@ -346,11 +347,11 @@ function updateSmokes(dt) {
 }
 
 // ---------- Granadas em voo (simulação igual à do servidor)
-const nadeGeo = new THREE.SphereGeometry(0.07, 10, 8);
-const nadeMats = [new THREE.MeshStandardMaterial({ color: 0x3d4a32, roughness: 0.6 }), new THREE.MeshStandardMaterial({ color: 0x8a8f94, roughness: 0.5, metalness: 0.4 })];
+const nadeGeo = k => geoGranada('corpo', k === 1 ? 1 : 0);
+const nadeMats = [matGranada, matGranada];
 const nades = new Map();
 export function nadeThrown(m) {
-  const mesh = new THREE.Mesh(nadeGeo, nadeMats[m.k] || nadeMats[0]); mesh.castShadow = true;
+  const mesh = new THREE.Mesh(nadeGeo(m.k), matGranada); mesh.castShadow = true; mesh.scale.setScalar(1.75);
   scene.add(mesh);
   nades.set(m.id, { mesh, k: m.k, g: { x: m.o[0], y: m.o[1], z: m.o[2], vx: m.v[0], vy: m.v[1], vz: m.v[2] }, by: m.by, t: 0, fuse: m.f });
 }
@@ -369,7 +370,7 @@ function updateNades(dt) {
 // "extra"): sem isto a placa de vídeo só compila os shaders no primeiro tiro e o jogo trava por ~0,2 s.
 export function warmup(draw, extra = []) {
   const at = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(3).add(camera.position);
-  const temp = [...nadeMats.map(m => new THREE.Mesh(nadeGeo, m)),
+  const temp = [...nadeMats.map((m, k) => new THREE.Mesh(nadeGeo(k), m)),
                 new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, fog: true }))];
   for (const o of temp) { o.position.copy(at); scene.add(o); }
   const objs = [tracers[0].m, shells[0].m, cacoMesh, ...temp, ...extra].map(o => [o, o.visible, o.frustumCulled]);

@@ -3,7 +3,8 @@
 FPS tático original para jogar em rede local (LAN) pelo navegador — ou como um único `ArenaLAN.exe` no Windows.
 
 - **Modos:** Mata-mata em equipe, Corrida Armada, Dominação, Todos contra todos e Confirmação (em rotação, com votação).
-- **Mapas:** Cais da Garoupa, Feira do Caju e Laje das Pipas (pequeno, para 4 a 8 jogadores).
+- **Mapas:** Cais da Garoupa, Feira do Caju, Laje das Pipas, Pátio dos Contêineres e Ladeira do Pelô.
+- **Pela internet:** convite direto entre os PCs (WebRTC) ou link temporário da Cloudflare, sem VPN nem porta no roteador.
 - **Armas:** 11 com funções diferentes (8 primárias, 2 pistolas e faca), granadas de fragmentação e fumaça.
 - **Acessórios:** mira, cano e carregador, cada um com uma vantagem e uma desvantagem.
 - **Movimento:** correr, corrida tática, agachar, deslizar, deitar, escalar bordas e inclinar.
@@ -19,9 +20,15 @@ no Chrome/Edge o endereço "Amigos na LAN" que aparece na janela do servidor.
 **Pelo código:**
 
 ```bash
+git clone https://github.com/silvakauaa/arenaLAN.git
+cd arenaLAN
 npm install
 npm start            # servidor em http://localhost:3000
 ```
+
+**Com amigos fora da sua rede:** no menu, clique em **Jogar pela internet**, mande o convite, receba a resposta do amigo e cole no
+mesmo campo. Os dois precisam do jogo aberto. Para quem não tem o jogo, use **Criar um link** (depende do serviço grátis da Cloudflare,
+sem garantia). Passo a passo em [LEIA-ME.txt](LEIA-ME.txt).
 
 Argumentos opcionais: `node server.js <porta> <bots> <facil|normal|dificil> --modo=gg --mapa=vila --tempo=300 --tick=30`.
 Modos: `tdm`, `gg` (Corrida Armada), `dom`, `ffa` e `kc`. A dificuldade também aceita `--dificuldade=facil`.
@@ -41,6 +48,8 @@ Todo arquivo de `public/` é embutido automaticamente.
 npm test             # sobe servidores de verdade em portas livres e joga com clientes simulados
 ```
 
+Os personagens da Linha da Casa são gerados por `node ferramentas/esculpe.mjs` (antes: `npm i --no-save meshoptimizer`).
+
 Precisa do Node 22 ou mais novo (usa o `WebSocket` nativo).
 
 ## Estrutura
@@ -57,5 +66,5 @@ Precisa do Node 22 ou mais novo (usa o `WebSocket` nativo).
 
 ## Créditos e licenças
 
-Código original. Assets de terceiros em domínio público (CC0): Quaternius (soldado, animações e armas) e Poly Haven (texturas).
+Código original. Assets de terceiros em domínio público (CC0): Quaternius (esqueleto e animações), Polygonal Mind, VRoid e Kenney. Mãos: WebXR Input Profiles (MIT, © 2019 Amazon).
 Bibliotecas: three.js (MIT). Detalhes em [CREDITOS.txt](CREDITOS.txt).

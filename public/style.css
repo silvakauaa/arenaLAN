@@ -1028,3 +1028,21 @@ html.toque #bottomRight #armas, html.toque #bottomRight #wName { display: none; 
 html.toque #hpBox { transform: scale(.75); transform-origin: bottom left; }
 html.toque #hint { display: none !important; }
 #toque .b-menu { top: auto; bottom: 8px; }
+
+/* ---------- Pela internet + leitura do topo sobre o céu do lobby */
+#rooms .net { margin-top: .7rem; font-size: 1rem; }
+#rooms .net button { font-size: 1.05rem; font-weight: 800; padding: .5rem .85rem; border-radius: .25rem; background: var(--chapaM2); color: var(--giz); transform: var(--inclina); transition: background .15s, color .15s; }
+#rooms .net button:hover { background: var(--giz); color: #161a2b; }
+#rooms .net .direto { width: 100%; display: flex; align-items: center; justify-content: center; gap: .5rem; background: linear-gradient(90deg, #ff4d5a, #ff8a3c); color: #fff; }
+#rooms .net .direto:hover { background: linear-gradient(90deg, #ff6a74, #ffa25c); color: #fff; }
+#rooms .net small { display: block; margin-top: .4rem; color: var(--nevoa); font-size: .9rem; line-height: 1.3; }
+#rooms .net.on { padding: .7rem .8rem; background: rgba(82, 224, 150, .1); box-shadow: inset 0 0 0 1px rgba(82, 224, 150, .35); }
+#rooms .net.on p { display: flex; align-items: center; gap: .5rem; color: #7df0b4; font-weight: 800; }
+#rooms .net.on p i { width: .6rem; height: .6rem; border-radius: 50%; background: #52e096; box-shadow: 0 0 .8rem #52e096; }
+#rooms .net.on b { display: block; margin: .3rem 0 .5rem; font-size: 1.05rem; overflow-wrap: anywhere; user-select: all; }
+#rooms .net.on div { display: flex; gap: .5rem; }
+#rooms .entra input { letter-spacing: .02em; text-transform: none; }
+#menu::after { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: 11rem; pointer-events: none; background: linear-gradient(rgba(12, 13, 28, .86), rgba(12, 13, 28, .5) 45%, transparent); }
+#tabs button { color: #dfe3f3; text-shadow: 0 .1rem .4rem rgba(8, 9, 20, .7); }
+#rooms .net .liga { width: 100%; margin-top: .4rem; font-size: .92rem; font-weight: 700; padding: .4rem .6rem; }
+#rooms .net textarea { width: 100%; margin: .4rem 0; padding: .4rem .5rem; resize: none; font: 600 .8rem/1.25 ui-monospace, monospace; word-break: break-all; color: var(--giz); background: #10131f; border: 1px solid var(--plastico2); border-radius: .25rem; user-select: all; }

@@ -6,7 +6,7 @@ import { camera, post } from './world.js';
 import { send, renderTime } from './net.js';
 import { POSTURES, GRAVITY, move, free, findMantle, groundMaterial, rayWorldHit, rayWorld, rayBox, playerBoxes } from '../shared/map.js';
 import { WEAPONS, CAMOS, GRENADES, GRENADE_SPEED, MELEE, PERKS, KNIFE, reloadTime, tuned, isQuiet } from '../shared/weapons.js';
-import { buildViewmodels, showWeapon, muzzleFlash, updateViewmodel, vmKick, muzzleWorld, portWorld, setFirstPersonLook } from './viewmodel.js';
+import { buildViewmodels, showWeapon, muzzleFlash, updateViewmodel, vmKick, muzzleWorld, portWorld, setFirstPersonLook, ARREMESSO, VM } from './viewmodel.js';
 import * as FX from './fx.js';
 import * as AU from './audio.js';
 import { atinge } from './characters.js';
@@ -18,7 +18,7 @@ export const toque = { f: 0, s: 0 };   // joystick do celular (analógico, -1 a 
 export const W = {
   slots: [], cur: 0, nextShot: 0, reloadStart: 0, reloadEnd: 0, reloadSlot: -1, reloadEmpty: false, reloadSfx: 0,
   switchStart: -9, switchDur: 0.4, inspectStart: -9, trigger: false, aimHeld: false, adsK: 0, burst: 0, lastFire: -9,
-  recP: 0, recY: 0, resP: 0, resY: 0, rola: 0, zoomTiro: 0, shake: 0, clique: -9, rajada: 0, nades: 0, nadeAt: 0, meleeStart: -9, meleeHit: false, avail: new Set(), semiReady: true,
+  recP: 0, recY: 0, resP: 0, resY: 0, rola: 0, zoomTiro: 0, shake: 0, clique: -9, rajada: 0, nades: 0, nadeAt: 0, nadeStart: -9, pinoOk: true, meleeStart: -9, meleeHit: false, avail: new Set(), semiReady: true,
   breath: 4, sprintBlock: 0, lookDX: 0, lookDY: 0, hitAt: -9,
 };
 const slot = () => W.slots[W.cur];
@@ -134,10 +134,11 @@ function onProne() {
 }
 
 // ---------- Armas
-const busy = () => W.reloadEnd > 0 || t() < W.switchStart + W.switchDur || W.nadeAt > 0 || !!me.mantle || t() < W.meleeStart + ritmoGolpe();
+const jogando = () => W.nadeAt > 0 || t() < W.nadeStart + ARREMESSO.arma;   // braço ocupado com a granada
+const busy = () => W.reloadEnd > 0 || t() < W.switchStart + W.switchDur || jogando() || !!me.mantle || t() < W.meleeStart + ritmoGolpe();
 function reload() {
   const s = slot();
-  if (!s || !me.alive || W.reloadEnd || s.res <= 0 || s.mag >= arma(s.w).mag || W.nadeAt || t() < W.meleeStart + ritmoGolpe()) return;
+  if (!s || !me.alive || W.reloadEnd || s.res <= 0 || s.mag >= arma(s.w).mag || jogando() || t() < W.meleeStart + ritmoGolpe()) return;
   const dur = reloadTime(arma(s.w), s.mag === 0, perk());
   W.reloadStart = t(); W.reloadEnd = t() + dur; W.reloadEmpty = s.mag === 0; W.reloadSlot = W.cur; W.reloadSfx = 0;
   W.inspectStart = -9; W.rajada = 0;
@@ -150,21 +151,22 @@ function cancelReload() {
   send({ t: 'rc', w: W.slots[W.reloadSlot].w });
 }
 function melee(forte = false) {
-  if (!me.alive || W.nadeAt || me.mantle || t() < W.meleeStart + ritmoGolpe()) return;
+  if (!me.alive || jogando() || me.mantle || t() < W.meleeStart + ritmoGolpe()) return;
   cancelReload();
   W.meleeStart = t(); W.meleeHit = false; W.inspectStart = -9; W.burst = W.rajada = 0; W.forte = forte && naFaca();
   if (naFaca()) AU.facaSfx(W.forte ? 'saca' : 'corte'); else AU.meleeSfx(null);
 }
 function switchTo(i) {
-  if (i === W.cur || !W.slots[i] || !me.alive || W.nadeAt) return;
+  if (i === W.cur || !W.slots[i] || !me.alive || jogando()) return;
   cancelReload(); W.cur = i; W.switchStart = t(); W.switchDur = WEAPONS[W.slots[i].w].slot ? 0.24 : 0.34;
   W.inspectStart = -9; W.burst = W.rajada = 0; W.clique = -9;
   showWeapon(W.slots[i].w);
   if (naFaca()) AU.facaSfx('saca'); else AU.clothSfx();
 }
 function throwNade() {
-  if (!me.alive || W.nades <= 0 || W.nadeAt || me.mantle || t() < W.meleeStart + ritmoGolpe()) return;
-  cancelReload(); W.nadeAt = t() + 0.28; W.inspectStart = -9;
+  if (!me.alive || W.nades <= 0 || jogando() || me.mantle || t() < W.meleeStart + ritmoGolpe()) return;
+  cancelReload(); W.nadeAt = t() + ARREMESSO.solta; W.nadeStart = t(); W.pinoOk = false; W.inspectStart = -9; W.adsK *= 0.5; me.sprint = false; me.tac = 0;
+  send({ t: 'gp' });   // os outros já veem o braço armar
   AU.clothSfx();
 }
 function useStreak(id) {
@@ -264,7 +266,7 @@ on('sp', m => {
   me.yaw = m.yaw; me.pitch = 0; me.alive = true; me.hp = 100; me.ps = 0; me.slide = 0; me.mantle = null; me.tac = 0; me.lean = 0;
   me.lo = m.lo;
   W.slots = m.guns.map(([w, mag, res]) => ({ w, mag, res }));
-  W.cur = 0; W.nades = m.nd; W.reloadEnd = 0; W.nadeAt = 0; W.meleeStart = -9; W.nextShot = 0; W.recP = W.recY = 0; W.burst = 0; W.switchStart = t();
+  W.cur = 0; W.nades = m.nd; W.reloadEnd = 0; W.nadeAt = 0; W.nadeStart = -9; W.meleeStart = -9; W.nextShot = 0; W.recP = W.recY = 0; W.burst = 0; W.switchStart = t();
   W.rajada = 0; W.clique = -9; degrau = 0; W.shake = W.rola = 0;
   setFirstPersonLook(m.lo.sk | 0, m.lo.cm | 0, m.lo.a || [0, 0, 0], m.lo.f | 0, m.lo.fm | 0);
   showWeapon(W.slots[0].w);
@@ -420,13 +422,15 @@ export function updatePlayer(dt) {
     if (me.alive) send({ t: 'ml', rt: +renderTime().toFixed(4), ...(W.forte ? { f: 1 } : {}) });
     if (W.forte) AU.facaSfx('corte');
   }
+  if (!W.pinoOk && now >= W.nadeStart + ARREMESSO.pino) { W.pinoOk = true; if (me.alive && W.nadeAt) AU.reloadSfx('tick'); }
   if (W.nadeAt && now >= W.nadeAt) {
     W.nadeAt = 0;
     if (me.alive && W.nades > 0) {
       W.nades--;
       const d = aimDir(), up = 0.22;
       const v = [d[0] * GRENADE_SPEED + me.vel.x * 0.4, (d[1] + up) * GRENADE_SPEED, d[2] * GRENADE_SPEED + me.vel.z * 0.4];
-      const o = [camera.position.x + Math.cos(me.yaw) * 0.2, camera.position.y - 0.1, camera.position.z - Math.sin(me.yaw) * 0.2];
+      const o = [camera.position.x - Math.cos(me.yaw) * 0.12, camera.position.y + 0.02, camera.position.z + Math.sin(me.yaw) * 0.12];
+      AU.meleeSfx();
       send({ t: 'gr', o: o.map(x => +x.toFixed(3)), v: v.map(x => +x.toFixed(3)) });
     }
   }
@@ -448,7 +452,7 @@ export function updatePlayer(dt) {
   W.resP = Math.sin(now * 1.1) * 0.004 * breathAmp; W.resY = Math.sin(now * 0.55) * 0.006 * breathAmp;
   camera.position.set(me.pos.x + Math.cos(me.yaw) * me.lean * 0.38, me.pos.y + me.eye + degrau - (me.landKick || 0) * 0.5 * tremor(), me.pos.z - Math.sin(me.yaw) * me.lean * 0.38);
   me.landKick = damp(me.landKick || 0, 0, 8, dt);
-  if (!G.killcam) camera.rotation.set(me.pitch + W.recP + W.resP, me.yaw + W.recY + W.resY, -me.lean * 0.09 + (W.rola + balanco) * tremor() + (me.rolaSlide || 0));
+  if (!G.killcam) camera.rotation.set(me.pitch + W.recP + W.resP, me.yaw + W.recY + W.resY, -me.lean * 0.09 + (W.rola + balanco) * tremor() + (me.rolaSlide || 0)), camera.rotation.x += VM.cabeca.x * tremor(), camera.rotation.y += VM.cabeca.y * tremor(), camera.rotation.z += VM.cabeca.z * tremor();
   me.rolaSlide = damp(me.rolaSlide || 0, me.slide > 0 ? 0.035 * tremor() : 0, 10, dt);
   const zoom = lerp(1, 75 / Wd.fov, W.adsK);
   const vf = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(baseVFov()) / 2) / zoom));
@@ -459,7 +463,7 @@ export function updatePlayer(dt) {
     ads: W.adsK, sprint: me.sprintK, speed: hs, ground: me.ground, lookDX: W.lookDX, lookDY: W.lookDY,
     reload: W.reloadEnd ? clamp((now - W.reloadStart) / (W.reloadEnd - W.reloadStart), 0, 1) : -1, reloadEmpty: W.reloadEmpty,
     switching: now < W.switchStart + W.switchDur ? Math.max(0.001, (now - W.switchStart) / W.switchDur) : 0,
-    baixa: W.nadeAt || me.mantle, slide: me.slide > 0, melee: now - W.meleeStart < duraGolpe() ? (now - W.meleeStart) / duraGolpe() : 0, forte: W.forte,
+    baixa: me.mantle, nade: now - W.nadeStart < ARREMESSO.fim ? now - W.nadeStart : -1, nadeK: me.lo.g | 0, escala: me.mantle ? clamp(me.mantle.t, 0, 1) : -1, tatica: me.tac > 0, slide: me.slide > 0, melee: now - W.meleeStart < duraGolpe() ? (now - W.meleeStart) / duraGolpe() : 0, forte: W.forte,
     inspect: now - W.inspectStart < 2.4 ? (now - W.inspectStart) / 2.4 : -1, land: caiu,
     strafe: me.vel.x * Math.cos(me.yaw) - me.vel.z * Math.sin(me.yaw), vy: me.vel.y,
     lean: me.lean, crouch: me.ps, scoped: scoped && W.adsK > 0.92, visible: me.alive && !G.killcam,

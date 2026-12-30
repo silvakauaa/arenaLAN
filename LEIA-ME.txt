@@ -1,5 +1,5 @@
-ARENA LAN - FPS tático para rede local
-======================================
+ARENA LAN - FPS tático para rede local e internet
+=================================================
 
 QUEM HOSPEDA (um PC só)
   1. Dê dois cliques em ArenaLAN.exe.
@@ -14,6 +14,21 @@ AMIGOS NA MESMA REDE
   Se ninguém conseguir conectar, o Firewall do Windows do PC que hospeda está
   bloqueando: na primeira execução, permita o acesso em "Redes privadas"
   (em PCs de empresa isso pode exigir a TI).
+
+AMIGOS PELA INTERNET (fora da sua rede, sem VPN e sem mexer no roteador)
+  Convite direto, para quem também tem o jogo (menor ping):
+    1. No menu, clique em "Jogar pela internet" e mande o convite para o amigo.
+    2. Ele abre o jogo dele, cola o convite no campo "Código, link ou convite" e
+       clica em Entrar. Aparece uma resposta: ele manda de volta para você.
+    3. Cole a resposta no mesmo campo e clique em Entrar. Pronto, os dois jogam.
+    Cada amigo precisa de um convite. O convite vale enquanto a janela do jogo de
+    quem hospeda estiver aberta; não recarregue a página. Mande só para quem vai
+    jogar: o código contém o endereço de internet de vocês.
+    Se os dois provedores bloquearem, tente com um dos dois no 4G do celular.
+  Criar um link, para quem não tem o jogo:
+    O amigo só abre o link no Chrome ou Edge. Na primeira vez o jogo baixa o
+    cloudflared, programa grátis da Cloudflare (uns 55 MB). O link muda a cada vez.
+    É um serviço grátis e sem garantia: se não estiver no ar, o jogo avisa.
 
 MODOS (rodam em sequência; dá para fixar um no arena-config.json)
   Mata-mata em equipe   Falcões x Lobos, 75 abates vencem.

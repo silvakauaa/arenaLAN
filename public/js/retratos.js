@@ -5,6 +5,7 @@ import { bonecoParado } from './characters.js';
 import { A } from './assets.js';
 import { SKINS } from '../shared/weapons.js';
 import { modeloParado } from './anime.js';
+import { casaParada } from './casa.js';
 
 const T = 192, prontos = new Map(), fila = [], modelo = new Map(), pedido = new Set();
 let cena = null, cam, alvo, meio;
@@ -44,8 +45,8 @@ export function quandoPronto(fn) { espera.add(fn); return () => espera.delete(fn
 // chamado uma vez por quadro, fora do desenho da cena
 export function passoRetratos() {
   if (!fila.length || !A.soldier) return;
-  const sk = fila[0], id = SKINS[sk]?.anime;
-  if (id && !modelo.has(sk)) { if (!pedido.has(sk)) { pedido.add(sk); modeloParado(id).then(m => modelo.set(sk, m), () => modelo.set(sk, null)); } fila.push(fila.shift()); return; }
+  const sk = fila[0], id = SKINS[sk]?.anime || SKINS[sk]?.casa;
+  if (id && !modelo.has(sk)) { if (!pedido.has(sk)) { pedido.add(sk); (SKINS[sk].casa ? casaParada(SKINS[sk]) : modeloParado(id)).then(m => modelo.set(sk, m), () => modelo.set(sk, null)); } fila.push(fila.shift()); return; }
   fila.shift(); const r = { canvas: desenha(sk, modelo.get(sk)), url: '' }; prontos.set(sk, r); modelo.delete(sk);
   r.canvas.toBlob(b => { r.url = URL.createObjectURL(b); });
   for (const fn of espera) fn(sk, r);

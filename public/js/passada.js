@@ -36,7 +36,7 @@ const JUNTAS = ['thigh_', 'calf_', 'foot_'];
 const novoPe = () => ({ preso: false, p: V(), yaw: 0, e: V(), ey: 0, k: -1, de: V(), deYaw: 0, alto: 0, fim: V(), fimYaw: 0 });
 export function novoAnim() {
   return { pronto: false, fase: Math.random(), t: Math.random() * 5, v: V(), vb: V(), ac: V(), ant: V(), corpo: 0, mira: 0, pitch: 0, ps: 0, lean: 0, anda: false, vira: false,
-    ar: 0, noAr: false, vyAr: 0, pouso: 0, pousoV: 0, desl: 0, corre: 0, quedaQ: 0, coice: 0, troca: 0, recarga: 0, recT: 0, golpe: 0, dor: 0, dorDir: [0, 0, 0], pes: { l: novoPe(), r: novoPe() }, pesos: {} };
+    ar: 0, noAr: false, vyAr: 0, pouso: 0, pousoV: 0, desl: 0, corre: 0, quedaQ: 0, coice: 0, troca: 0, recarga: 0, recT: 0, golpe: 0, joga: -1, jogaK: 0, dor: 0, dorDir: [0, 0, 0], pes: { l: novoPe(), r: novoPe() }, pesos: {} };
 }
 
 // ---------- IK de perna: leva o tornozelo ao alvo com o joelho sempre para a frente
@@ -231,12 +231,15 @@ export function anima(an, rig, root, body, T, st, dt, chaoEm) {
 
   // ---------- tronco: a torção entre pernas e mira é dividida pela coluna, e o peito fica estável apontando a arma
   an.dor = aprox(an.dor, 0, 8, dt); an.coice = aprox(an.coice, 0, 13, dt); an.golpe = Math.max(0, an.golpe - dt / 0.42); an.troca = Math.max(0, an.troca - dt / 0.38);
+  if (an.joga >= 0) { an.joga += dt; if (an.joga > 0.95) an.joga = -1; }
   an.recT = Math.max(0, an.recT - dt); an.recarga = an.recDur ? 1 - an.recT / an.recDur : 0; if (an.recT <= 0) an.recDur = 0;
   if (reto > 0.02) {
     const gp = an.golpe > 0 ? Math.sin((1 - an.golpe) * Math.PI) : 0, bal = Math.sin((an.fase) * Math.PI * 2) * an.mov * solo;
     const yawP = ang(an.mira - an.corpo) + an.corpo + Math.PI, inc = clamp(sp / 8, 0, 1) * 0.13 * solo * (1 - agach) * Math.max(0, Math.cos(rel)) + agach * 0.12 - an.desl * 0.52;
-    _qb.setFromAxisAngle(Y, yawP + bal * (0.05 + 0.07 * an.corre) - gp * 0.35);
-    _q.setFromAxisAngle(X, -an.pitch * 0.82 + inc + gp * 0.35 - an.coice * 0.07); _qb.multiply(_q);
+    // arremesso: o tronco abre para a esquerda, armando, e fecha com força na soltura
+    const jt = an.joga, arma = jt >= 0 ? suave(clamp((jt - 0.1) / 0.24, 0, 1)) * (1 - suave(clamp((jt - 0.34) / 0.12, 0, 1))) : 0, solta = jt >= 0 ? suave(clamp((jt - 0.34) / 0.14, 0, 1)) * (1 - suave(clamp((jt - 0.55) / 0.35, 0, 1))) : 0;
+    _qb.setFromAxisAngle(Y, yawP + arma * 0.55 - solta * 0.5 + bal * (0.05 + 0.07 * an.corre) - gp * 0.35);
+    _q.setFromAxisAngle(X, -an.pitch * 0.82 + inc - arma * 0.16 + solta * 0.3 + gp * 0.35 - an.coice * 0.07); _qb.multiply(_q);
     _q.setFromAxisAngle(Z, an.lean * -0.32 + bal * 0.03 * (1 + an.corre)); _qb.multiply(_q);
     if (an.dor > 0.01) { _m.set(an.dorDir[2], 0, -an.dorDir[0]); if (_m.lengthSq() > 0.01) { _q.setFromAxisAngle(_m.normalize(), an.dor * 0.34); _qb.premultiply(_q); } }
     // spine_01 e 02 fazem parte do caminho; spine_03 termina exatamente na orientação pedida

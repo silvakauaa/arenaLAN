@@ -1,5 +1,6 @@
 // Conexão WebSocket, relógio do servidor e distribuição das mensagens como eventos.
 import { G, emit } from './state.js';
+import { ligadoDireto, soqueteDireto, desligaDireto } from './direto.js';
 import { PROTO, INTERP_DELAY } from '../shared/map.js';
 
 let ws = null, clockOff = null;
@@ -14,14 +15,17 @@ export function connected() { return ws && ws.readyState === 1; }
 // Fica na sessão da aba, para sair e voltar ao menu não perder a sala do amigo.
 let destino = ''; try { destino = sessionStorage.getItem('arenaDestino') || ''; } catch { /* */ }
 export const servidor = () => destino || location.host;
-export const salaRemota = () => !!destino;
-export function setServidor(h) { destino = h && h !== location.host ? h : ''; try { destino ? sessionStorage.setItem('arenaDestino', destino) : sessionStorage.removeItem('arenaDestino'); } catch { /* */ } }
+// pela internet (túnel) tudo é cifrado: https e wss
+const cifrado = h => /\.trycloudflare\.com$/i.test(h) || (location.protocol === 'https:' && h === location.host);
+export const urlServidor = (h = servidor()) => `${cifrado(h) ? 'https' : 'http'}://${h}`;
+export const salaRemota = () => !!destino || ligadoDireto();
+export function setServidor(h) { desligaDireto(); destino = h && h !== location.host ? h : ''; try { destino ? sessionStorage.setItem('arenaDestino', destino) : sessionStorage.removeItem('arenaDestino'); } catch { /* */ } }
 
 export function connect(name, color, lo, sala, time = 0) {
   if (ws && ws.readyState <= 1) return;
   joinArgs = [name, color, lo, sala, time];
   clearTimeout(retryTimer);
-  const sock = ws = new WebSocket(`ws://${servidor()}`);
+  const sock = ws = ligadoDireto() ? soqueteDireto() : new WebSocket(urlServidor().replace(/^http/, 'ws'));
   lastRx = performance.now();
   ws.onopen = () => send({ t: 'join', v: PROTO, name, color, lo, sala: sala || undefined, time: time || undefined, tk: token || undefined });
   ws.onmessage = e => {
@@ -62,5 +66,5 @@ export function disconnect() { inGame = false; token = ''; clearTimeout(retryTim
 setInterval(() => {
   // servidor mudo (cabo/Wi-Fi caiu): o navegador demoraria muito para avisar
   if (ws && inGame && performance.now() - lastRx > SILENCE_MS) { dropped(); return; }
-  if (G.joined) send({ t: 'pi', c: performance.now() });
+  if (G.joined) send({ t: 'pi', c: performance.now(), p: ligadoDireto() ? G.ping | 0 : undefined });
 }, 2000);

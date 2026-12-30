@@ -24,7 +24,7 @@ export const KEY_LABELS = {
 const DEFAULTS = {
   name: '', color: Math.floor(Math.random() * 8), sens: 1, adsSens: 0.8, fov: 88, preset: 'medio',
   volMaster: 0.8, volFx: 1, volUi: 0.7, volAmb: 0.5, invertY: false, showFps: false, dmgNumbers: true, tremor: 1, resAuto: true, narrador: true, camLenta: true, filtro: 'vivo', fx: null, mira: null, sala: { map: 'arena', mode: 'tdm', bots: 'normal' },
-  keys: { ...DEFAULT_KEYS }, classes: null, classIdx: 0, skin: 50, skinV: 2, camo: 0, camos: {}, knife: 0,   // camos: pintura por arma (id) e por faca ('faca:' + id)
+  keys: { ...DEFAULT_KEYS }, classes: null, classIdx: 0, skin: 70, skinV: 3, camo: 0, camos: {}, knife: 0,   // camos: pintura por arma (id) e por faca ('faca:' + id)
 };
 
 export const S = (() => {
@@ -32,8 +32,8 @@ export const S = (() => {
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { saved = {}; }
   const s = { ...DEFAULTS, ...saved, keys: { ...DEFAULT_KEYS, ...(saved.keys || {}) }, camos: { ...(saved.camos || {}) } };
   if (!(s.tremor >= 0 && s.tremor <= 1)) s.tremor = 1;
-  if (saved.name !== undefined && !saved.skinV && !saved.skin) s.skin = 50;   // quem ainda estava no Recruta (0) passa para o Tigre; quem escolheu outra skin fica com ela
-  s.skinV = 2;
+  if (saved.name !== undefined && ((!saved.skinV && !saved.skin) || (saved.skinV === 2 && saved.skin === 50))) s.skin = 70;   // quem ainda estava no padrão antigo passa para a Onça de Aço; quem escolheu outra skin fica com ela
+  s.skinV = 3;
   if (!PRESETS[s.preset]) s.preset = 'medio';
   return s;
 })();

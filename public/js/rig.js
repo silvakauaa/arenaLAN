@@ -98,6 +98,7 @@ function basisQuat(loc, fW, tW) {
   return mk(fW, tW).multiply(mk(loc.f, loc.t).invert());
 }
 // Leva as mãos até a arma (chamar com as matrizes em dia). Reusa vetores: roda para cada soldado a cada quadro.
+const JOGA = [[0, -0.05, -0.2, 0.3], [0.1, -0.02, -0.35, 0.18], [0.22, -0.02, 0.02, 0.32], [0.34, 0.16, 0.42, -0.14], [0.45, 0, 0.36, 0.46], [0.6, -0.16, -0.14, 0.46], [0.95, -0.1, -0.2, 0.35]];   // [t, lado, altura, frente] a partir do ombro
 const _gq = Q(), _rq = Q(), _side = V(), _t = V(), _sh = V(), _q = Q(), _v4 = V(), _v5 = V(), liso = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
 export function handsToGun(rig, an) {
   if (!rig.gun) return;
@@ -123,6 +124,11 @@ export function handsToGun(rig, an) {
     const r = an.recarga, k = liso(r / 0.16) * (1 - liso((r - 0.74) / 0.18)), q = liso((r - 0.2) / 0.16) * (1 - liso((r - 0.42) / 0.18));
     _v5.setFromMatrixPosition((rig.gun.userData.mag || rig.gun).matrixWorld).add(_v4.set(0.06, -0.14, -0.04).applyQuaternion(_gq));
     wp(rig.bones.pelvis, _v4).addScaledVector(_side, 0.2); _v5.lerp(_v4, q); _t.lerp(_v5, k);
+  }
+  if (an?.joga >= 0) {   // granada: colete, atrás da cabeça, à frente e volta para a arma
+    const t = an.joga; let i = 0; while (i < JOGA.length - 2 && t >= JOGA[i + 1][0]) i++;
+    const a = JOGA[i], b = JOGA[i + 1], k = liso((t - a[0]) / (b[0] - a[0])), peso = liso(t / 0.1) * (1 - liso((t - 0.62) / 0.3));
+    wp(rig.bones.upperarm_l, _v5).add(_v4.set(a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k).applyQuaternion(_rq)); _t.lerp(_v5, peso);
   }
   wp(rig.bones.upperarm_l, _sh); _sh.y -= 0.6; _sh.addScaledVector(_side, 0.35);
   solveArm(rig, 'l', _t, _sh);

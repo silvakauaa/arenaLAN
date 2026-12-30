@@ -14,6 +14,7 @@ import { updatePlayers } from './players.js';
 import './vote.js';
 import { updatePlayer, addShake, W, keys } from './player.js';
 import { updateHud } from './hud.js';
+import { amigosDiretos } from './direto.js';
 import { passoRetratos } from './retratos.js';
 import { updateObjectives } from './objectives.js';
 import { updateKillcam } from './killcam.js';
@@ -23,6 +24,7 @@ import { VM } from './viewmodel.js';
 import './progression.js';
 import './passe.js';
 import './treino.js';
+import { arremessa } from './characters.js';
 import { renderVitrine } from './vitrine.js';
 import { cenaFinal, updateFinal } from './final.js';
 import { escalaTempo } from './destaques.js';
@@ -57,7 +59,7 @@ on('play', () => {
   if (!G.joined) { $('err').textContent = ''; connect(S.name || 'Soldado', S.color, currentLoadout(), S.sala, S.time | 0); }
   hideMenu(); lock();
 });
-on('leave', () => { disconnect(); setTimeout(() => location.reload(), 100); });
+on('leave', () => { if (amigosDiretos().length && !confirm(`${amigosDiretos().join(', ')} está jogando por conexão direta e vai cair se você sair. Sair mesmo assim?`)) return; disconnect(); setTimeout(() => location.reload(), 100); });
 on('w', m => {
   $('reconn').classList.add('hide');
   G.joined = true;
@@ -131,7 +133,8 @@ on('ml', m => {
   const onde = [o.c.x, o.c.y + 1.3, o.c.z];
   if (WEAPONS[o.w]?.melee) AU.facaSfx('corte', onde); else AU.meleeSfx(onde);
 });
-on('nade', m => FX.nadeThrown(m));
+on('np', m => { const o = G.others.get(m.i); if (o?.model) arremessa(o.model, 0, 0); });
+on('nade', m => { FX.nadeThrown(m); const o = G.others.get(m.by); if (o?.model) arremessa(o.model, 0.36, m.k); });
 on('boom', m => {
   FX.nadeGone(m.id);
   const p = [m.x, m.y, m.z];

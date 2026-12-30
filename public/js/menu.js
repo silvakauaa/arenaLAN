@@ -11,7 +11,8 @@ import { gunSvg, icon, knifeId } from './icones.js';
 import { setVolumes, uiSfx } from './audio.js';
 import { trocaFiltro } from './world.js';
 import { FILTROS } from './filtro.js';
-import { send, servidor, salaRemota, setServidor } from './net.js';
+import { criaConvite, leConvite, recebeResposta, aceitaConvite, aoMudar, amigosDiretos, ligadoDireto, nomeDireto } from './direto.js';
+import { send, servidor, salaRemota, setServidor, urlServidor } from './net.js';
 import { retrato, quandoPronto } from './retratos.js';
 import { telaRoleta, ocupada } from './roleta.js';
 import { mira, aplicaMira, CORES_MIRA } from './mira.js';
@@ -225,8 +226,8 @@ const EFEITO = { brasas: 'Solta brasas.', faiscas: 'Solta faíscas.', petalas: '
 // Folha de decalques: agrupa por raridade, com no máximo quatro por fileira e fileiras sempre cheias
 function decals(list, sel, can) {
   const gente = list === SKINS, ordem = gente ? Object.keys(RARITY).reverse() : Object.keys(RARITY);
-  return `<div class="decals${gente ? ' gente' : ''}">${(gente ? [[1, 'Personagens'], [0, 'Clássicos']] : [[-1, '']]).map(([novo, titulo]) => (titulo ? `<h3 style="grid-column:1/-1">${titulo}</h3>` : '') + ordem.map(r => {
-    const g = list.map((x, i) => [x, i]).filter(([x]) => x.rar === r && !x.col && (novo < 0 || !!x.anime === !!novo)).sort((a, b) => a[0].unlock - b[0].unlock), rows = Math.ceil(g.length / 4);
+  return `<div class="decals${gente ? ' gente' : ''}">${(gente ? [[2, 'Linha da Casa'], [1, 'Personagens'], [0, 'Clássicos']] : [[-1, '']]).map(([novo, titulo]) => (titulo ? `<h3 style="grid-column:1/-1">${titulo}</h3>` : '') + ordem.map(r => {
+    const g = list.map((x, i) => [x, i]).filter(([x]) => x.rar === r && !x.col && (novo < 0 || (x.casa ? 2 : x.anime ? 1 : 0) === novo)).sort((a, b) => a[0].unlock - b[0].unlock), rows = Math.ceil(g.length / 4);
     return g.map(([x, i], j) => {
       const row = Math.floor(j * rows / g.length), n = g.filter((_, q) => Math.floor(q * rows / g.length) === row).length;
       return `<button data-i="${i}" style="--n:${12 / n}" class="r-${r} ${i === sel ? 'on' : ''} ${can(i) ? '' : 'lock'}" aria-pressed="${i === sel}"><canvas width="${gente ? 250 : Math.round(640 / n)}" height="${gente ? 192 : r === 'comum' ? 60 : 84}"></canvas><b>${esc(x.name)}${x.fx ? icon('brilho', 'fx') : ''}</b>${can(i) ? '' : need(x)}</button>`;
@@ -458,15 +459,47 @@ function ajustes(root) {
 }
 
 // ---------- Convite: código da sala para os amigos + entrar na sala de outro PC pelo código
+// Pela internet: só quem abriu o jogo neste PC liga o túnel (server.js, apiInternet); os amigos só abrem o link
+const dono = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), visita = /\.trycloudflare\.com$/.test(location.hostname);
+let netz = { estado: 'desligado', url: '', erro: '', pct: 0 }, vigia = 0;
+async function internet(v) {
+  clearTimeout(vigia);
+  try { netz = await (await fetch('/api/internet' + (v === undefined ? '' : `?v=${v}`), v === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'x-arena': '1' } })).json(); } catch { netz = { estado: 'erro', url: '', erro: 'O jogo não respondeu.' }; }
+  if (menuOpen()) renderRooms();
+  vigia = setTimeout(internet, netz.estado === 'baixando' || netz.estado === 'abrindo' ? 1000 : 15000);
+}
+// convite direto (direto.js): dir.passo = '' | 'gerando' | 'convite' | 'resposta' | 'ligando'
+const dir = { passo: '', codigo: '' };
+async function chamaDireto() { dir.passo = 'gerando'; erroSala = ''; renderRooms(); try { dir.codigo = await criaConvite(S.name || 'Soldado'); dir.passo = 'convite'; } catch { dir.passo = ''; erroSala = 'Este navegador não abriu a conexão direta.'; } renderRooms(); }
+async function usaDireto(c) {
+  erroSala = '';
+  if (c.tipo === 'R') { dir.passo = 'ligando'; renderRooms(); erroSala = await recebeResposta(c); dir.passo = erroSala ? 'convite' : ''; }
+  else { dir.passo = 'gerando'; renderRooms(); try { dir.codigo = await aceitaConvite(c, S.name || 'Soldado'); dir.passo = 'resposta'; } catch (e) { dir.passo = ''; erroSala = /versão/.test(e.message) ? e.message : 'Convite inválido. Copie o código inteiro.'; } }
+  uiSfx(erroSala ? 'nega' : 'confirma'); renderRooms();
+}
+aoMudar(() => { if (ligadoDireto()) { dir.passo = ''; minha = null; uiSfx('confirma'); } if (menuOpen()) renderRooms(); });
+function netHtml() {
+  const amigos = amigosDiretos(), conv = { convite: ['Mande este convite para o amigo', 'Ele cola no jogo dele e devolve uma resposta. Cole a resposta no campo acima. Um convite por amigo.'], resposta: ['Mande esta resposta de volta', 'Quando o amigo colar no jogo dele, vocês se conectam. Não feche esta janela.'] }[dir.passo];
+  const lista = amigos.length ? `<div class="net on"><p><i></i>Ligado direto com ${esc(amigos.join(', '))}</p><small>Deixe esta janela aberta: é ela que segura a conexão.</small></div>` : '';
+  const passo = conv ? `<div class="net on"><p><i></i>${conv[0]}</p><textarea readonly rows="2" aria-label="Código para mandar">${esc(dir.codigo)}</textarea><div><button class="copiaDir">Copiar código</button><button class="fechaDir">Cancelar</button></div><small>${conv[1]}</small></div>` : dir.passo ? `<div class="net"><p>${dir.passo === 'ligando' ? 'Ligando os dois PCs...' : 'Preparando a conexão...'}</p></div>` : '';
+  if (salaRemota()) return passo;
+  if (!dono) return lista + passo + (visita && !paused ? `<div class="net"><button class="copiaLink">Copiar o link da sala</button></div>` : '');
+  const e = netz.estado, tun = e === 'ligado' ? `<div class="net on"><p><i></i>Sala aberta na internet</p><b>${esc(netz.url.replace('https://', '').replace('.trycloudflare.com', ''))}</b><div><button class="copiaLink">Copiar link</button><button class="desliga">Fechar</button></div><small>Quem abrir o link já joga, sem instalar nada.</small></div>`
+    : e === 'baixando' || e === 'abrindo' ? `<div class="net"><p>${e === 'baixando' ? `Baixando o túnel da Cloudflare: ${netz.pct | 0}%` : 'Abrindo e testando o link...'}</p><div class="bar"><i style="transform:scaleX(${e === 'baixando' ? (netz.pct | 0) / 100 : 1})"></i></div></div>` : '';
+  const botoes = dir.passo || paused && tun ? '' : `<div class="net"><button class="direto">${icon('sala')} ${amigos.length ? 'Chamar outro amigo' : 'Jogar pela internet'}</button>${tun ? '' : `<button class="liga" title="Baixa o cloudflared, programa grátis da Cloudflare (uns 55 MB), e cria um link">Criar um link, para quem não tem o jogo</button>`}${e === 'erro' ? `<p class="erro" role="alert">${esc(netz.erro)}</p>` : ''}</div>`;
+  return lista + passo + tun + botoes;
+}
 let rooms = [], roomsOpen = false, minha = null, erroSala = '', entrando = false;
 const mostra = c => mostraCodigo(c || '');
 function renderRooms() {
+  { const a = document.activeElement; if (a?.closest?.('#rooms .entra') && a.value && !entrando && !dir.passo && !erroSala) return; }   // não apaga o que a pessoa está digitando
   const n = rooms.length, cod = minha?.codigos?.[0]?.codigo, remota = salaRemota();
   $('rooms').innerHTML = `<div class="convite">
       <p class="rot">${remota ? 'Você vai jogar na' : 'Código da sua sala'}</p>
-      ${remota ? `<b class="nomeSala">${esc(minha?.nome || servidor())}</b>` : ''}
-      <div class="cod"><b class="${cod && cod.length > 5 ? 'longo' : ''}">${cod ? esc(mostra(cod)) : '----'}</b>${cod ? `<button class="copia" title="Copiar o código">Copiar</button>` : ''}</div>
-      ${paused ? '' : remota ? `<button class="volta">Voltar para a minha sala</button>` : `<form class="entra"><input name="c" maxlength="13" placeholder="Código do amigo" autocomplete="off" spellcheck="false" aria-label="Código da sala do amigo"><button ${entrando ? 'disabled' : ''}>${entrando ? '...' : 'Entrar'}</button></form>`}
+      ${remota ? `<b class="nomeSala">${esc(minha?.nome || (ligadoDireto() ? `Sala de ${nomeDireto()}` : servidor()))}</b>` : ''}
+      <div class="cod"><b class="${cod && cod.length > 5 ? 'longo' : ''}">${cod ? esc(mostra(cod)) : visita || remota ? 'Pela internet' : '----'}</b>${cod ? `<button class="copia" title="Copiar o código">Copiar</button>` : ''}</div>
+      ${paused ? '' : remota ? `<button class="volta">Voltar para a minha sala</button>` : `<form class="entra"><input name="c" maxlength="7000" placeholder="Código, link ou convite" autocomplete="off" spellcheck="false" aria-label="Código da sala do amigo"><button ${entrando ? 'disabled' : ''}>${entrando ? '...' : 'Entrar'}</button></form>`}
+      ${netHtml()}
       ${erroSala ? `<p class="erro" role="alert">${esc(erroSala)}</p>` : ''}
       ${lobbyHtml()}
     </div>${paused ? '' : `
@@ -476,7 +509,14 @@ function renderRooms() {
   R.querySelector('.outras')?.addEventListener('click', () => { roomsOpen = !roomsOpen; renderRooms(); });
   const copia = b => navigator.clipboard?.writeText(mostra(cod)).then(() => { b.textContent = 'Código copiado'; uiSfx('confirma'); }, () => {});
   R.querySelector('.copia')?.addEventListener('click', e => copia(e.currentTarget));
-  for (const b of R.querySelectorAll('.convida')) b.onclick = () => (cod ? copia(b) : null);
+  const copiaLink = b => navigator.clipboard?.writeText(netz.url || location.origin).then(() => { b.textContent = 'Link copiado'; uiSfx('confirma'); }, () => {});
+  for (const b of R.querySelectorAll('.convida')) b.onclick = () => (netz.url || visita ? copiaLink(b) : cod ? copia(b) : null);
+  R.querySelector('.direto')?.addEventListener('click', () => { uiSfx('escolhe'); chamaDireto(); });
+  R.querySelector('.copiaDir')?.addEventListener('click', e => { const b = e.currentTarget; navigator.clipboard?.writeText(dir.codigo).then(() => { b.textContent = 'Copiado'; uiSfx('confirma'); }, () => R.querySelector('.net textarea')?.select()); });
+  R.querySelector('.fechaDir')?.addEventListener('click', () => { dir.passo = ''; renderRooms(); });
+  R.querySelector('.liga')?.addEventListener('click', () => { uiSfx('escolhe'); internet(1); });
+  R.querySelector('.desliga')?.addEventListener('click', () => internet(0));
+  R.querySelector('.copiaLink')?.addEventListener('click', e => copiaLink(e.currentTarget));
   R.querySelector('.volta')?.addEventListener('click', () => trocaSala(''));
   for (const b of R.querySelectorAll('[data-time]')) b.onclick = () => { S.time = +b.dataset.time; saveSettings(); uiSfx('escolhe'); if (G.joined) send({ t: 'time', v: S.time }); renderRooms(); };
   R.querySelector('.pronto')?.addEventListener('click', () => { const eu = G.lobby?.find(r => r[0] === G.myId); send({ t: 'pronto', v: eu?.[3] ? 0 : 1 }); uiSfx('confirma'); });
@@ -496,25 +536,29 @@ function lobbyHtml() {
     : [vaga(S.name || 'Soldado', `Você, nível ${nv}`, S.time | 0, false, 'Líder', lo.cd, lo.tt)];
   const vazias = Math.max(0, 4 - gente.length);
   return `<div class="lobby">
-    <ul class="vagas" aria-label="Esquadrão">${gente.join('')}${Array.from({ length: vazias }, () => `<li class="vazia"><button class="convida">${icon('mais')} Convidar com o código</button></li>`).join('')}</ul>
+    <ul class="vagas" aria-label="Esquadrão">${gente.join('')}${Array.from({ length: vazias }, () => `<li class="vazia"><button class="convida">${icon('mais')} Convidar ${netz.url || visita ? 'com o link' : 'com o código'}</button></li>`).join('')}</ul>
     ${times ? `<div class="times"><span>Time</span>${NOMES_T.map((n, i) => `<button data-time="${i}" class="${(S.time | 0) === i ? 'on' : ''}" aria-pressed="${(S.time | 0) === i}">${n}</button>`).join('')}</div>` : ''}
     ${G.joined && l.length ? `<button class="pronto ${eu?.[3] ? 'on' : ''}">${eu?.[3] ? 'Pronto! Esperando os outros' : 'Estou pronto'}</button><p class="dica">Com 2 ou mais pessoas e todas prontas, começa uma partida nova.</p>` : ''}
   </div>`;
 }
+on('disconnect', () => { if (ligadoDireto()) pollMinha(); });
 on('lob', m => { G.lobby = m.l; if (menuOpen()) renderRooms(); });
 const comPrazo = (url, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(url, { signal: c.signal, cache: 'no-store' }).finally(() => clearTimeout(t)); };
 async function entraPorCodigo(txt) {
-  const alvo = leCodigo(txt);
+  const c = leConvite(txt); if (c) return usaDireto(c);
+  const link = String(txt).toLowerCase().match(/([a-z0-9]+(?:-[a-z0-9]+)+)(?:\.trycloudflare\.com|\s*$)/), pelaNet = link && (/trycloudflare/i.test(txt) || link[1].split('-').length > 2) ? `${link[1]}.trycloudflare.com` : '';
+  const alvo = pelaNet ? {} : leCodigo(txt);
   if (!alvo) { erroSala = 'Código inválido. Confira as letras e os números.'; uiSfx('nega'); renderRooms(); return; }
-  const host = `${alvo.host}:${alvo.porta}`;
+  const host = pelaNet || `${alvo.host}:${alvo.porta}`;
+  if (pelaNet && netz.url.includes(pelaNet)) { erroSala = 'Esse é o link da sua própria sala.'; renderRooms(); return; }
   if (minha?.codigos?.some(c => c.codigo === leCodigoBruto(txt))) { erroSala = 'Esse é o código da sua própria sala.'; renderRooms(); return; }
   entrando = true; erroSala = ''; renderRooms();
   try {
-    const info = await (await comPrazo(`http://${host}/api/sala`, 3000)).json();
+    const info = await (await comPrazo(`${urlServidor(host)}/api/sala`, pelaNet ? 9000 : 3000)).json();
     if (info.jogo !== 'ArenaLAN') throw 0;
     if (info.v !== PROTO) { erroSala = 'A sala do amigo está com outra versão do jogo. Usem o mesmo ArenaLAN.exe.'; uiSfx('nega'); return; }
     uiSfx('confirma'); trocaSala(host);
-  } catch { erroSala = 'Sala não encontrada. Vocês estão na mesma rede? O jogo do amigo está aberto?'; uiSfx('nega'); }
+  } catch { erroSala = pelaNet ? 'O link não respondeu. O amigo ainda está com o jogo aberto? O link muda toda vez que ele abre.' : 'Sala não encontrada. Vocês estão na mesma rede? O jogo do amigo está aberto?'; uiSfx('nega'); }
   finally { entrando = false; renderRooms(); }
 }
 const leCodigoBruto = t => String(t).toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
@@ -524,7 +568,8 @@ function trocaSala(host) {
   pollMinha(); renderRooms();
 }
 async function pollMinha() {
-  try { minha = await (await comPrazo(`http://${servidor()}/api/sala`, 2500)).json(); }
+  if (ligadoDireto()) { minha = { nome: `Sala de ${nomeDireto()}`, codigos: [] }; if (menuOpen()) renderRooms(); return; }
+  try { minha = await (await comPrazo(`${urlServidor()}/api/sala`, salaRemota() ? 6000 : 2500)).json(); }
   catch { if (salaRemota()) erroSala = 'A sala do amigo não responde agora.'; }
   if (menuOpen()) renderRooms();
 }
@@ -538,6 +583,6 @@ async function pollRooms() {
   }
   setTimeout(pollRooms, 3000);
 }
-pollRooms();
+pollRooms(); if (dono) internet();
 for (const ev of ['levelup', 'maestria', 'missao']) on(ev, () => { if (menuOpen()) render(); });
 document.fonts?.ready.then(() => { if (menuOpen()) render(); });

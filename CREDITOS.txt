@@ -8,6 +8,11 @@ Assets de terceiros em domínio público (CC0 1.0 Universal), salvo onde indicad
   - Personagens anime (public/assets/modelos/anime_*.glb): modelos de exemplo AvatarSample D, E, F e G do
     VRoid Studio (pixiv), liberados pela própria VRoid em CC0. Cópia em opengameart.org/content/vroid-studio-cc0-models
     (vroid.pixiv.help/hc/en-us/articles/4402614652569). Reduzidos: sem expressões, texturas em 512 px WebP.
+  - Linha da Casa (public/assets/modelos/casa_*.esc): Vulto, Itaipu, Carcará, Onça, Iara e Carranca, personagens originais
+    deste projeto, esculpidos por código em ferramentas/esculpe.mjs.
+  - Personagens da aba "Personagens" (p_*): "100Avatars R3", de Polygonal Mind (CC0), via github.com/ToxSam/open-source-avatars.
+  - Mãos em primeira pessoa (public/js/maomalha.js, a partir de ferramentas/mao-generica.glb): "generic-hand" do
+    WebXR Input Profiles, Copyright © 2019 Amazon, licença MIT (texto abaixo). Luva, relevo, costuras e poses são deste projeto.
   - Efeitos de corte e aura das armas (public/assets/vfx/kenney.png): "Particle Pack" de Kenney (kenney.nl),
     opengameart.org/content/particle-pack-80-sprites (CC0). Oito sprites juntados num atlas em tons de cinza.
   - Soldado e animações: "Universal Animation Library [Standard]" por Quaternius
@@ -28,6 +33,11 @@ three.js (r180) - Licença MIT - https://threejs.org
   Usado no jogo: núcleo do three.js e addons de exemplo (EffectComposer,
   RenderPass, ShaderPass, OutputPass, UnrealBloomPass, GTAOPass, SMAAPass,
   CSM, BufferGeometryUtils e shaders dependentes), todos sob a mesma licença MIT.
+
+cloudflared (Cloudflare, licença Apache 2.0) - https://github.com/cloudflare/cloudflared
+  Não vem no jogo. Só é baixado, do endereço oficial e com a assinatura conferida, se a pessoa pedir um link no menu.
+
+meshoptimizer (MIT) - usado só para gerar os personagens, não vai dentro do jogo.
 
 Dela Gothic One e Sofia Sans Semi Condensed (public/fontes/), licença SIL OFL 1.1,
   texto em public/fontes/OFL.txt

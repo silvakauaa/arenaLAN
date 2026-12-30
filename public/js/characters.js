@@ -17,6 +17,7 @@ import { montaArma, uneArma } from './armas3d.js';
 import { efeitoSoldado } from './efeitos.js';
 import { iniciaTombo, passoTombo, poseTombo } from './boneco.js';
 import { vesteAnime, poseAnime } from './anime.js';
+import { vesteCasa, passoCasa, soltaCasa } from './casa.js';
 
 export const COR_INIMIGO = 0xff5a4d, COR_ALIADO = 0x2f8cff;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -84,13 +85,13 @@ export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   const zumbi = !vitrine && G.mode === 'inf' && team === 2;   // Infectado: zumbi brilha verde, com aura de gosma, qualquer que seja a skin
   const lado = vitrine ? skin.cols[2] ?? skin.cols[1] ?? 0xffb52e : zumbi ? COR_ZUMBI : ally ? COR_ALIADO : COR_INIMIGO;
   const mat = roupa(skin, lado, vitrine);
-  const auraCor = zumbi ? AURA_ZUMBI : skin.aura, comAura = auraCor && preset().particles > 0.5 && !skin.anime;   // no Baixo não há aura
+  const auraCor = zumbi ? AURA_ZUMBI : skin.aura, comAura = auraCor && preset().particles > 0.5 && !skin.anime && !skin.casa;   // no Baixo não há aura
   const rig = R.createRig(A.soldier, corpo(vitrine, skin), [mat, ...(vitrine ? [] : [matContorno(lado)]), ...(comAura ? [matAura(auraCor, zumbi ? 'gosma' : skin.estiloAura)] : [])]);
   corpo(!vitrine, skin);   // a outra versão já fica pronta: aproximar-se de alguém não engasga
   const aura = comAura ? rig.meshes.at(-1) : null, contorno = vitrine ? null : rig.meshes[1]; if (aura) aura.renderOrder = 4;
   rig.meshes[0].castShadow = rig.meshes[0].receiveShadow = true;
   // proporção de personagem: cabeça um pouco maior e luvas menos quadradas (o esqueleto não anima escala)
-  if (!skin.anime) { rig.bones.Head?.scale.setScalar(1.12); for (const s of ['hand_l', 'hand_r']) rig.bones[s]?.scale.setScalar(0.88); }
+  if (!skin.anime && !skin.casa) { rig.bones.Head?.scale.setScalar(1.12); for (const s of ['hand_l', 'hand_r']) rig.bones[s]?.scale.setScalar(0.88); }
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body); body.add(rig.root);
   const label = nameSprite(name || '', team ? (ally ? 0x9cc9ff : TEAM_COLORS[team]) : PLAYER_COLORS[colorIdx] ?? 0xffffff); label.visible = !!ally; root.add(label);
@@ -98,6 +99,7 @@ export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   scene.add(root);
   const m = { kind: 'rig', aura, contorno, alta: vitrine, root, body, rig, mat, label, marker, gunId: -1, gun: null, at: [0, 0, 0], faca: 0, facaCm: 0, saque: 1, camo: cm, skin: sk, ally, deadT: 0, far: Math.random() * 0.05, an: novoAnim(), flash: 0, vel: { x: 0, y: 0, z: 0 } };
   if (skin.anime) vesteAnime(m, skin.anime, lado);   // personagem anime por cima do mesmo esqueleto
+  if (skin.casa) vesteCasa(m, skin, lado);
   return m;
 }
 export function setGun(m, w) {
@@ -132,13 +134,15 @@ export function setAttachments(m, a) {
 export function removeSoldier(m) {
   soltaArma(m); scene.remove(m.root);
   m.label.material.map.dispose(); m.label.material.dispose(); m.mat.dispose(); m.rig.meshes[0].skeleton.dispose();
-  m.animeId = null; if (m.anime) { for (const x of m.anime.malhas) x.material.dispose(); m.anime.malhas[0].skeleton.dispose(); m.anime = null; }   // a malha e as texturas ficam (são do modelo)
+  soltaCasa(m); m.animeId = null; if (m.anime) { for (const x of m.anime.malhas) x.material.dispose(); m.anime.malhas[0].skeleton.dispose(); m.anime = null; }   // a malha e as texturas ficam (são do modelo)
 }
 // reação ao tiro: o tronco cede na direção da bala e o corpo pisca claro
 export function atinge(m, dir, forte = 1) { m.an.dor = Math.min(1.4, m.an.dor * 0.5 + forte); m.an.dorDir = dir; m.flash = 1; }
 // gestos: coice do tiro, recarga (segundos) e golpe
 export const atira = m => { m.an.coice = Math.min(1.5, m.an.coice + 1); };
 export const recarrega = (m, dur) => { m.an.recT = m.an.recDur = dur; };
+// arremesso de granada: de = instante da animação (0 = arma o braço; 0,36 = já está soltando)
+export const arremessa = (m, de = 0, k = 0) => { const a = m.an; if (!(a.joga >= 0) || a.joga < de) { if (de > 0 && a.joga >= 0) return; a.joga = de; a.jogaK = k; } };
 export const golpeia = m => { m.an.golpe = 1; };
 // guarda de onde veio o tiro que eliminou, para o tombo
 export function preparaTombo(m, dir, forca, cabeca) { m.golpe = { dir, forca, cabeca, t: performance.now() }; }
@@ -203,6 +207,7 @@ export function animateSoldier(m, st, speed, dt) {
   if (m.saque < 1) { m.saque = Math.min(1, m.saque + step / 0.8); if (m.an.golpe > 0) m.saque = 1; m.gun?.modelo.userData.posa?.(m.saque, 'saca'); }
   anima(m.an, rig, m.root, m.body, A.soldier, st, step, m.ally === null ? () => st.y : chaoEm);   // na vitrine o piso é o pedestal, não o mapa
   if (m.anime) poseAnime(m);
+  if (m.casa) passoCasa(m);
   efeitoSoldado(m, step);
 }
 function cai(m, st, dt) {
@@ -213,7 +218,7 @@ function cai(m, st, dt) {
     m.label.visible = false; if (m.contorno) m.contorno.visible = false; if (m.aura) m.aura.visible = false; u.aroForca.value = 0.001;
     m.tombo = iniciaTombo(m.rig, m.vel, g.dir, g.forca, g.cabeca); largaArma(m, g.dir);
   }
-  m.deadT += dt;
+  m.deadT += dt; if (m.casa) passoCasa(m);
   m.root.visible = m.deadT < 3.4;
   for (const l of largadas) if (l.m === m) { andaArma(l, dt); l.o.visible = m.root.visible; }
   if (!m.root.visible) return;

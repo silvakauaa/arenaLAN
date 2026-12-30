@@ -312,7 +312,7 @@ const ANIMA = { chamas: 1, raios: 2, circuito: 3, neon: 3, lava: 4, rachado: 4, 
 // vfx (só armas e facas): 0 nada | 1 aro de energia e faixa de luz correndo | 2 mais forte | 3 e faíscas no metal.
 // Pinturas de coleção trazem o nível; as outras épicas/lendárias animadas ganham 1 ou 2. Tudo no mesmo programa de shader.
 export const vfxDe = def => def.vfx ?? (def.anim ? (def.rar === 'lendaria' ? 2 : def.rar === 'epica' ? 1 : 0) : 0);
-export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55, ruido = 24, vfx = false } = {}) {   // ruido: repetições por metro das estampas movidas por ruído
+export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55, ruido = 24, vfx = false, trama = 0 } = {}) {   // ruido: repetições por metro das estampas movidas por ruído
   const m = new THREE.MeshStandardMaterial({ map: estampa(def), roughness: aspereza });
   const metal = +def.metal || 0;
   const pal = [V4(0xffffff)], ma = [new THREE.Vector2(metal ? 0.26 : aspereza, metal ? 0.85 : 0.02)];
@@ -323,14 +323,14 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
     base: { value: new THREE.Color(def.cols?.[0] ?? def.color ?? def.main ?? 0xffffff) },
     ruidoE: { value: ruido }, cB: { value: new THREE.Color(def.cols?.[1] ?? 0xffffff) }, cC: { value: new THREE.Color(def.cols?.[2] ?? 0xffffff) },
     aro: { value: new THREE.Color(aro) }, aroForca: { value: aroForca }, clarao: { value: 0 },
-    vfx: { value: vfx ? vfxDe(def) : 0 }, cFx: { value: new THREE.Color(def.tiro ?? def.cols?.[1] ?? 0xffffff) },
+    trama: { value: trama }, vfx: { value: vfx ? vfxDe(def) : 0 }, cFx: { value: new THREE.Color(def.tiro ?? def.cols?.[1] ?? 0xffffff) },
   };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zona; varying float vZona; varying vec3 vMolde;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZona = zona; vMolde = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying float vZona; uniform vec4 pal[8]; uniform vec2 ma[8]; uniform float tempo, brilho, anima, aroForca, clarao, vfx; uniform vec3 base, aro, cB, cC, cFx; uniform float ruidoE; varying vec3 vMolde;
+      varying float vZona; uniform vec4 pal[8]; uniform vec2 ma[8]; uniform float tempo, brilho, anima, aroForca, clarao, vfx, trama; uniform vec3 base, aro, cB, cC, cFx; uniform float ruidoE; varying vec3 vMolde;
       ${RUIDO}
       vec3 luzPropria = vec3(0.0);
       float longeT() { return smoothstep(6.0, 18.0, length(vViewPosition)); }   // cor do time: discreta de perto, para a skin aparecer, e cheia de longe`)
@@ -375,8 +375,21 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
       } else {
         if (aroForca > 0.0 && zi == 3) pz = mix(vec4(pal[6].rgb * 0.75 + pz.rgb * 0.25, 0.0), pz, longeT());
         diffuseColor.rgb = pz.rgb; luzPropria = pz.rgb * pz.a;
-      }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = ma[zi].x;')
+      }
+      float sombraZ = saturate((vZona - float(zi)) / 0.45);   // sombra gravada na malha (fração da zona)
+      if (trama > 0.5) {   // tecido e couro das mangas e luvas, com o desenho sumindo de longe
+        vec3 qT = vMolde * 1000.0; float perto = saturate(1.6 - length(fwidth(qT)) * 1.1), fio = 0.0;
+        if (zi == 4 || zi == 3) fio = snoise(qT * 0.42) * 0.55 + snoise(qT * 1.1) * 0.35; else fio = sin((qT.y + qT.x) * 3.1 + qT.z * 3.1) * sin((qT.y + qT.x) * 3.1 - qT.z * 3.1) * 0.8;
+        diffuseColor.rgb *= 1.0 + 0.2 * fio * perto; diffuseColor.rgb *= 1.0 + 0.1 * snoise(vMolde * 60.0);
+      }
+      if (trama > 0.5 && zi == 5) {   // tela do painel de pulso: radar girando e linhas de dados
+        vec2 t = vec2(vMolde.x - 0.0151, vMolde.z - 0.108) * 1000.0; float r = length(t), g = 0.0, ang = atan(t.y, t.x);
+        g += smoothstep(0.8, 0.2, abs(r - 13.0)) + 0.5 * smoothstep(0.7, 0.2, abs(r - 7.0)); g += step(r, 13.0) * (0.12 + 0.75 * pow(fract(ang / 6.2832 - tempo * 0.35), 5.0));
+        g += step(16.0, t.y) * step(0.5, fract(t.y * 0.38)) * step(fract(sin(floor(t.y * 0.38) * 17.3 + floor(tempo * 1.5)) * 43.7) * 26.0 - 13.0, -t.x) * 0.7;
+        diffuseColor.rgb = vec3(0.01, 0.025, 0.035); luzPropria = pz.rgb * g * 0.85;
+      }
+      diffuseColor.rgb *= 1.0 - 0.72 * sombraZ;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = ma[zi].x; if (trama > 0.5) roughnessFactor = clamp(roughnessFactor + 0.12 * snoise(vMolde * 420.0), 0.08, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = ma[zi].y;')
       .replace('#include <opaque_fragment>', `
       outgoingLight += luzPropria;
