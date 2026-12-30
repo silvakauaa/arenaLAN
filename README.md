@@ -50,7 +50,7 @@ Se a lista ficar velha nada quebra, só carrega mais devagar.
 npm test             # sobe servidores de verdade em portas livres e joga com clientes simulados
 ```
 
-Os personagens da Linha da Casa são gerados por `node ferramentas/esculpe.mjs` (antes: `npm i --no-save meshoptimizer`).
+Os personagens são gerados por `node ferramentas/tropa.mjs [nome]` e as mãos por `node ferramentas/esculpe-mao.mjs` (antes: `npm i --no-save meshoptimizer`).
 
 Precisa do Node 22 ou mais novo (usa o `WebSocket` nativo).
 
@@ -68,5 +68,5 @@ Precisa do Node 22 ou mais novo (usa o `WebSocket` nativo).
 
 ## Créditos e licenças
 
-Código original. Assets de terceiros em domínio público (CC0): Quaternius (esqueleto e animações), Polygonal Mind, VRoid e Kenney.
+Código original. Assets de terceiros em domínio público (CC0): Quaternius (esqueleto e animações), Kenney e as gravações listadas em CREDITOS.txt.
 Bibliotecas: three.js (MIT). Detalhes em [CREDITOS.txt](CREDITOS.txt).

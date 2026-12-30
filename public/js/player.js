@@ -6,7 +6,7 @@ import { camera, post } from './world.js';
 import { send, renderTime } from './net.js';
 import { POSTURES, GRAVITY, move, free, findMantle, groundMaterial, rayWorldHit, rayWorld, rayBox, playerBoxes } from '../shared/map.js';
 import { WEAPONS, CAMOS, GRENADES, GRENADE_SPEED, MELEE, PERKS, KNIFE, reloadTime, tuned, isQuiet } from '../shared/weapons.js';
-import { buildViewmodels, showWeapon, trocaArma, muzzleFlash, updateViewmodel, vmKick, muzzleWorld, portWorld, setFirstPersonLook, ARREMESSO, VM } from './viewmodel.js';
+import { buildViewmodels, showWeapon, trocaArma, muzzleFlash, updateViewmodel, vmKick, muzzleWorld, portWorld, setFirstPersonLook, ARREMESSO, SACA, VM } from './viewmodel.js';
 import * as FX from './fx.js';
 import * as AU from './audio.js';
 import { atinge } from './characters.js';
@@ -159,12 +159,16 @@ function melee(forte = false) {
   W.meleeStart = t(); W.meleeHit = false; W.inspectStart = -9; W.burst = W.rajada = 0; W.forte = forte && naFaca();
   if (naFaca()) AU.facaSfx(W.forte ? 'saca' : 'corte'); else AU.meleeSfx(null);
 }
+const SOM_SAQUE = [[[0.3, 'gira']], [[0.14, 'gira'], [0.32, 'gira'], [0.52, 'gira']], [[0.12, 'gira'], [0.3, 'gira'], [0.48, 'gira'], [0.72, 'gira']], [[0.18, 'bate'], [0.36, 'gira'], [0.54, 'gira']], [[0.1, 'gira'], [0.24, 'gira'], [0.4, 'gira'], [0.6, 'gira']]];
 function switchTo(i) {
   if (i === W.cur || !W.slots[i] || !me.alive || jogando()) return;
   cancelReload(); W.cur = i; W.switchStart = t(); W.switchDur = WEAPONS[W.slots[i].w].slot ? 0.24 : 0.34;
   W.inspectStart = -9; W.burst = W.rajada = 0; W.clique = -9;
   trocaArma(W.slots[i].w);
-  if (naFaca()) AU.facaSfx('saca'); else AU.clothSfx();
+  if (naFaca()) {   // o som acompanha a manobra do saque; golpe, troca ou morte no meio cala o resto
+    const f = me.lo?.f | 0, t0 = W.switchStart; AU.facaSfx('saca');
+    for (const [a, som] of SOM_SAQUE[f] || []) setTimeout(() => { if (naFaca() && me.alive && W.switchStart === t0 && W.meleeStart < t0 && W.inspectStart < t0) AU.facaSfx(som); }, a * (SACA[f] || 1) * 1000);
+  } else AU.clothSfx();
 }
 function throwNade() {
   if (!me.alive || W.nades <= 0 || jogando() || me.mantle || t() < W.meleeStart + ritmoGolpe()) return;

@@ -5,12 +5,8 @@ Jogo, mapas, sons e interface: originais, criados para este projeto. Nenhum nome
 logo, modelo, som, mapa ou texto de outra franquia é usado.
 
 Assets de terceiros em domínio público (CC0 1.0 Universal), salvo onde indicado:
-  - Personagens anime (public/assets/modelos/anime_*.glb): modelos de exemplo AvatarSample D, E, F e G do
-    VRoid Studio (pixiv), liberados pela própria VRoid em CC0. Cópia em opengameart.org/content/vroid-studio-cc0-models
-    (vroid.pixiv.help/hc/en-us/articles/4402614652569). Reduzidos: sem expressões, texturas em 512 px WebP.
-  - Linha da Casa (public/assets/modelos/casa_*.esc): Vulto, Itaipu, Carcará, Onça, Iara, Carranca, Sertão 2099, Anhangá e Boiúna, personagens originais
-    deste projeto, esculpidos por código em ferramentas/esculpe.mjs.
-  - Personagens da aba "Personagens" (p_*): "100Avatars R3", de Polygonal Mind (CC0), via github.com/ToxSam/open-source-avatars.
+  - Personagens (public/assets/modelos/tropa_*.esc): os 12 soldados e as 36 pinturas são originais deste projeto, esculpidos por código em
+    ferramentas/tropa.mjs e pintados por shader em public/js/tropa.js.
   - Mãos em primeira pessoa (public/js/maomalha.js): originais deste projeto, esculpidas por código em ferramentas/esculpe-mao.mjs.
   - Efeitos de corte e aura das armas (public/assets/vfx/kenney.png): "Particle Pack" de Kenney (kenney.nl),
     opengameart.org/content/particle-pack-80-sprites (CC0). Oito sprites juntados num atlas em tons de cinza.
@@ -20,7 +16,7 @@ Assets de terceiros em domínio público (CC0 1.0 Universal), salvo onde indicad
   Créditos não são obrigatórios em CC0, mas ficam aqui por gratidão aos autores.
 
   - Cenário, as dez armas com acessórios, as cinco facas, luvas, uniformes e equipamentos:
-    modelados por código (public/js/forma.js, cenario.js, armas3d.js, arsenal.js, facas.js, viewmodel.js, characters.js, efeitos.js, skins.js).
+    modelados por código (public/js/forma.js, cenario.js, armas3d.js, arsenal.js, facas.js, viewmodel.js, tropa.js, efeitos.js, skins.js).
   - Estampas das skins e todas as texturas: desenhadas por código (public/js/skins.js, cenario.js).
   - Ambiente: sintetizado por código com a Web Audio API.
   - Céu e iluminação ambiente: shader próprio.
@@ -80,6 +76,9 @@ SONS (public/assets/sons)
 - Moedas e interface: Kenney (kenney.nl), pacotes "50 RPG sound effects" e "Interface Sounds". CC0.
 - Tiros e explosão (t_*.ogg): gravações de armas reais da "The Free Firearm Sound Library", de Ben Jaszczak, Brian Nelson, Kevin Heras
   e Matthew Nanney (opengameart.org/content/the-free-firearm-sound-library). CC0. Cortadas, comprimidas e equalizadas por ferramentas/sons_reais.py.
+- Impactos de bala, ricochete, quique e acertos (b_*.ogg): montados por ferramentas/sons_impacto.py a partir de "75 CC0 breaking / falling / hit sfx" e
+  "100 CC0 metal and wood SFX", de rubberduck, "37 hits/punches", de Independent.nu, e da Free Firearm Sound Library (opengameart.org). Tudo CC0;
+  o de terra usa também o cascalho de Ali_6868 (CC0).
 - Recarga (r_*, p_tira, p_poe, p_ferro, e_bomba): "Gun reload sounds", de SpringySpringo, e "Handgun reload sound effect", de zer0_sol (opengameart.org). CC0.
 - Passos em pedra (p_pedra*): "Fantozzi's Footsteps" (opengameart.org/content/fantozzis-footsteps-grasssand-stone). CC0.
 - Passos nos outros pisos: pacote "Footsteps on different surfaces" (opengameart.org/content/footsteps-on-different-surfaces), feito a partir de

@@ -3,7 +3,8 @@
 // Referencial da mão direita (o mesmo das armas): origem na empunhadura, frente -Z, dorso +X, dedos fecham para -X, polegar do lado +Y.
 // A mão esquerda é a mesma malha espelhada (scale.x = -1); as poses valem para as duas.
 import * as THREE from 'three';
-import { MAO, J } from './maomalha.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MAO, BRACO, J } from './maomalha.js';
 import { Pegada } from './pegada.js';
 
 const D = Math.PI / 180, V3 = (a = [0, 0, 0]) => new THREE.Vector3(...a);
@@ -21,16 +22,23 @@ const CADEIAS = J.map((c, i) => {
   return { p, quadros, r: c.r, L: [0, 1, 2].map(k => p[k].distanceTo(p[k + 1])) };
 });
 
-function monta() {
-  const po = new Int16Array(bytes(MAO.p).buffer), nn = new Int8Array(bytes(MAO.n).buffer), z = bytes(MAO.z), o = bytes(MAO.o), n = z.length;
-  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), uv = new Float32Array(n * 2), zo = new Float32Array(n), sw = new Float32Array(n * 4), w = bytes(MAO.w);
-  for (let i = 0; i < n * 3; i++) { P[i] = po[i] * 1e-5; N[i] = nn[i] / 127; }
-  for (let i = 0; i < n; i++) { uv[i * 2] = P[i * 3 + 2] / 0.26; uv[i * 2 + 1] = P[i * 3 + 1] / 0.26; zo[i] = z[i] + o[i] / 255 * 0.45; const s = w[i * 4] + w[i * 4 + 1] + w[i * 4 + 2] + w[i * 4 + 3] || 1; for (let k = 0; k < 4; k++) sw[i * 4 + k] = w[i * 4 + k] / s; }   // fração da zona = sombra
+// malha empacotada -> geometria com os atributos de tropa.js (zona inteira; marca = luz e quina)
+function desempacota(M, un) {
+  const po = new Int16Array(bytes(M.p).buffer), nn = new Int8Array(bytes(M.n).buffer), z = bytes(M.z), n = z.length, P = Float32Array.from(po, v => v * un), N = Float32Array.from(nn, v => v / 127), uv = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) { uv[i * 2] = P[i * 3 + 2] / 0.26; uv[i * 2 + 1] = P[i * 3 + 1] / 0.26; }
   const G = new THREE.BufferGeometry(), nA = new THREE.BufferAttribute(N, 3);
-  G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('normal', nA); G.setAttribute('suave', nA); G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setAttribute('zona', new THREE.BufferAttribute(zo, 1));
-  G.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(bytes(MAO.i)), 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); G.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(MAO.t).buffer), 1));
-  G.computeBoundingSphere();
-  return G;
+  G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('normal', nA); G.setAttribute('suave', nA); G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setAttribute('zona', new THREE.BufferAttribute(Float32Array.from(z), 1)); G.setAttribute('marca', new THREE.BufferAttribute(bytes(M.o), 2, true));
+  G.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(M.t).buffer), 1)); return G;
+}
+function monta() {
+  const G = desempacota(MAO, 1e-5), w = bytes(MAO.w), sw = new Float32Array(w.length);
+  for (let i = 0; i < w.length; i += 4) { const s = w[i] + w[i + 1] + w[i + 2] + w[i + 3] || 1; for (let k = 0; k < 4; k++) sw[i + k] = w[i + k] / s; }
+  G.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(bytes(MAO.i)), 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); G.computeBoundingSphere(); return G;
+}
+// antebraço: 'dobrada' | 'longa' | 'nua'; o esquerdo leva o relógio
+const bracos = new Map();
+export function braco(tipo, relogio) {
+  const k = tipo + relogio; if (!bracos.has(k)) { const g = desempacota(BRACO[tipo], 2e-5); bracos.set(k, relogio && tipo !== 'longa' ? mergeGeometries([g, desempacota(BRACO.relogio, 2e-5)]) : g); } return bracos.get(k);
 }
 let molde = null, peg = null;
 // calculadora de pegada com as medidas desta mão; a pele da palma vem da própria malha

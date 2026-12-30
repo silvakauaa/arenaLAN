@@ -1,4 +1,4 @@
-// Vitrine do menu: o personagem do jogador, e o esquadrão atrás dele, numa laje ao anoitecer (cenário em laje.js).
+// Vitrine do menu: o personagem do jogador, e o esquadrão atrás dele, numa laje no fim da tarde (cenário em laje.js).
 // Cena própria, desenhada com o mesmo renderer do jogo; gira com o mouse e troca na hora de arma, uniforme e acessório.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -21,31 +21,27 @@ const pedestal = new THREE.Group();
 function build() {   // só na primeira vez, com as fontes já carregadas (o desenho usa as letras do jogo)
   const rico = preset().particles > 0.5 && preset().shadows > 0;
   laje = criaLaje(renderer, vitrine, { rico, tex: canvas }); if (rico) acab = criaAcabamento(renderer);
-  vitrine.background = new THREE.Color(0x120c22);
+  vitrine.background = new THREE.Color(0xb59a86);
   // reflexos dos metais: o próprio lobby visto do centro
   laje.piso.visible = false; const pm = new THREE.PMREMGenerator(renderer); vitrine.environment = pm.fromScene(vitrine, 0.02, 0.1, 400).texture; pm.dispose(); laje.piso.visible = true; vitrine.environmentIntensity = 0.75;
-  // três pontos de luz: principal quente de frente, dois contraluzes (ciano e magenta) recortando a silhueta
-  vitrine.add(new THREE.HemisphereLight(0x9fb4ff, 0x5a3a3a, 0.95));
-  const sun = new THREE.DirectionalLight(0xffe0bd, 3.1); sun.position.set(-3.2, 5.2, 5.6); sun.castShadow = preset().shadows > 0;
+  // sol baixo e quente de um lado, céu enchendo as sombras e um contraluz claro na silhueta
+  vitrine.add(new THREE.HemisphereLight(0xe4ecf4, 0xa89888, 1.3));
+  const sun = new THREE.DirectionalLight(0xffeeda, 2.4); sun.position.set(-3.2, 5.2, 5.6); sun.castShadow = preset().shadows > 0;
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.015; sun.shadow.radius = 3;
   Object.assign(sun.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -3, near: 1, far: 18 }); vitrine.add(sun);
-  const c1 = new THREE.DirectionalLight(0x4fc3ff, 3.4), c2 = new THREE.DirectionalLight(0xff4f9a, 2.6); c1.position.set(4.5, 3.2, -4.5); c2.position.set(-4.8, 2.6, -4); vitrine.add(c1, c2);
+  const tras = new THREE.DirectionalLight(0xfff0dc, 1.5); tras.position.set(3.6, 3.6, -4.5); vitrine.add(tras);
 
-  // pedestal: disco de metal em degraus, com dois frisos de luz na cor da skin
+  // tablado redondo de madeira, com um friso pintado na cor da skin
   vitrine.add(pedestal);
-  const disc = pts => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 96), aro = new THREE.MeshBasicMaterial({ color: 0xffffff }); pedestal.userData.aro = aro;
-  add(disc([[0, 0], [1.2, 0], [1.24, 0.02], [1.24, 0.05], [1.2, 0.07], [0, 0.07]]), std(0x14161d, 0.35, { metalness: 0.6 }), 0, 0, 0, pedestal);
-  add(disc([[1.1, 0.07], [1.115, 0.07], [1.115, 0.082], [1.1, 0.082]]), aro, 0, 0, 0, pedestal).castShadow = false;
-  add(disc([[0, 0.07], [1.0, 0.07], [1.03, 0.09], [1.03, 0.13], [1.0, 0.15], [0, 0.15]]), std(0x2a2d38, 0.3, { metalness: 0.75 }), 0, 0, 0, pedestal);
-  add(disc([[1.032, 0.102], [1.036, 0.102], [1.036, 0.118], [1.032, 0.118]]), aro, 0, 0, 0, pedestal).castShadow = false;
-  const topo = canvas(1024, 1024, (g, w) => {
-    const m = w / 2, arco = (r, l, c, a = 0, b = 6.2832) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.arc(m, m, r, a, b); g.stroke(); };
-    g.fillStyle = '#454a58'; g.fillRect(0, 0, w, w); for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},.03)`; g.fillRect(Math.random() * w, Math.random() * w, 2, 14); }
-    arco(470, 26, '#2a2d38'); arco(430, 3, '#c9ced9'); for (let i = 0; i < 72; i++) arco(446, 16, i % 6 ? '#7d8494' : '#f2efe6', i / 72 * 6.2832, i / 72 * 6.2832 + 0.012); arco(300, 2, 'rgba(255,255,255,.35)');
-    g.fillStyle = 'rgba(255,255,255,.1)'; for (let y = 0; y < 26; y++) for (let x = 0; x < 26; x++) { const X = x * 24 + (y % 2) * 12 + 206, Y = y * 24 + 206; if (Math.hypot(X - m, Y - m) < 285) g.fillRect(X, Y, 9, 3); }
+  const disc = pts => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 72), aro = std(0xc98a4a, 0.7); pedestal.userData.aro = aro;
+  add(disc([[0, 0], [1.2, 0], [1.2, 0.055], [1.185, 0.07], [0, 0.07]]), std(0x5c4b3c, 0.88), 0, 0, 0, pedestal);
+  add(disc([[0, 0.07], [1.05, 0.07], [1.05, 0.135], [1.035, 0.15], [0, 0.15]]), std(0x776350, 0.85), 0, 0, 0, pedestal);
+  add(disc([[1.051, 0.088], [1.056, 0.088], [1.056, 0.118], [1.051, 0.118]]), aro, 0, 0, 0, pedestal).castShadow = false;
+  const topo = canvas(1024, 1024, (g, w) => {   // tábuas corridas
+    const n = 9, q = w / n; for (let i = 0; i < n; i++) { g.fillStyle = ['#a18a72', '#978069', '#aa937b', '#9c856e'][i % 4]; g.fillRect(i * q, 0, q, w); for (let k = 0; k < 26; k++) { g.strokeStyle = `rgba(70,42,22,${0.05 + Math.random() * 0.1})`; g.lineWidth = 1 + Math.random() * 2; const x = i * q + Math.random() * q; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 8, w * 0.3, x - 8, w * 0.6, x + 4, w); g.stroke(); } g.fillStyle = 'rgba(50,28,14,.7)'; g.fillRect(i * q, 0, 4, w); }
   });
-  const t = add(new THREE.CircleGeometry(0.985, 96).rotateX(-Math.PI / 2), std(0xffffff, 0.42, { metalness: 0.45, map: topo }), 0, 0.1505, 0, pedestal); t.castShadow = false;
-  plate = add(new RoundedBoxGeometry(0.92, 0.16, 0.03, 3, 0.012), std(0x14161d, 0.4), 0, 0.09, 1.16, pedestal); plate.rotation.x = -0.32;
+  const t = add(new THREE.CircleGeometry(1.034, 72).rotateX(-Math.PI / 2), std(0xffffff, 0.75, { map: topo }), 0, 0.1505, 0, pedestal); t.castShadow = false;
+  plate = add(new RoundedBoxGeometry(0.92, 0.16, 0.03, 3, 0.012), std(0x3a281a, 0.8), 0, 0.09, 1.16, pedestal); plate.rotation.x = -0.32;
 }
 let plateText = '';
 export function setPlate(name, lvl) {
@@ -54,25 +50,25 @@ export function setPlate(name, lvl) {
   if (k === plateText) return;
   plateText = k;
   const map = canvas(736, 128, (g, w, h) => {
-    g.fillStyle = '#14161d'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffc21f'; g.fillRect(0, h - 8, w, 8); g.fillStyle = '#f7f1df'; g.textBaseline = 'middle';
+    g.fillStyle = '#3a281a'; g.fillRect(0, 0, w, h); g.fillStyle = '#c98a4a'; g.fillRect(0, h - 6, w, 6); g.fillStyle = '#f7f1df'; g.textBaseline = 'middle';
     let s = 58; do { g.font = `${s}px "Dela Gothic One"`; s -= 3; } while (g.measureText(name).width > 520 && s > 20);
     g.textAlign = 'left'; g.fillText(name, 30, h / 2 + 4);
     g.font = '800 46px "Sofia Sans"'; g.textAlign = 'right'; g.fillText(`Nv ${lvl}`, w - 30, h / 2 + 4);
   });
-  plate.material = [4, 4, 4, 4, 0, 4].map(i => (i ? std(0x14161d, 0.4) : new THREE.MeshBasicMaterial({ map })));
+  plate.material = [4, 4, 4, 4, 0, 4].map(i => (i ? std(0x3a281a, 0.8) : new THREE.MeshBasicMaterial({ map })));
 }
 
-// ---------- Esquadrão: quem está na sala aparece atrás do jogador; sozinho, dois da Linha da Casa fazem companhia
+// ---------- Esquadrão: quem está na sala aparece atrás do jogador; sozinho, dois da tropa fazem companhia
 const VAGAS = [{ x: -1.45, z: -1.35, yaw: 0.34 }, { x: 1.4, z: -1.45, yaw: -0.4 }, { x: -2.75, z: -2.0, yaw: 0.5 }], turma = { chave: '', gente: [] };
 function esquadrao(meu) {
   const l = (G.lobby || []).filter(p => p[0] !== G.lobbyEu).slice(0, 3).map(p => ({ sk: p[7] | 0, cm: p[8] | 0, w: p[9] | 0, nome: p[1] }));
-  if (!l.length) { const casa = SKINS.map((s, i) => (s.casa && i !== meu && s.casa !== SKINS[meu]?.casa ? i : -1)).filter(i => i >= 0); for (const k of [2, 7]) l.push({ sk: casa[(meu + k) % casa.length], cm: k === 2 ? 21 : 17, w: k === 2 ? 1 : 4 }); }
+  if (!l.length) for (const [k, cm, w] of [[7, 21, 1], [19, 17, 4]]) l.push({ sk: SKINS[(meu + k) % SKINS.length].tropa === SKINS[meu]?.tropa ? (meu + k + 3) % SKINS.length : (meu + k) % SKINS.length, cm, w });
   const chave = JSON.stringify(l); if (chave === turma.chave) return; turma.chave = chave;
   for (const p of turma.gente) { CH.removeSoldier(p.m); vitrine.remove(p.m.root); }
   turma.gente = l.map((p, i) => { const v = VAGAS[i], m = CH.makeSoldier(p.nome || '', -1, 0, null, p.sk, p.cm); m.label.visible = false; vitrine.add(m.root); CH.setGun(m, p.w); CH.poseia(m, 'relaxa'); return { m, nome: p.nome, st: { x: v.x, y: 0, z: v.z, yaw: Math.PI + v.yaw, pitch: 0, ps: 0, lean: 0, alive: true } }; });
 }
 const corViva = new THREE.Color(0xff9a3c), _hsl = {};
-function corDaSkin(sk) { const s = SKINS[sk] || SKINS[0]; corViva.set(s.tinta ? s.tinta[5] : s.cols?.[1] ?? s.main); corViva.getHSL(_hsl); corViva.setHSL(_hsl.h, Math.max(0.55, _hsl.s), clamp(_hsl.l, 0.42, 0.6)); }
+function corDaSkin(sk) { const s = SKINS[sk] || SKINS[0]; corViva.set(s.tinta.viva); corViva.getHSL(_hsl); corViva.setHSL(_hsl.h, Math.min(0.45, _hsl.s), clamp(_hsl.l, 0.4, 0.55)); }
 
 // ---------- Soldado
 let sold = null, look = '', cur = { w: 0, a: '', f: '' };
@@ -168,7 +164,7 @@ export function renderVitrine(dt, noPodio = false) {
   if (!plate) build();
   time += dt; idle += dt;
   const aspect = innerWidth / innerHeight;
-  laje.cor.value.lerp(corViva, 1 - Math.exp(-4 * dt)); pedestal.userData.aro.color.copy(laje.cor.value).multiplyScalar(acab ? 2.6 : 1); laje.passo(calm.matches ? 0 : time);
+  laje.cor.value.lerp(corViva, 1 - Math.exp(-4 * dt)); pedestal.userData.aro.color.copy(laje.cor.value); laje.passo(calm.matches ? 0 : time);
   const alvo = noPodio ? VIEWS.podio : goal;
   podio.g.visible = noPodio; pedestal.visible = !noPodio;
   if (noPodio && podio.t === 0) view = { ...alvo, d: calm.matches ? alvo.d : 12.2, h: calm.matches ? alvo.h : 1.5 };   // a câmera desce até o pódio

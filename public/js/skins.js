@@ -533,6 +533,7 @@ export function matContorno(cor) {
         vec4 mv = modelViewMatrix * vec4(transformed, 1.0);
         mv.xyz += normalize(normalMatrix * objectNormal) * clamp(-mv.z * mix(0.0010, 0.0019, smoothstep(6.0, 18.0, -mv.z)), 0.002, 0.07);
         gl_Position = projectionMatrix * mv;
+        vec4 atras = projectionMatrix * vec4(mv.xy, mv.z - 0.07, 1.0); gl_Position.z = atras.z / atras.w * gl_Position.w;   // só a silhueta: dentro do corpo a casca fica atrás das dobras
       }`,
     fragmentShader: `uniform vec3 cor; void main(){ gl_FragColor = vec4(cor, 1.0);
       #include <colorspace_fragment>

@@ -1,10 +1,10 @@
-// Áudio: tiros, recarga e passos de gravações reais (ferramentas/sons_reais.py), facas próprias (ferramentas/sons.py), vozes gravadas (ver CREDITOS.txt), com reserva sintetizada na hora; tiros em camadas, reverb gerado, áudio posicional HRTF, oclusão, passos por superfície.
+// Áudio: tiros, recarga e passos de gravações reais (ferramentas/sons_reais.py), impactos e balas passando também (sons_impacto.py), facas próprias (ferramentas/sons.py), vozes gravadas (ver CREDITOS.txt), com reserva sintetizada na hora; tiros em camadas, reverb gerado, áudio posicional HRTF, oclusão, passos por superfície.
 import { S } from './settings.js';
 import { rayWorld } from '../shared/map.js';
 import { rand } from './state.js';
 
 let ctx = null, master, bus = {}, reverb, reverbSend, lowHp = null;
-const BUF = { voz: {} };
+const BUF = { voz: {}, bala: {} };
 const R = () => ctx.sampleRate;
 
 export function initAudio() {
@@ -140,17 +140,26 @@ function buildBuffers() {
 // Tiros são gravações de armas de verdade, tratadas por ferramentas/sons_reais.py: 4 variações de perto (quem atira) e 2 a meia distância por arma,
 // na ordem de WEAPONS[].sound.
 const ARMAS = ['fuzil', 'smg', 'escopeta', 'dmr', 'sniper', 'pistola', 'metralhadora', 'rajada', 'compacta', 'revolver'];
-const LONGE = ARMAS.map(() => null);
+const LONGE = ARMAS.map(() => null), REAL = ARMAS.map(() => false);
 // volume de quem atira: arma automática soa mais baixa que a de um tiro só, para a rajada não cansar
 const FORCA = [0.6, 0.6, 0.82, 0.74, 0.9, 0.66, 0.6, 0.62, 0.58, 0.8];
+// os tiros começam a descer com o menu aberto, antes do primeiro clique liberar o áudio: quando a partida começa, o tiro já é o gravado
+const baixados = new Map(), baixa = (n, priority = 'auto') => { if (!baixados.has(n)) baixados.set(n, fetch(`/assets/sons/${n}.ogg`, { priority }).then(r => { if (!r.ok) throw new Error(`${n}: ${r.status}`); return r.arrayBuffer(); })); return baixados.get(n); };
+// (um de cada vez e em baixa prioridade, só depois da página pronta: quem entra pelo link da internet não espera por som para ver o menu)
+const adianta = async () => { for (const n of [...[1, 2, 3, 4].flatMap(i => ARMAS.map(a => `t_${a}${i}`)), ...[1, 2, 3, 4, 5, 6].map(i => `p_pedra${i}`)]) await baixa(n, 'low').catch(() => {}); };
+if (typeof document !== 'undefined') setTimeout(() => (document.readyState === 'complete' ? adianta() : addEventListener('load', adianta, { once: true })), 2500);
+let gravou = false;   // já existe tiro gravado: a reserva sintetizada só toca se nenhum arquivo chegou
 async function carregaGravados() {
-  const um = async n => ctx.decodeAudioData(await (await fetch(`/assets/sons/${n}.ogg`)).arrayBuffer());
+  const um = async n => { const b = await baixa(n).catch(() => { baixados.delete(n); return baixa(n); }); baixados.delete(n); return ctx.decodeAudioData(b); };
   const varios = async (ns, usa) => { try { usa(await Promise.all(ns.map(um))); } catch (e) { console.warn('som de reserva no lugar de', ns[0], e); } };
   const conta = (n, k) => Array.from({ length: k }, (_, i) => n + (i + 1));
   await Promise.all([
-    ...ARMAS.map((a, i) => varios([...conta(`t_${a}`, 4), ...conta(`t_${a}_m`, 2)], b => { BUF.gun[i] = b.slice(0, 4); LONGE[i] = b.slice(4); })),
+    ...ARMAS.map((a, i) => varios([...conta(`t_${a}`, 4), ...conta(`t_${a}_m`, 2)], b => { BUF.gun[i] = b.slice(0, 4); LONGE[i] = b.slice(4); REAL[i] = true; gravou = true; })),
     varios(conta('t_mudo', 3), b => { BUF.mudo = b; }), varios(conta('t_longe', 2), b => { BUF.far = b; }), varios(['t_bomba'], b => { BUF.boom = b[0]; }),
     varios(conta('capsula', 2), b => { BUF.capsula = b; }),
+    ...Object.entries({ pedra: 4, madeira: 4, metal: 4, terra: 3 }).map(([k, n]) => varios(conta(`b_${k}`, n), b => { BUF.bala[k] = b; })),
+    ...Object.entries({ rico: 3, passa: 3 }).map(([k, n]) => varios(conta(`b_${k}`, n), b => { BUF[k] = b; })),
+    varios(conta('b_quique', 3), b => { BUF.bounce = b; }), varios(conta('b_corpo', 4), b => { BUF.hit = b; }), varios(['b_cabeca'], b => { BUF.head = b[0]; }), varios(['b_mata'], b => { BUF.kill = b[0]; }),
     ...Object.entries({ magOut: 'r_tira', magIn: 'r_poe', rack: 'r_ferro', empty: 'r_vazio', pMagOut: 'p_tira', pMagIn: 'p_poe', pRack: 'p_ferro', bomba: 'e_bomba' }).map(([k, n]) => varios([n], b => { BUF[k] = b[0]; })),
     ...Object.entries(VOZES).map(([k, n]) => varios([n], b => { BUF.voz[k] = b[0]; })),
     ...Object.entries({ corte: 3, saca: 2, gira: 3, bate: 2 }).map(([k, n]) => varios(conta(`f_${k}`, n), b => { BUF[k] = b; })), varios(['f_acerto'], b => { BUF.facada = b[0]; }),
@@ -212,7 +221,7 @@ function play(buf, { pos = null, gain = 1, rate = 1, busName = 'fx', rev = 0, oc
 // abafado = silenciador; pente = fração de munição restante (as últimas balas soam mais agudas e secas)
 export function shot(w, pos, local, abafado = false, pente = 1) {
   if (!ctx) return;
-  const variants = BUF.gun[w] || BUF.gun[0], perfil = GUN[w] || GUN[0];
+  const variants = REAL[w] || !gravou ? BUF.gun[w] || BUF.gun[0] : BUF.gun[REAL.indexOf(true)], perfil = GUN[w] || GUN[0];
   const rate = rand(0.975, 1.025) * (local && pente < 0.2 ? 1 + (0.2 - pente) * 0.5 : 1);
   if (abafado) { play(sorteia(BUF.mudo), local ? { gain: 0.6, rate, rev: 0.06 } : { pos, gain: 0.7, rate, rev: 0.1, ref: 2.2 }); return; }
   if (local) {
@@ -231,18 +240,29 @@ export function footstep(mat, pos, vol, local) {
   if (!list) return;
   // pé esquerdo e direito com timbres diferentes, correndo mais grave e forte; perto de mim entra o farfalhar da roupa e do equipamento
   const b = sorteia(list), lado = (pe = !pe) ? 1.03 : 0.95, r = lado * rand(0.95, 1.05) * (vol >= 1 ? 0.96 : 1.04);
-  play(b, local ? { gain: 0.46 * vol, rate: r, rev: 0.03 } : { pos, gain: 1.25 * vol, rate: r, ref: 2.8, rev: 0.05 });
+  play(b, local ? { gain: 0.62 * vol, rate: r, rev: 0.04 } : { pos, gain: 1.45 * vol, rate: r, ref: 3, rev: 0.06 });
   if (local && vol > 0.5) play(BUF.cloth, { gain: 0.05 * vol, rate: rand(1.3, 1.7) });
 }
 export function explosionSound(pos) { play(BUF.boom, { pos, gain: 1.9, rev: 0.8, ref: 10, occl: false }); }
 export function whistle(pos) { play(BUF.whistle, { pos, gain: 1.2, ref: 15, occl: false }); }
-export function bounce(pos) { play(BUF.bounce, { pos, gain: 0.5, rate: rand(0.8, 1.2), ref: 2 }); }
+export function bounce(pos) { play(sorteia(BUF.bounce), { pos, gain: 0.8, rate: rand(0.9, 1.12), ref: 2.5 }); }
 export function slideSfx() { play(BUF.desliza, { gain: 0.55, rate: rand(0.95, 1.08) }); }
-export function impactSfx(mat, pos) { play(mat === 'metal' ? BUF.bounce : BUF.lasca?.[Math.floor(Math.random() * 3)], { pos, gain: mat === 'metal' ? 0.4 : 0.55, rate: rand(0.8, 1.2) * (mat === 'madeira' ? 0.7 : 1), ref: 3, occl: false }); }
+// bala batendo: o som é do material; em pedra e metal, de vez em quando ela ricocheteia
+const TIPO_BALA = { metal: 'metal', madeira: 'madeira', terra: 'terra', grama: 'terra' };
+let ultimoImpacto = 0;
+export function impactSfx(mat, pos, forca = 1) {
+  if (!ctx) return; const t = ctx.currentTime, d = Math.hypot(pos[0] - listener.x, pos[1] - listener.y, pos[2] - listener.z);
+  if (d > 45 || t - ultimoImpacto < 0.02) return; ultimoImpacto = t;
+  const k = TIPO_BALA[mat] || 'pedra', b = BUF.bala[k]; if (!b) { play(sorteia(BUF.lasca), { pos, gain: 0.5, ref: 3, occl: false }); return; }
+  play(sorteia(b), { pos, gain: 0.75 * forca, rate: rand(0.9, 1.12), ref: 4, rev: 0.08, occl: false });
+  if (BUF.rico && k !== 'madeira' && k !== 'terra' && Math.random() < (k === 'metal' ? 0.3 : 0.14)) play(sorteia(BUF.rico), { pos, gain: 0.5 * forca, rate: rand(0.88, 1.15), ref: 5, rev: 0.25, occl: false });
+}
+// bala inimiga passando rente: estalo e o ar cortado, do lado por onde ela passou
+export function balaPerto(pos, perto = 1) { if (BUF.passa) play(sorteia(BUF.passa), { pos, gain: 0.9 * perto, rate: rand(0.92, 1.1), ref: 2, rev: 0.05, occl: false }); }
 // peças da recarga: pistola tem o próprio trio; escopeta usa a bomba no lugar do ferrolho
 export function reloadSfx(kind, w = -1) { if (w === 5 || w === 9) kind = { magOut: 'pMagOut', magIn: 'pMagIn', rack: 'pRack' }[kind] || kind; else if (w === 2 && kind === 'rack') kind = 'bomba'; play(BUF[kind] || BUF.tick, { gain: 0.6, rate: rand(0.95, 1.05) }); }
 export function hitSfx(kind, tom = 1) {
-  play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.7 : 0.85, rate: (kind === 'body' ? rand(0.97, 1.04) : 1) * tom });
+  play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : sorteia(BUF.hit), { busName: 'ui', gain: kind === 'body' ? 0.7 : 0.85, rate: (kind === 'body' ? rand(0.97, 1.04) : 1) * tom });
   if (kind === 'kill' && tom > 1.01) play(BUF.head, { busName: 'ui', gain: 0.35, rate: tom * 0.9 });   // sequência: um "ting" a mais por cima
 }
 export function uiSfx(kind, rate = 1) { play(BUF[kind] || BUF.tick, { busName: 'ui', gain: kind === 'roleta' ? 0.35 : 0.5, rate }); }

@@ -1,4 +1,4 @@
-// Soldados em 3ª pessoa: bonecos de maquete modelados por código sobre o esqueleto animado, com estampa, contorno e tombo.
+// Soldados em 3ª pessoa: a tropa (tropa.js) sobre o esqueleto animado, com contorno, aura de zumbi e tombo.
 import * as THREE from 'three';
 import { scene, camera } from './world.js';
 import { PLAYER_COLORS, TEAM_COLORS, WORLD } from '../shared/map.js';
@@ -7,37 +7,19 @@ import { hex, G } from './state.js';
 import { A } from './assets.js';
 import * as R from './rig.js';
 import { novoAnim, anima } from './passada.js';
-import { Peca, normaisSuaves } from './forma.js';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { poeCabeca } from './cabecas.js';
-import { poeTronco } from './trajes.js';
-import { matPintado, matContorno, matAura, TEMPO } from './skins.js';
+import { matContorno, matAura, TEMPO } from './skins.js';
 import { preset } from './settings.js';
 import { montaArma, uneArma } from './armas3d.js';
 import { efeitoSoldado } from './efeitos.js';
 import { iniciaTombo, passoTombo, poseTombo } from './boneco.js';
-import { vesteAnime, poseAnime } from './anime.js';
-import { vesteCasa, passoCasa, soltaCasa } from './casa.js';
+import { carrega, molde, matTropa, VAZIA } from './tropa.js';
 
 export const COR_INIMIGO = 0xff5a4d, COR_ALIADO = 0x2f8cff;
 const UP = new THREE.Vector3(0, 1, 0);
 
-// ---------- Corpo. Zonas: 0 uniforme (estampa) | 1 colete | 2 luvas e botas | 3 cor do lado | 4 lona clara | 5 viseira | 6 capacete | 7 balaclava
-const CORPO = new Map(), INTEIRO = new Map();
-// alta: malha lisa, com dedos e cantos redondos, para quem está perto; a outra tem a mesma silhueta com menos triângulos
-function tronco(alta, traje) {
-  const k = traje + alta; if (CORPO.has(k)) return CORPO.get(k);
-  const p = new Peca(0.62); poeTronco(p, traje, A.soldier.indice, alta);
-  const g = mergeVertices(normaisSuaves(p.junta(true)));   // vértices iguais viram um só: a placa move bem menos pontos por soldado
-  CORPO.set(k, g); return g;
-}
-// corpo inteiro = traje + cabeça da skin
-function corpo(alta, { cab = 'capacete', traje = 'tatico' } = {}) {
-  const k = cab + traje + alta; if (INTEIRO.has(k)) return INTEIRO.get(k);
-  const c = new Peca(0.62); poeCabeca(c, cab, A.soldier.indice.Head, alta);
-  const g = mergeGeometries([tronco(alta, traje), mergeVertices(normaisSuaves(c.junta(true)))]); g.computeBoundingSphere(); g.computeBoundingBox();
-  INTEIRO.set(k, g); return g;
-}
+// corpo do personagem: malha cheia de perto, reduzida de longe; vazia enquanto o arquivo não chega
+const corpo = (skin, alta) => { const T = molde(skin.tropa); return T ? (alta ? T.perto : T.longe) : VAZIA; };
+function poeCorpo(m) { const g = corpo(SKINS[m.skin], m.alta); for (const x of m.rig.meshes) x.geometry = g; }
 
 // ---------- Rótulo e marcador
 function nameSprite(text, color) {
@@ -64,42 +46,24 @@ function markerSprite() {
   s.scale.set(0.45, 0.45, 1); s.position.y = 2.35; s.renderOrder = 999; s.visible = false;
   return s;
 }
-const PELES = [0xe2b08a, 0xc68b62, 0x9a6440, 0x6e4529, 0xf0c9a6];
-function roupa(skin, lado, vitrine) {
-  const escuro = new THREE.Color(skin.joints).lerp(new THREE.Color(0x7d8896), 0.22), casco = new THREE.Color(skin.joints).lerp(new THREE.Color(skin.main), 0.35);
-  // zona 7 (rosto e pescoço): pele, com tom variado por skin; antes era uma balaclava cinza e o boneco ficava sem rosto
-  const pele = skin.pele ?? PELES[[...skin.id].reduce((a, c) => a + c.charCodeAt(0), 0) % PELES.length];
-  const paleta = [[escuro, 0.75], [0x3d4653, 0.8], [lado, 0.55, 0, vitrine ? 0 : 0.2], [0xd8c49c, 0.85], [0x6fc3df, 0.12, 0.2, 0.15], [casco, 0.5], [pele, 0.62]];
-  for (const z in skin.tom) paleta[z - 1][0] = skin.tom[z];   // cores próprias da skin por zona
-  return matPintado(skin, paleta, { aspereza: 0.78, ruido: 9, aro: lado, aroForca: vitrine ? 0 : 0.85 });
-}
-// boneco sem esqueleto, para o retrato
-export function bonecoParado(sk) {
-  const skin = SKINS[sk] || SKINS[0];
-  return new THREE.Mesh(corpo(true, skin), roupa(skin, skin.cols[2] ?? skin.cols[1] ?? 0xffb52e, true));
-}
 const COR_ZUMBI = 0x6dff3a, AURA_ZUMBI = [0xe2ff8a, 0x2fd94f];
 // ally: true = aliado (azul), false = inimigo (coral), null = vitrine do menu (sem contorno nem nome)
 export function makeSoldier(name, colorIdx, team, ally, sk = 0, cm = 0) {
   const skin = SKINS[sk] || SKINS[0], vitrine = ally === null;
   const zumbi = !vitrine && G.mode === 'inf' && team === 2;   // Infectado: zumbi brilha verde, com aura de gosma, qualquer que seja a skin
-  const lado = vitrine ? skin.cols[2] ?? skin.cols[1] ?? 0xffb52e : zumbi ? COR_ZUMBI : ally ? COR_ALIADO : COR_INIMIGO;
-  const mat = roupa(skin, lado, vitrine);
-  const auraCor = zumbi ? AURA_ZUMBI : skin.aura, comAura = auraCor && preset().particles > 0.5 && !skin.anime && !skin.casa;   // no Baixo não há aura
-  const rig = R.createRig(A.soldier, corpo(vitrine, skin), [mat, ...(vitrine ? [] : [matContorno(lado)]), ...(comAura ? [matAura(auraCor, zumbi ? 'gosma' : skin.estiloAura)] : [])]);
-  corpo(!vitrine, skin);   // a outra versão já fica pronta: aproximar-se de alguém não engasga
+  const lado = vitrine ? 0xffffff : zumbi ? COR_ZUMBI : ally ? COR_ALIADO : COR_INIMIGO;
+  const mat = matTropa(skin, { lado, aro: vitrine ? 0 : 0.85, zumbi });
+  const comAura = zumbi && preset().particles > 0.5;   // no Baixo não há aura
+  const rig = R.createRig(A.soldier, corpo(skin, vitrine), [mat, ...(vitrine ? [] : [matContorno(lado)]), ...(comAura ? [matAura(AURA_ZUMBI, 'gosma')] : [])]);
   const aura = comAura ? rig.meshes.at(-1) : null, contorno = vitrine ? null : rig.meshes[1]; if (aura) aura.renderOrder = 4;
   rig.meshes[0].castShadow = rig.meshes[0].receiveShadow = true;
-  // proporção de personagem: cabeça um pouco maior e luvas menos quadradas (o esqueleto não anima escala)
-  if (!skin.anime && !skin.casa) { rig.bones.Head?.scale.setScalar(1.12); for (const s of ['hand_l', 'hand_r']) rig.bones[s]?.scale.setScalar(0.88); }
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body); body.add(rig.root);
   const label = nameSprite(name || '', team ? (ally ? 0x9cc9ff : TEAM_COLORS[team]) : PLAYER_COLORS[colorIdx] ?? 0xffffff); label.visible = !!ally; root.add(label);
   const marker = markerSprite(); root.add(marker);
   scene.add(root);
   const m = { kind: 'rig', aura, contorno, alta: vitrine, root, body, rig, mat, label, marker, gunId: -1, gun: null, at: [0, 0, 0], faca: 0, facaCm: 0, saque: 1, camo: cm, skin: sk, ally, deadT: 0, far: Math.random() * 0.05, an: novoAnim(), flash: 0, vel: { x: 0, y: 0, z: 0 } };
-  if (skin.anime) vesteAnime(m, skin.anime, lado);   // personagem anime por cima do mesmo esqueleto
-  if (skin.casa) vesteCasa(m, skin, lado);
+  if (!molde(skin.tropa)) carrega(skin.tropa).then(T => { if (T && !m.fora) poeCorpo(m); });
   return m;
 }
 export function setGun(m, w) {
@@ -134,7 +98,7 @@ export function setAttachments(m, a) {
 export function removeSoldier(m) {
   soltaArma(m); scene.remove(m.root);
   m.label.material.map.dispose(); m.label.material.dispose(); m.mat.dispose(); m.rig.meshes[0].skeleton.dispose();
-  soltaCasa(m); m.animeId = null; if (m.anime) { for (const x of m.anime.malhas) x.material.dispose(); m.anime.malhas[0].skeleton.dispose(); m.anime = null; }   // a malha e as texturas ficam (são do modelo)
+  m.fora = true;   // as malhas ficam: são do modelo
 }
 // reação ao tiro: o tronco cede na direção da bala e o corpo pisca claro
 export function atinge(m, dir, forte = 1) { m.an.dor = Math.min(1.4, m.an.dor * 0.5 + forte); m.an.dorDir = dir; m.flash = 1; }
@@ -199,15 +163,13 @@ export function animateSoldier(m, st, speed, dt) {
   const d = _esf.center.distanceTo(camera.position);
   if (m.prevPos && m.far < (!_fr.intersectsSphere(_esf) ? 0.1 : d > 45 ? 0.03 : 0)) { m.root.position.set(st.x, st.y, st.z); return; }
   const perto = d < 14 || m.ally === null; if (m.gun && m.gun.sombra !== perto) { m.gun.sombra = perto; m.gun.modelo.traverse(o => { if (o.isMesh) o.castShadow = perto; }); }   // de longe, a sombra do corpo basta
-  const alta = d < (m.alta ? 13 : 11) || m.ally === null; if (alta !== m.alta) { m.alta = alta; const g = corpo(alta, SKINS[m.skin]); for (const x of rig.meshes) if (x !== m.aura || m.ally === null) x.geometry = g; }   // de longe, corpo com menos triângulos
+  const alta = d < (m.alta ? 13 : 11) || m.ally === null; if (alta !== m.alta) { m.alta = alta; poeCorpo(m); }   // de longe, corpo com menos triângulos
   if (m.aura) m.aura.visible = (d < 18 && !colado) || m.ally === null;
   const step = m.far, prev = m.prevPos || st; m.far = 0;
   if (step > 0) { m.vel.x = (st.x - prev.x) / step; m.vel.y = (st.y - prev.y) / step; m.vel.z = (st.z - prev.z) / step; if (Math.hypot(m.vel.x, m.vel.z) > 14) m.vel.x = m.vel.y = m.vel.z = 0; }
   m.prevPos = { x: st.x, y: st.y, z: st.z };
   if (m.saque < 1) { m.saque = Math.min(1, m.saque + step / 0.8); if (m.an.golpe > 0) m.saque = 1; m.gun?.modelo.userData.posa?.(m.saque, 'saca'); }
   anima(m.an, rig, m.root, m.body, A.soldier, st, step, m.ally === null ? () => st.y : chaoEm);   // na vitrine o piso é o pedestal, não o mapa
-  if (m.anime) poseAnime(m);
-  if (m.casa) passoCasa(m);
   efeitoSoldado(m, step);
 }
 function cai(m, st, dt) {
@@ -218,12 +180,12 @@ function cai(m, st, dt) {
     m.label.visible = false; if (m.contorno) m.contorno.visible = false; if (m.aura) m.aura.visible = false; u.aroForca.value = 0.001;
     m.tombo = iniciaTombo(m.rig, m.vel, g.dir, g.forca, g.cabeca); largaArma(m, g.dir);
   }
-  m.deadT += dt; if (m.casa) passoCasa(m);
+  m.deadT += dt;
   m.root.visible = m.deadT < 3.4;
   for (const l of largadas) if (l.m === m) { andaArma(l, dt); l.o.visible = m.root.visible; }
   if (!m.root.visible) return;
   const some = m.deadT > 2.8;
   if (some) m.tombo.p.forEach(p => { p.y -= dt * 0.75; });   // afunda no chão e some
   else passoTombo(m.tombo, dt);
-  if (some || !m.tombo.feito) { poseTombo(m.tombo); m.tombo.feito = m.tombo.parado; if (m.anime) poseAnime(m); }
+  if (some || !m.tombo.feito) { poseTombo(m.tombo); m.tombo.feito = m.tombo.parado; }
 }

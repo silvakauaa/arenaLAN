@@ -145,15 +145,15 @@ export function monotona(tr, i, t, j) {
 // a mesma trilha sem parar em cada quadro-chave: a velocidade é contínua e o gesto toma impulso antes e passa um pouco depois
 const embala = (tr, t) => { const n = tr.length; let i = 0; while (i < n - 2 && t >= tr[i + 1][0]) i++; const a = tr[i], b = tr[i + 1], z = tr[i - 1], c = tr[i + 2], h = b[0] - a[0], k = Math.max(0, Math.min(1, (t - a[0]) / h)), k2 = k * k, k3 = k2 * k, ma = z ? (b[1] - z[1]) / (b[0] - z[0]) * h * 0.8 : 0, mb = c ? (c[1] - a[1]) / (c[0] - a[0]) * h * 0.8 : 0; return (2 * k3 - 3 * k2 + 1) * a[1] + (k3 - 2 * k2 + k) * ma + (3 * k2 - 2 * k3) * b[1] + (k3 - k2) * mb; };
 const VOLTA = Math.PI * 2;
-// manobras: solta = faca fora do punho (0 a 1); giro = voltas; abre = butterfly aberta (1) ou fechada (0)
+// manobras: solta = faca fora do punho (0 a 1); giro = voltas; abre = butterfly aberta (1) ou fechada (0); alto = quanto ela sobe quando é jogada
 const MANOBRA = {
-  piranha: { saca: { solta: [[0, 0.6], [0.45, 0], [1, 0]], giro: [[0, -1], [0.5, 0], [1, 0]] }, mostra: { solta: [[0, 0], [0.3, 0], [0.38, 1], [0.62, 1], [0.7, 0], [1, 0]], giro: [[0, 0], [0.34, 0], [0.68, 2], [1, 2]] } },
-  karambit: { saca: { solta: [[0, 1], [0.62, 1], [0.85, 0], [1, 0]], giro: [[0, -2.5], [0.8, 0], [1, 0]] }, mostra: { solta: [[0, 0], [0.12, 0], [0.22, 1], [0.8, 1], [0.92, 0], [1, 0]], giro: [[0, 0], [0.14, 0], [0.42, 3], [0.5, 2.85], [0.84, -1], [1, -1]] } },
-  butterfly: { saca: { solta: [[0, 1], [0.6, 1], [0.85, 0], [1, 0]], giro: [[0, 0], [1, 0]], abre: [[0, 0], [0.3, 1], [0.5, 0.25], [0.74, 1], [1, 1]] },
+  piranha: { saca: { solta: [[0, 0], [0.24, 0], [0.33, 1], [0.58, 1], [0.67, 0], [1, 0]], giro: [[0, 0], [0.26, 0], [0.66, 1], [1, 1]], alto: [[0, 0], [0.26, 0], [0.45, 0.1], [0.65, 0], [1, 0]] }, mostra: { solta: [[0, 0], [0.3, 0], [0.38, 1], [0.62, 1], [0.7, 0], [1, 0]], giro: [[0, 0], [0.34, 0], [0.68, 2], [1, 2]] } },
+  karambit: { saca: { solta: [[0, 1], [0.64, 1], [0.8, 0], [1, 0]], giro: [[0, -4], [0.28, -2.3], [0.54, -0.8], [0.78, 0], [1, 0]] }, mostra: { solta: [[0, 0], [0.12, 0], [0.22, 1], [0.8, 1], [0.92, 0], [1, 0]], giro: [[0, 0], [0.14, 0], [0.42, 3], [0.5, 2.85], [0.84, -1], [1, -1]] } },
+  butterfly: { saca: { solta: [[0, 1], [0.7, 1], [0.86, 0], [1, 0]], giro: [[0, 0], [0.34, 0], [0.6, 1], [1, 1]], abre: [[0, 0], [0.2, 1], [0.38, 0], [0.56, 1], [0.67, 0.4], [0.8, 1], [1, 1]], alto: [[0, 0], [0.36, 0], [0.48, 0.05], [0.62, 0], [1, 0]] },
     mostra: { solta: [[0, 0], [0.1, 1], [0.86, 1], [0.96, 0], [1, 0]], giro: [[0, 0], [0.36, 0], [0.58, 1], [1, 1]], abre: [[0, 1], [0.1, 1], [0.24, 0], [0.36, 1], [0.58, 1], [0.7, 0], [0.82, 1], [1, 1]] } },
 };
-MANOBRA.gemeas = { saca: { solta: [[0, 0.9], [0.5, 0.7], [0.8, 0], [1, 0]], giro: [[0, -1.5], [0.74, 0], [1, 0]] }, mostra: { solta: [[0, 0], [0.3, 0], [0.37, 1], [0.7, 1], [0.79, 0], [1, 0]], giro: [[0, 0], [0.32, 0], [0.54, 2], [0.76, 3], [1, 3]] } };
-MANOBRA.catavento = { saca: { solta: [[0, 1], [0.7, 1], [0.88, 0], [1, 0]], giro: [[0, -3.5], [0.84, 0], [1, 0]] }, mostra: { solta: [[0, 0], [0.08, 0], [0.16, 1], [0.86, 1], [0.94, 0], [1, 0]], giro: [[0, 0], [0.1, 0], [0.3, 2.4], [0.44, 4.6], [0.52, 4.9], [0.6, 4.1], [0.74, 1.6], [0.88, 0], [1, 0]] } };
+MANOBRA.gemeas = { saca: { solta: [[0, 0], [0.3, 0], [0.39, 1], [0.64, 1], [0.77, 0], [1, 0]], giro: [[0, 0], [0.3, 0], [0.76, 2], [1, 2]], alto: [[0, 0], [0.32, 0], [0.52, 0.035], [0.74, 0], [1, 0]] }, mostra: { solta: [[0, 0], [0.3, 0], [0.37, 1], [0.7, 1], [0.79, 0], [1, 0]], giro: [[0, 0], [0.32, 0], [0.54, 2], [0.76, 3], [1, 3]] } };
+MANOBRA.catavento = { saca: { solta: [[0, 1], [0.7, 1], [0.84, 0], [1, 0]], giro: [[0, -5], [0.26, -3], [0.54, -1.1], [0.82, 0], [1, 0]] }, mostra: { solta: [[0, 0], [0.08, 0], [0.16, 1], [0.86, 1], [0.94, 0], [1, 0]], giro: [[0, 0], [0.1, 0], [0.3, 2.4], [0.44, 4.6], [0.52, 4.9], [0.6, 4.1], [0.74, 1.6], [0.88, 0], [1, 0]] } };
 const IDS = ['piranha', 'karambit', 'butterfly', 'gemeas', 'catavento'], EX = new THREE.Vector3(1, 0, 0), EZ = new THREE.Vector3(0, 0, 1), EY = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Quaternion(), _b = new THREE.Quaternion();
 
@@ -185,13 +185,13 @@ export function montaFaca(cm = 0, f = 0) {
   // k de 0 a 1 percorre a manobra; tipo: 'saca' ou 'mostra'. Fora disso (k = 1) a faca fica firme no punho.
   u.posa = (k, tipo = 'mostra') => {
     const mn = MANOBRA[id][tipo], s = k >= 1 ? 0 : trilho(mn.solta, k), g = k >= 1 ? 0 : embala(mn.giro, k) * VOLTA, ab = k >= 1 || !mn.abre ? 1 : Math.max(-0.02, Math.min(1.02, embala(mn.abre, k)));
-    eixo.position.lerpVectors(pSegura, pSolta, s);
+    eixo.position.lerpVectors(pSegura, pSolta, s); if (mn.alto && k < 1) eixo.position.y += Math.max(0, trilho(mn.alto, k));
     eixo.quaternion.slerpQuaternions(base, qSolta, s); _a.setFromAxisAngle(eixoGiro, g); eixo.quaternion.premultiply(_a);
     if (u.inclina) eixo.quaternion.premultiply(_b.setFromAxisAngle(EX, u.inclina * (1 - s)));
     if (lam) lam.rotation.x = cabo2.rotation.x = (1 - ab) * Math.PI;
     if (par) {   // a esquerda faz a mesma manobra um tempo depois
       const k2 = k >= 1 ? 1 : Math.max(0, k - (tipo === 'saca' ? 0.06 : 0.045)), s2 = k2 >= 1 ? 0 : trilho(mn.solta, k2), g2 = k2 >= 1 ? 0 : embala(mn.giro, k2) * VOLTA;
-      eixo2.position.lerpVectors(pSegura, pSolta, s2); eixo2.quaternion.slerpQuaternions(base, qSolta, s2).premultiply(_a.setFromAxisAngle(EX, g2)); if (u.inclina) eixo2.quaternion.premultiply(_b.setFromAxisAngle(EX, u.inclina * (1 - s2))); u.solta2 = s2;
+      eixo2.position.lerpVectors(pSegura, pSolta, s2); if (mn.alto && k2 < 1) eixo2.position.y += Math.max(0, trilho(mn.alto, k2)); eixo2.quaternion.slerpQuaternions(base, qSolta, s2).premultiply(_a.setFromAxisAngle(EX, g2)); if (u.inclina) eixo2.quaternion.premultiply(_b.setFromAxisAngle(EX, u.inclina * (1 - s2))); u.solta2 = s2;
     }
     u.solta = s; u.giro = g;
   };

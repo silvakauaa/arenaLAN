@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import { vmScene, vmCamera, camera } from './world.js';
 import { WEAPONS, KNIVES, SKINS, CAMOS } from '../shared/weapons.js';
 import { clamp, damp, lerp, rand } from './state.js';
-import { Peca, caixa, osso, tubo, torno, normaisSuaves } from './forma.js';
-import { matPintado, matAura } from './skins.js';
+import { Peca, torno } from './forma.js';
+import { matAura } from './skins.js';
 import { preset } from './settings.js';
 import { G } from './state.js';
 import { efeitoArma, arruma } from './efeitos.js';
 import { montaArma } from './armas3d.js';
-import { Mao, POSES, pegada } from './maos.js';
+import { Mao, POSES, pegada, braco } from './maos.js';
+import { matTropa, MANGA } from './tropa.js';
 import { Nuvem, emPose } from './pegada.js';
 import { PEGADAS } from './pegadas.js';
 import { monotona } from './facas.js';
@@ -24,47 +25,9 @@ vmScene.add(VM.root);
 export const FP = { holder: null, dir: null, esq: null, bracoD: null, bracoE: null, skin: 0, camo: 0, faca: 0, facaCm: 0, at: [0, 0, 0], arma: null };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-// ---------- Luvas: mãos com esqueleto (maos.js). Zonas: 0 manga (estampa) | 1 malha da luva | 2 detalhe vivo | 3 tiras | 4 couro | 5 tela | 6 metal | 7 pele | 8 unha | 9 luz
+// ---------- Luvas: mãos com esqueleto (maos.js), no mesmo acabamento e com as mesmas zonas da tropa (tropa.js)
 export const maoD = new Mao(false), maoE = new Mao(true);
-// antebraço ao longo de +Z, do punho (z=0) ao cotovelo, fora da tela. Manga com dobras de tecido, punho de elástico, fivela
-// e, no braço esquerdo, um painel de pulso com tela acesa. Zonas: 0 estampa | 1 luva | 2 detalhe | 3 correias | 5 tela | 6 metal
-function manga() {
-  const NA = 44, NZ = 66, L = 0.46, pos = [], nor = [], zon = [], uvs = [], P = [], O = [];
-  const raio = z => { const k = clamp((z - 0.03) / 0.4, 0, 1); return 0.0335 + 0.0265 * Math.pow(k, 0.8); };
-  const dobra = (a, z) => {   // vincos em arco, mais fortes perto do punho e do cotovelo, mais fundos do lado de dentro
-    const f = Math.exp(-(((z - 0.075) / 0.045) ** 2)) + 0.8 * Math.exp(-(((z - 0.3) / 0.09) ** 2)) + 0.28, dentro = 0.65 + 0.35 * Math.cos(a - 0.6);
-    const w = Math.sin(z * 210 + 1.7 * Math.sin(a + z * 14) + 1.1 * Math.sin(a * 2 - z * 31)) + 0.5 * Math.sin(z * 395 - 2.3 * Math.sin(a * 2 + 1 + z * 9));
-    return (Math.pow(Math.abs(w / 1.5), 0.7) * Math.sign(w)) * f * dentro;
-  };
-  for (let i = 0; i <= NZ; i++) { const z = 0.034 + (L - 0.034) * Math.pow(i / NZ, 1.25), ab = 1 + 0.12 * Math.exp(-(((z - 0.046) / 0.012) ** 2));
-    for (let j = 0; j <= NA; j++) { const a = j / NA * 6.2832, d = dobra(a, z), k = raio(z) * ab + d * 0.0019; P.push(new THREE.Vector3(Math.cos(a) * k, Math.sin(a) * k * 0.94, z)); O.push(clamp(0.18 - d * 0.42, 0, 0.8)); } }
-  const N = P.map((_, q) => { const i = q / (NA + 1) | 0, j = q % (NA + 1), at = (x, y) => P[clamp(x, 0, NZ) * (NA + 1) + (y + NA) % NA]; return V().subVectors(at(i, j + 1), at(i, j - 1)).cross(V().subVectors(at(i + 1, j), at(i - 1, j))).normalize(); });
-  const poe = q => { pos.push(...P[q].toArray()); nor.push(...N[q].toArray()); zon.push(O[q] * 0.45); uvs.push(P[q].z / 0.26, (q % (NA + 1)) / NA * 1.0); };
-  for (let i = 0; i < NZ; i++) for (let j = 0; j < NA; j++) { const a = i * (NA + 1) + j, b = a + 1, c = a + NA + 1, d = c + 1; for (const q of [a, b, d, a, d, c]) poe(q); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setAttribute('zona', new THREE.Float32BufferAttribute(zon, 1));
-  return g;
-}
-function antebraco(esq) {
-  const p = new Peca(0.26), an = (z, r, e = 1) => ({ c: [0, 0, z], rx: r, rz: r * e, u: [1, 0, 0], w: [0, 1, 0] });
-  p.add(tubo([an(-0.03, 0.021, 0.86), an(-0.012, 0.0262, 0.9), an(0.004, 0.0292, 0.93), an(0.022, 0.0302, 0.94), an(0.05, 0.031, 0.94)], 32, false), 1);
-  for (let i = 0; i < 4; i++) { const z = 0.004 + i * 0.0062; p.add(tubo([an(z, 0.0288 + i * 0.0004, 0.93), an(z + 0.0015, 0.0312 + i * 0.0004, 0.93), an(z + 0.004, 0.0312 + i * 0.0004, 0.93), an(z + 0.0055, 0.0288 + i * 0.0004, 0.93)], 32, false), i === 1 ? 2 : 3); }   // elástico do punho
-  // correia da manga com fivela
-  const zc = esq ? 0.205 : 0.13, rc = esq ? 0.0525 : 0.0468;
-  p.add(tubo([an(zc - 0.011, rc - 0.002, 0.95), an(zc - 0.009, rc + 0.0012, 0.95), an(zc + 0.009, rc + 0.0022, 0.95), an(zc + 0.011, rc - 0.001, 0.95)], 32, false), 3);
-  p.add(caixa(0.02, 0.006, 0.026, 0.0018), 6, [-rc * 0.45, rc * 0.86, zc], [0, 0, 0.48]); p.add(caixa(0.012, 0.007, 0.007, 0.001), 3, [-rc * 0.455, rc * 0.865, zc], [0, 0, 0.48]);
-  if (esq) {   // painel de pulso
-    const y = 0.041, c = [0.012, y, 0.118], g = [0, 0, -0.3];
-    p.add(caixa(0.05, 0.012, 0.07, 0.004), 3, c, g); p.add(caixa(0.041, 0.004, 0.05, 0.0012), 6, [0.0145, y + 0.0062, 0.113], g); p.add(caixa(0.037, 0.0035, 0.044, 0.001), 5, [0.0151, y + 0.0078, 0.113], g);
-    for (let i = 0; i < 3; i++) p.add(caixa(0.007, 0.004, 0.005, 0.001), i ? 6 : 2, [0.0025 + i * 0.0125, y + 0.0098 - i * 0.0038, 0.145], g);
-    for (const z of [0.092, 0.145]) p.add(tubo([an(z - 0.005, 0.0405 + (z - 0.092) * 0.07, 0.95), an(z - 0.0035, 0.0432 + (z - 0.092) * 0.07, 0.95), an(z + 0.0035, 0.0436 + (z - 0.092) * 0.07, 0.95), an(z + 0.005, 0.0408 + (z - 0.092) * 0.07, 0.95)], 32, false), 3);
-  } else { p.add(caixa(0.017, 0.004, 0.034, 0.0015), 2, [0.014, 0.0555, 0.24], [0, 0, -0.25]); p.add(caixa(0.022, 0.003, 0.04, 0.0014), 3, [0.0135, 0.0535, 0.24], [0, 0, -0.25]); }   // divisa costurada
-  const m = manga(); p.l.push({ g: m, zona: 0, o: 0 });
-  const G = p.junta(), z = G.attributes.zona, mz = m.attributes.zona, ini = z.count - mz.count; for (let i = 0; i < mz.count; i++) z.setX(ini + i, mz.getX(i));
-  const uv = G.attributes.uv, mu = m.attributes.uv; for (let i = 0; i < mu.count; i++) uv.setXY(ini + i, mu.getX(i), mu.getY(i));
-  return normaisSuaves(G);
-}
-const geos = {};
-const geo = (k, fn) => (geos[k] ||= fn());
+const geos = {}, geo = (k, fn) => (geos[k] ||= fn());
 
 // clarão: estrela desenhada por código
 const texClarao = (() => {
@@ -81,21 +44,18 @@ VM.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: texClarao, blending:
 VM.flash.visible = false; VM.flash.scale.setScalar(0.2);
 
 // ---------- Montagem
-// o que aparece fora da luva: pele, ou o pelo, a casca e o metal de quem não é gente
-const PELE = 0xb08a72, COURO_BICHO = { p_tigre: 0xe08a34, p_lobo: 0x8496a4, p_sentinela: 0x3a3d46, p_coelho: 0xb9c3d8, p_cyber: 0x30403f, p_naja: 0xb9c4ce, p_mecha: 0xd09a2a, p_robopirata: 0x9a9aa8, p_abissal: 0x7a6ad0, p_cosmico: 0x5a5ab0, p_toxico: 0x7a8a40, p_agua: 0x9aa2d8, p_kiba: 0xdcd2c4, aiko: 0xe8b89a, sakura: 0xeec4a8, yuki: 0xeec4a8, kaze: 0xdba886 }, ROBO = /^p_(sentinela|coelho|cyber|mecha|robopirata)$/;
 function vesteBracos(sk) {
-  const skin = SKINS[sk] || SKINS[0], vivo = skin.cols[1] ?? 0xffb52e, luva = new THREE.Color(skin.joints).lerp(new THREE.Color(0x2b3038), 0.55), pele = COURO_BICHO[skin.id] || PELE, robo = ROBO.test(skin.id);
-  const m = matPintado(skin, [[luva, 0.72], [vivo === skin.cols[0] ? 0xffb52e : vivo, 0.5], [luva.clone().multiplyScalar(0.5), 0.5], [luva.clone().multiplyScalar(0.3).lerp(new THREE.Color(0x2a2f37), 0.6), 0.62], [vivo === skin.cols[0] ? 0x7fe3ff : vivo, 0.2, 0, 0.9], [0x9aa3aa, 0.28, 0.85], [pele, robo ? 0.34 : 0.56, robo ? 0.7 : 0], [new THREE.Color(pele).lerp(new THREE.Color(robo ? 0x20242a : 0xffd9cc), 0.45), 0.28, robo ? 0.7 : 0], [vivo === skin.cols[0] ? 0x7fe3ff : vivo, 0.35, 0, 1.5]], { aspereza: 0.86, trama: 1 });
-  FP.matBraco?.dispose(); FP.matBraco = m; FP.skin = sk;
+  const skin = SKINS[sk] || SKINS[0], zumbi = G.mode === 'inf' && G.team === 2, m = matTropa(skin, { mao: true, zumbi }), manga = MANGA[skin.tropa] || 'longa';
+  FP.matBraco?.dispose(); FP.matBraco = m; FP.skin = sk; FP.zumbi = zumbi;
   for (const k of ['dir', 'esq', 'bracoD', 'bracoE']) if (FP[k]) FP[k].material = m;
-  veAura(skin);
+  if (FP.bracoD) { FP.bracoD.geometry = braco(manga, false); FP.bracoE.geometry = braco(manga, true); }
+  veAura();
 }
-// aura da skin (ou de zumbi, no Infectado) também nas luvas e nas mangas: casca de milímetros com ruído fino
-function veAura(skin) {
+// aura de zumbi, no Infectado, também nas luvas e nas mangas: casca de milímetros com ruído fino
+function veAura() {
   for (const a of FP.auras || []) a.parent?.remove(a);
-  FP.auras = []; FP.zumbi = G.mode === 'inf' && G.team === 2;
-  const cor = FP.zumbi ? [0xe2ff8a, 0x2fd94f] : skin.aura, estilo = FP.zumbi ? 'gosma' : skin.estiloAura;
-  if (!cor || !FP.dir || preset().particles <= 0.5) return;
+  FP.auras = []; if (!FP.zumbi || !FP.dir || preset().particles <= 0.5) return;
+  const cor = [0xe2ff8a, 0x2fd94f], estilo = 'gosma';
   for (const mao of [maoD, maoE]) {
     const a = new THREE.SkinnedMesh(mao.malha.geometry, matAura(cor, estilo, 0.0045, 11));
     a.bind(mao.malha.skeleton, mao.malha.bindMatrix); a.frustumCulled = false; a.renderOrder = 5; mao.malha.add(a); FP.auras.push(a);
@@ -106,7 +66,7 @@ const malha = g => { const m = new THREE.Mesh(g); m.frustumCulled = false; retur
 export function buildViewmodels() {
   FP.holder = new THREE.Group(); VM.root.add(FP.holder);
   FP.dir = maoD.malha; FP.esq = maoE.malha; FP.holder.add(FP.dir, FP.esq);
-  FP.bracoD = malha(geo('bracoD', () => antebraco(false))); FP.bracoE = malha(geo('bracoE', () => antebraco(true))); VM.root.add(FP.bracoD, FP.bracoE);
+  FP.bracoD = malha(braco('longa', false)); FP.bracoE = malha(braco('longa', true)); VM.root.add(FP.bracoD, FP.bracoE);
   vesteBracos(0);
 }
 export function setFirstPersonLook(skin, camo, at = [0, 0, 0], faca = 0, facaCm = 0) {
@@ -215,7 +175,7 @@ export function showWeapon(i) {
   const u = g.userData;
   u.muzzle.add(VM.flash); VM.flash.position.set(0, 0, -0.03);
   const pg = u.pega ||= pegaPronta(g, u, W); maoD.pegas = pg.d; maoE.pegas = pg.e; FP.offD = pg.offD; FP.baseE = pg.baseE.clone(); if (FP.par) FP.par.position.copy(pg.offD).negate();
-  g.userData.eixo && COST.faca.solta(); FP.esq.visible = FP.bracoE.visible = W.id !== 'faca' || !!FP.par; E.saque = 0; E.bateu = -1; E.temPa = false;
+  g.userData.eixo && COST.faca.solta(); FP.esq.visible = FP.bracoE.visible = W.id !== 'faca' || !!FP.par; E.saque = E.saqueT = 0; E.saqueP = 1; E.saqueV = false; E.bateu = -1; E.temPa = false;
   pente.o && (VM.root.remove(pente.o), pente.o = null);
 }
 
@@ -356,7 +316,21 @@ let VMid = '';
 // ---------- Quadro a quadro
 const QUADRIL = { pistola: [0.125, -0.145, -0.5], revolver: [0.125, -0.15, -0.52], smg: [0.155, -0.178, -0.43], compacta: [0.15, -0.172, -0.43], fuzil: [0.172, -0.203, -0.44], escopeta: [0.162, -0.183, -0.44], faca: [0.155, -0.14, -0.48] };
 // facas: pose de guarda [rx, ry, rz], pose da inspeção [x, y, z] e o golpe de cada uma
-const GUARDA = [[0.2, 0.16, 0.16], [0.24, 0.2, 0.14], [0.2, 0.16, 0.14], [0.22, 0.14, 0.2], [0.2, 0.3, 0.1]], SACA = [0.45, 0.8, 0.85, 0.8, 0.9];
+const GUARDA = [[0.2, 0.16, 0.16], [0.24, 0.2, 0.14], [0.2, 0.16, 0.14], [0.22, 0.14, 0.2], [0.2, 0.3, 0.1]];
+// saque de cada faca: quanto dura e o caminho do braço, somado à guarda [t, x, y, z, rx, ry, rz]. A lâmina faz a manobra dela em facas.js no mesmo relógio
+export const SACA = [0.78, 1.05, 1.15, 1.05, 1.15];
+const SACA_MAO = [
+  // Piranha: sobe do coldre, joga a faca para cima, ela dá uma volta e a mão amortece na pegada
+  [[0, 0.05, -0.3, 0.1, -0.9, 0.5, -0.6], [0.17, -0.035, -0.03, -0.01, 0.2, 0.25, 0.3], [0.29, -0.05, 0.04, -0.03, 0.3, 0.3, 0.22], [0.47, -0.045, -0.005, -0.01, 0.12, 0.28, 0.08], [0.68, -0.03, -0.045, 0.012, -0.16, 0.16, 0.05], [0.84, 0.002, 0.012, -0.018, 0.07, -0.05, -0.1], [1, 0, 0, 0, 0, 0, 0]],
+  // Karambit: já sai girando no dedo, varre para dentro e estala no punho
+  [[0, 0.07, -0.3, 0.1, -0.3, 0.5, -0.8], [0.2, -0.05, 0.0, 0.0, 0.2, 0.5, 0.05], [0.42, -0.1, 0.06, -0.02, 0.1, 0.72, 0.34], [0.64, -0.055, 0.04, 0, 0.04, 0.42, 0.12], [0.8, 0.012, -0.022, 0.02, -0.1, -0.14, -0.3], [0.9, 0.002, 0.006, -0.008, 0.03, 0.02, 0.05], [1, 0, 0, 0, 0, 0, 0]],
+  // Borboleta: abre, fecha, roda e abre de novo, com o punho indo e voltando no embalo dos cabos
+  [[0, 0.05, -0.3, 0.1, 0.1, 0.4, -0.7], [0.18, -0.045, 0.0, 0, 0.3, 0.28, 0.4], [0.37, -0.085, 0.045, -0.015, 0.04, 0.48, -0.24], [0.56, -0.06, 0.055, 0, 0.28, 0.32, 0.36], [0.71, -0.025, 0.022, 0.005, 0.02, 0.16, -0.1], [0.85, 0.006, -0.018, 0.016, -0.1, -0.08, -0.16], [1, 0, 0, 0, 0, 0, 0]],
+  // Presas Gêmeas: cruzam e raspam, abrem no giro e fecham na guarda (a esquerda é o espelho, um tempo depois)
+  [[0, 0.06, -0.3, 0.1, -0.5, 0.3, -0.5], [0.19, -0.07, 0.03, -0.03, 0.05, 0.42, 0.62], [0.28, -0.062, 0.036, -0.03, 0.08, 0.36, 0.52], [0.46, 0.03, 0.05, 0, 0.1, -0.2, -0.35], [0.67, 0.018, 0.028, 0, 0.05, 0.02, -0.05], [0.82, -0.004, -0.018, 0.012, -0.08, 0.06, 0.09], [1, 0, 0, 0, 0, 0, 0]],
+  // Cata-vento: roda aberta na frente dos olhos, a mão faz um arco e ela para no punho
+  [[0, 0.06, -0.3, 0.1, 0, 0.6, -0.6], [0.2, -0.06, 0.02, 0, 0.1, 0.7, 0.28], [0.42, -0.09, 0.075, -0.01, 0.15, 0.92, -0.1], [0.62, -0.065, 0.05, 0, 0, 0.66, 0.24], [0.82, 0.006, -0.014, 0.016, -0.08, -0.02, -0.18], [0.92, 0.001, 0.005, -0.006, 0.02, 0.01, 0.03], [1, 0, 0, 0, 0, 0, 0]],
+], sd = [0, 0, 0, 0, 0, 0], se = [0, 0, 0, 0, 0, 0];
 // Cata-vento, inspeção: a mão sobe, vira o lado do giro para os olhos, a faca roda para um lado, volta para o outro e cai no punho
 const INSP_CATA = [[0, 0, 0, 0, 0, 0, 0], [0.12, -0.05, 0.06, 0.02, 0.15, 0.55, 0.1], [0.3, -0.075, 0.09, 0.0, 0.1, 0.95, 0.22], [0.48, -0.06, 0.1, 0.0, 0.22, 1.05, -0.12], [0.66, -0.09, 0.08, 0.01, 0.0, 0.85, 0.3], [0.84, -0.045, 0.05, 0.01, 0.12, 0.45, 0.05], [1, 0, 0, 0, 0, 0, 0]], cata = [0, 0, 0, 0, 0, 0];
 // Presas Gêmeas, inspeção: as lâminas se cruzam e batem, cada mão gira a sua e elas abrem mostrando os dois lados. [t, x, y, z, rx, ry, rz] da direita; a esquerda é o espelho, um tempo depois
@@ -397,7 +371,7 @@ const PUNHO_D = V(0.0262, -0.0235, 0.133), PUNHO_E = PUNHO_D;   // a esquerda us
 export function updateViewmodel(dt, s, time) {
   if (troca) { troca.t += dt; if (troca.t >= DESCE) { const i = troca.i; showWeapon(i); E.sobe = 0; } }
   const g = FP.arma; if (!g) return;
-  if ((G.mode === 'inf' && G.team === 2) !== !!FP.zumbi) veAura(SKINS[FP.skin] || SKINS[0]);   // virou zumbi (ou a partida mudou)
+  if ((G.mode === 'inf' && G.team === 2) !== !!FP.zumbi) vesteBracos(FP.skin);   // virou zumbi (ou a partida mudou)
   if (globalThis.__arena?.forca) Object.assign(s, globalThis.__arena.forca);   // modo de teste: congela estados para as fotos
   if (s.switching > 0 && E.sobe != null) { E.sobe0 ??= s.switching; s.switching = clamp((s.switching - E.sobe0) / Math.max(0.05, 1 - E.sobe0), 0.001, 1); } else if (!(s.switching > 0)) E.sobe = E.sobe0 = null;
   const desce = troca ? suave(clamp(troca.t / DESCE, 0, 1)) : 0; if (troca) { s.switching = 0; s.reload = s.inspect = -1; s.melee = 0; }
@@ -430,7 +404,7 @@ export function updateViewmodel(dt, s, time) {
   // calma: parado e sem atirar os dedos relaxam; qualquer ação firma a mão na hora
   { const agindo = s.melee > 0 || s.reload >= 0 || E.fer > 0 || s.switching > 0 || s.inspect >= 0 || nd >= 0 || s.ads > 0.15 || s.sprint || s.escala >= 0; E.quieto = agindo ? 0 : (E.quieto || 0) + dt; E.calma = damp(E.calma || 0, E.quieto > 0.7 ? 1 - Math.min(0.6, s.speed * 0.12) : 0, agindo ? 16 : 2.5, dt); }
   // saque: a arma nova sobe de baixo com um leve estalo
-  const sq = s.switching > 0 ? 1 - Math.min(1, s.switching) : 0, baixo = Math.max(sq * sq * (1 + 2 * (1 - sq)), E.baixa, desce), estalo = s.switching > 0 ? Math.sin(Math.min(1, s.switching) * Math.PI) ** 2 * 0.08 : 0;
+  const naFaca = W.id === 'faca', sq = s.switching > 0 && !naFaca ? 1 - Math.min(1, s.switching) : 0, baixo = Math.max(sq * sq * (1 + 2 * (1 - sq)), E.baixa, desce), estalo = s.switching > 0 && !naFaca ? Math.sin(Math.min(1, s.switching) * Math.PI) ** 2 * 0.08 : 0;
   const gemeas = u.faca === 3, mlG = s.melee > 0 && !s.forte ? (W.id === 'faca' ? golpeFaca(s.melee) : golpe(s.melee)) : 0, ml = gemeas ? 0 : mlG,
     // golpe forte: arma o braço para trás e para cima, estoca para a frente e volta
     armaG = s.forte && s.melee > 0 ? suave(faixa(s.melee, 0, 0.4)) * (1 - suave(faixa(s.melee, 0.4, 0.52))) : 0, armaF = gemeas ? 0 : armaG,
@@ -445,7 +419,7 @@ export function updateViewmodel(dt, s, time) {
     else { ry += ml * 1.0; rx += ml * 0.3; rz -= ml * 0.5; }
   }
   rx += armaF * 0.55 - estoca * 0.4; ry += armaF * 0.3 - estoca * 0.25; rz += armaF * 0.7 - estoca * 0.2;
-  let gx = 0, gz = 0, mostra = 0;
+  let gx = 0, gz = 0, mostra = 0; sd.fill(0);
   if (faca) {
     if (mlG && !E.ml0) {
       // combo de três: corte, contragolpe e estocada; parado por mais de 1,2 s, recomeça do primeiro
@@ -458,6 +432,13 @@ export function updateViewmodel(dt, s, time) {
     if (estocaG > 0 && !E.es0) { corteFaca(vmScene, 3, corFaca()); M.z.v -= 3.5; M.rx.v -= 1.2; }
     E.es0 = estocaG > 0;
     E.saque = Math.min(1, E.saque + dt / SACA[u.faca]);
+    // golpe ou inspeção no meio do saque: o caminho do braço some rápido, sem tranco
+    E.saqueT = Math.min(1, E.saqueT + dt / SACA[u.faca]); if (mlG || estocaG || armaG || s.inspect >= 0) E.saqueV = true; if (E.saqueV) E.saqueP *= Math.exp(-dt * 16);
+    if (E.saqueT < 1 && E.saqueP > 0.004) {
+      const tr = SACA_MAO[u.faca]; curva(tr, E.saqueT, sd); if (gemeas) curva(tr, Math.max(0, E.saqueT - 0.05), se);
+      for (let i = 0; i < 6; i++) { sd[i] *= E.saqueP; se[i] *= E.saqueP; } rx += sd[3]; ry += sd[4]; rz += sd[5];
+      if (gemeas && E.saqueT > 0.19 && !E.raspou && !E.saqueV) { E.raspou = true; M.rz.v += 1.2; M.z.v -= 0.6; }
+    } else { sd.fill(0); se.fill(0); E.raspou = false; }
     const insp = s.inspect >= 0 && !mlG; u.posa(insp ? s.inspect : E.saque, insp ? 'mostra' : 'saca');
     const firme = 1 - u.solta, G = GUARDA[u.faca]; mostra = insp ? suave(faixa(s.inspect, 0, 0.16)) * (1 - suave(faixa(s.inspect, 0.8, 1))) : 0;
     rx += G[0] * firme; ry += G[1] * firme; rz += G[2] * firme;
@@ -469,9 +450,9 @@ export function updateViewmodel(dt, s, time) {
       if (insp) { curva(INSP_GEMEAS, s.inspect, gd); curva(INSP_GEMEAS, Math.max(0, s.inspect - 0.03), ge); if (s.inspect > 0.185 && E.bateu < 0) { E.bateu = 1; M.rz.v += 1.4; M.z.v -= 0.7; } } else { gd.fill(0); ge.fill(0); if (s.inspect < 0) E.bateu = -1; }
       const cb = E.combo, d = golpeGemea(cb === 1 ? mlG * 0.12 : mlG, armaG, estocaG, MD), e = golpeGemea(cb === 0 ? mlG * 0.12 : mlG * (cb === 2 ? 0.96 : 1), armaG * 0.92, estocaG * 0.97, ME), b0 = mostra;
       rx -= pose[3]; ry -= pose[4]; rz -= pose[5];
-      for (let i = 0; i < 6; i++) { gd[i] += d[i]; ge[i] += e[i]; }
+      for (let i = 0; i < 6; i++) { gd[i] += d[i]; ge[i] += e[i] + se[i]; }
       // esquerda: espelho da pose da direita, com o próprio golpe
-      E.gx = -(QUADRIL.faca[0] + 0.03) - ge[0] + b1 * 0.006 * E.amp; E.gy = ge[1]; E.gz = ge[2]; E.grx = rx + ge[3]; E.gry = -(G[1] + ge[4]) + E.sx * 1.5 + b1 * 0.02 * E.amp; E.grz = -(G[2] + ge[5]) + E.sx * 0.9 - lado * 0.09;
+      E.gx = -(QUADRIL.faca[0] + 0.03) - ge[0] + b1 * 0.006 * E.amp; E.gy = ge[1] - sd[1]; E.gz = ge[2] - sd[2]; E.grx = rx - sd[3] + ge[3]; E.gry = -(G[1] + ge[4]) + E.sx * 1.5 + b1 * 0.02 * E.amp; E.grz = -(G[2] + ge[5]) + E.sx * 0.9 - lado * 0.09;
       rx += gd[3]; ry += gd[4]; rz += gd[5]; mostra = 0; E.mostraG = b0;
     }
     if (u.faca && insp && (mostra || u.faca === 4)) { rx -= pose[3]; ry -= pose[4]; rz -= pose[5]; }
@@ -504,7 +485,7 @@ export function updateViewmodel(dt, s, time) {
   _p.y += (b2 * 0.0095 * E.amp + Math.sin(time * 1.5) * 0.0026) * (0.1 + 0.9 * hip) + ky * hip * 0.5 + ch * 0.09 * (0.25 + hip * 0.75) - c * 0.028 + pose[1] * rk - baixo * 0.26 - (s.crouch ? 0.006 : 0) * hip;
   _p.z += kz * (0.55 + 0.45 * hip) + pose[2] * rk - ml * (faca ? 0.26 : 0.2) + c * 0.02;
   if (gemeas) { _p.x += gd[0] + 0.03 - pose[0] * rk; _p.y += gd[1] - pose[1] * rk; _p.z += gd[2] - pose[2] * rk; }
-  if (faca) { _p.x += cata[0]; _p.y += cata[1]; _p.z += cata[2]; if (u.faca === 4 && s.inspect >= 0) { _p.x -= pose[0] * rk; _p.y -= pose[1] * rk; _p.z -= pose[2] * rk; } _p.x += gx - mostra * 0.055 - estoca * 0.06 + armaF * 0.02; _p.y += mostra * 0.045 + armaF * 0.06 - estoca * 0.02; _p.z += gz + armaF * 0.08 - estoca * 0.24; }
+  if (faca) { _p.x += sd[0]; _p.y += sd[1]; _p.z += sd[2]; _p.x += cata[0]; _p.y += cata[1]; _p.z += cata[2]; if (u.faca === 4 && s.inspect >= 0) { _p.x -= pose[0] * rk; _p.y -= pose[1] * rk; _p.z -= pose[2] * rk; } _p.x += gx - mostra * 0.055 - estoca * 0.06 + armaF * 0.02; _p.y += mostra * 0.045 + armaF * 0.06 - estoca * 0.02; _p.z += gz + armaF * 0.08 - estoca * 0.24; }
   FP.holder.position.copy(_p);
   COST.arma.passo(FP.holder, dt, corte, s.melee > 0 ? 34 : 17, hip); _p.copy(FP.holder.position);
 

@@ -274,7 +274,7 @@ function paintSwatch(cv, def) {
 }
 const EFEITO = { brasas: 'Solta brasas.', faiscas: 'Solta faíscas.', petalas: 'Deixa cair pétalas.', vagalumes: 'Vaga-lumes acompanham.', pixels: 'Solta pixels.', estrelas: 'Estrelas em volta.' };
 // Folha de decalques: agrupa por classe (raridade), da lendária à comum, com filtro de "só as minhas". No máximo quatro por fileira, fileiras sempre cheias
-const familia = x => (x.kit ? 3 : x.casa ? 2 : x.anime ? 1 : 0);
+const familia = x => (x.kit ? 1 : 0);
 function decals(list, sel, can) {
   const gente = list === SKINS, todas = list.map((x, i) => [x, i]).filter(([x]) => !x.col), minhas = todas.filter(([, i]) => can(i)), base = soMeus ? minhas : todas, classes = Object.keys(RARITY).reverse();
   const barra = `<div class="filtro" role="group" aria-label="Filtrar">${[[0, 'Todas', todas.length], [1, 'Adquiridas', minhas.length]].map(([v, n, q]) => `<button data-meus="${v}" class="${+soMeus === v ? 'on' : ''}" aria-pressed="${+soMeus === v}">${n} <b>${q}</b></button>`).join('')}<i></i>${['', ...classes].map(r => `<button data-classe="${r}" class="${r ? 'r-' + r : ''} ${classeSel === r ? 'on' : ''}" aria-pressed="${classeSel === r}">${r ? RARITY[r] : 'Todas as classes'}</button>`).join('')}</div>`;

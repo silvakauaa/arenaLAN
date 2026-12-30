@@ -129,7 +129,7 @@ on('fx', m => {
     else if (mat) {
       const d = [e[0] - m.o[0], e[1] - m.o[1], e[2] - m.o[2]], L = Math.hypot(...d) || 1;
       const h = rayWorldHit(m.o, d.map(v => v / L), L + 0.5);
-      FX.impact(e, h.n, mat);
+      FX.impact(e, h.n, mat); if (!i && mat !== 'ar') AU.impactSfx(mat, e, 0.85);
     }
   });
   if (!m.q) FX.flashLight(_from, 3, 0.05, 8);
@@ -140,7 +140,7 @@ on('fx', m => {
     const a = m.o, b = e0, ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ap = [me.x - a[0], me.y + 1.5 - a[1], me.z - a[2]];
     const L2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1, k = Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / L2));
     const dist = Math.hypot(ap[0] - ab[0] * k, ap[1] - ab[1] * k, ap[2] - ab[2] * k);
-    if (dist < 1.6 && k > 0.05 && k < 0.98) { addShake(0.008); AU.reloadSfx('tick'); }
+    if (dist < 1.6 && k > 0.05 && k < 0.98) { addShake(0.008); AU.balaPerto([a[0] + ab[0] * k, a[1] + ab[1] * k, a[2] + ab[2] * k], 1 - dist * 0.35); }
   }
 });
 on('ml', m => {
