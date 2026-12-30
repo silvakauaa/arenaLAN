@@ -13,6 +13,7 @@ import { montaArma } from './armas3d.js';
 import { Mao, POSES, pegada } from './maos.js';
 import { Nuvem, emPose } from './pegada.js';
 import { PEGADAS } from './pegadas.js';
+import { monotona } from './facas.js';
 import { corteFaca, passoVfx } from './vfx.js';
 import { montaGranada } from './granada.js';
 
@@ -175,7 +176,30 @@ function calculaPega(g, u, W) {
   }
   if (u.auraFx) u.auraFx.visible = aura; pai?.add(g); return { d, e, offD, baseE };
 }
+// ---------- Costura: quando uma ação começa, é interrompida ou emenda em outra, a pose nova parte de onde a antiga estava e
+// a diferença some aos poucos. É o que tira o teleporte de cancelar recarga, inspeção ou golpe no meio.
+class Costura {
+  constructor() { this.p = V(); this.q = new THREE.Quaternion(); this.dp = V(); this.dq = new THREE.Quaternion(); this.t = 9; this.w = 20; this.viva = false; }
+  // o: objeto já na pose nova; corta: a ação mudou neste quadro; w: pressa (por segundo); k: peso (0 = mirando, sem desvio)
+  passo(o, dt, corta, w = 20, k = 1) {
+    if (corta && this.viva) { this.dp.copy(this.p).sub(o.position); this.dq.copy(this.q).multiply(_cq.copy(o.quaternion).invert()); if (this.dq.w < 0) this.dq.set(-this.dq.x, -this.dq.y, -this.dq.z, -this.dq.w); this.t = 0; this.w = w; }
+    if (this.t * this.w < 9) { this.t += dt; const x = this.t * this.w, f = (1 + x) * Math.exp(-x) * k; o.position.addScaledVector(this.dp, f); o.quaternion.premultiply(_cq.identity().slerp(this.dq, f)); }
+    this.p.copy(o.position); this.q.copy(o.quaternion); this.viva = true;
+  }
+  solta() { this.viva = false; this.t = 9; }
+}
+const _cq = new THREE.Quaternion(), COST = { arma: new Costura(), esq: new Costura(), faca: new Costura(), par: new Costura() };
+const antes = { reload: -1, inspect: -1, nade: -1, melee: 0, escala: -1, w: -1 };
+// houve corte? alguma ação começou, acabou ou recomeçou do início neste quadro
+function houveCorte(s) {
+  let c = false; for (const k of ['reload', 'inspect', 'nade', 'melee', 'escala']) { const a = antes[k], b = s[k] || 0, on = k === 'melee' ? v => v > 0 : v => v >= 0; if (on(a) !== on(b) || (on(b) && b < a - 1e-4)) c = true; antes[k] = b; }
+  return c;
+}
+// troca de arma: a antiga desce com a mão antes de a nova subir
+const DESCE = 0.1; let troca = null;
+export function trocaArma(i) { if (VM.cur === i && !troca) return showWeapon(i); troca = { i, t: 0, de: 1 }; }
 export function showWeapon(i) {
+  troca = null; for (const c of Object.values(COST)) c.solta();
   const W = WEAPONS[i]; VM.cur = i;
   let g = VM.guns.get(i);
   if (!g) {
@@ -189,7 +213,7 @@ export function showWeapon(i) {
   const u = g.userData;
   u.muzzle.add(VM.flash); VM.flash.position.set(0, 0, -0.03);
   const pg = u.pega ||= pegaPronta(g, u, W); maoD.pegas = pg.d; maoE.pegas = pg.e; FP.offD = pg.offD; FP.baseE = pg.baseE.clone(); if (FP.par) FP.par.position.copy(pg.offD).negate();
-  FP.esq.visible = FP.bracoE.visible = W.id !== 'faca' || !!FP.par; E.saque = 0; E.bateu = -1;
+  g.userData.eixo && COST.faca.solta(); FP.esq.visible = FP.bracoE.visible = W.id !== 'faca' || !!FP.par; E.saque = 0; E.bateu = -1;
   pente.o && (VM.root.remove(pente.o), pente.o = null);
 }
 
@@ -217,8 +241,7 @@ export function muzzleFlash() {
 const suave = k => k * k * (3 - 2 * k);
 function chave(tr, t, out) {
   let i = 0; while (i < tr.length - 2 && t >= tr[i + 1][0]) i++;
-  const a = tr[i], b = tr[i + 1], k = suave(clamp((t - a[0]) / (b[0] - a[0]), 0, 1));
-  for (let j = 1; j < a.length; j++) out[j - 1] = a[j] + (b[j] - a[j]) * k;
+  for (let j = 1; j < tr[0].length; j++) out[j - 1] = monotona(tr, i, t, j);
   return out;
 }
 // a mesma trilha com velocidade contínua (Catmull-Rom): não para em cada quadro-chave e passa um pouco do ponto, como um gesto de verdade
@@ -279,7 +302,7 @@ const MAO_REV = [[0, 0, 0, 0, 0], [0.14, 0.4, 0, 0, 0], [0.22, 1, 1, 0, 0], [0.4
 const POSE_PIST = [[0, 0, 0, 0, 0, 0, 0], [0.1, -0.03, 0.045, 0.03, 0.34, 0.22, -0.5], [0.14, -0.03, 0.035, 0.03, 0.28, 0.22, -0.56], [0.5, -0.032, 0.05, 0.03, 0.38, 0.24, -0.52], [0.6, -0.03, 0.072, 0.03, 0.46, 0.2, -0.44], [0.72, -0.015, 0.03, 0.02, 0.16, 0.1, -0.2], [0.86, 0, 0.008, 0.02, 0.1, 0, 0.05], [1, 0, 0, 0, 0, 0, 0]];
 const POSE_PESADA = [[0, 0, 0, 0, 0, 0, 0], [0.08, -0.04, 0.0, 0.03, 0.1, 0.18, -0.16], [0.15, -0.05, -0.02, 0.04, 0.02, 0.24, -0.3], [0.3, -0.05, -0.01, 0.04, 0.06, 0.24, -0.32], [0.56, -0.05, -0.02, 0.04, 0.02, 0.24, -0.3], [0.61, -0.05, 0.012, 0.04, 0.1, 0.24, -0.26], [0.78, -0.04, -0.01, 0.04, 0.0, 0.2, -0.14], [0.83, -0.03, -0.03, 0.04, -0.08, 0.14, -0.06], [1, 0, 0, 0, 0, 0, 0]];
 const RECARGA = { escopeta: [POSE_CART, MAO_CART], revolver: [POSE_REV, MAO_REV], pistola: [POSE_PIST, null], metralhadora: [POSE_PESADA, null] };
-const faixa = (t, a, b) => clamp((t - a) / (b - a), 0, 1), onda = (t, a, b) => Math.sin(faixa(t, a, b) * Math.PI);
+const faixa = (t, a, b) => clamp((t - a) / (b - a), 0, 1), onda = (t, a, b) => { const k = Math.sin(faixa(t, a, b) * Math.PI); return k * k * (1.5 - 0.5 * k); };   // sobe e desce sem quina
 const pose = [0, 0, 0, 0, 0, 0], mao = [0, 0, 0, 0];
 
 // pente vazio que cai (no espaço da câmera)
@@ -329,13 +352,9 @@ const INSP_GEMEAS = [[0, 0, 0, 0, 0, 0, 0], [0.1, 0.035, 0.0, 0.05, 0.12, -0.25,
 const gd = [0, 0, 0, 0, 0, 0], ge = [0, 0, 0, 0, 0, 0], MD = [0, 0, 0, 0, 0, 0], ME = [0, 0, 0, 0, 0, 0];
 // golpe de uma das mãos: corte de fora para dentro (m) e estocada (arma o braço, a; estoca, e). Devolve o deslocamento e o giro da direita
 function golpeGemea(m, a, e, o) { o[0] = -0.17 * m + 0.045 * a - 0.075 * e; o[1] = -0.025 * m + 0.05 * a - 0.005 * e; o[2] = -0.24 * m + 0.09 * a - 0.27 * e; o[3] = 0.12 * m + 0.5 * a - 0.5 * e; o[4] = 0.95 * m + 0.2 * a - 0.12 * e; o[5] = 0.85 * m + 0.35 * a + 0.3 * e; return o; }
-const golpe = k => (k < 0.28 ? Math.sin(k / 0.28 * Math.PI / 2) : Math.cos((k - 0.28) / 0.72 * Math.PI / 2));
+const SOCO = [[0, 0], [0.1, -0.12], [0.3, 1], [0.4, 1.05], [0.72, 0.3], [1, 0]], golpe = k => curva(SOCO, k, _gk)[0];
 // faca: arma um pouco para trás, corta rápido passando do ponto e volta com um leve balanço (antecipação e continuidade)
-const golpeFaca = k => {
-  if (k < 0.1) return -0.22 * Math.sin(k / 0.1 * Math.PI / 2);
-  if (k < 0.3) { const t = (k - 0.1) / 0.2; return -0.22 + 1.37 * (1 - (1 - t) ** 3); }
-  const t = (k - 0.3) / 0.7; return 1.15 * (1 - t * t * (3 - 2 * t)) + Math.sin(t * 15) * 0.05 * (1 - t);
-};
+const GOLPE = [[0, 0], [0.11, -0.24], [0.29, 1.0], [0.39, 1.16], [0.62, 0.5], [0.85, 0.02], [1, 0]], _gk = [0], golpeFaca = k => curva(GOLPE, k, _gk)[0];
 const livreG = [0, 0, 0, 0, 0, 0];
 const _p = V(), _m = V(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _pu = V(), _co = V(), _eu = new THREE.Matrix4(), UP = V(0, 1, 0);
 // punho preso à mão e cotovelo ancorado fora da tela
@@ -362,9 +381,13 @@ const _ex = V();
 const PUNHO_D = V(0.0262, -0.0235, 0.133), PUNHO_E = PUNHO_D;   // a esquerda usa o mesmo ponto: a malha dela já é espelhada
 // s: { ads, sprint, speed, ground, lookDX, lookDY, reload (0..1 ou -1), reloadEmpty, switching (0..1 ou 0), baixa (0/1), inspect, land, lean, crouch, slide, melee, scoped, visible }
 export function updateViewmodel(dt, s, time) {
+  if (troca) { troca.t += dt; if (troca.t >= DESCE) { const i = troca.i; showWeapon(i); E.sobe = 0; } }
   const g = FP.arma; if (!g) return;
   if ((G.mode === 'inf' && G.team === 2) !== !!FP.zumbi) veAura(SKINS[FP.skin] || SKINS[0]);   // virou zumbi (ou a partida mudou)
   if (globalThis.__arena?.forca) Object.assign(s, globalThis.__arena.forca);   // modo de teste: congela estados para as fotos
+  if (s.switching > 0 && E.sobe != null) { E.sobe0 ??= s.switching; s.switching = clamp((s.switching - E.sobe0) / Math.max(0.05, 1 - E.sobe0), 0.001, 1); } else if (!(s.switching > 0)) E.sobe = E.sobe0 = null;
+  const desce = troca ? suave(clamp(troca.t / DESCE, 0, 1)) : 0; if (troca) { s.switching = 0; s.reload = s.inspect = -1; s.melee = 0; }
+  const corte = houveCorte(s);
   const u = g.userData, W = WEAPONS[VM.cur], ads = suave(clamp(s.ads, 0, 1)), hip = 1 - ads;
   VM.root.visible = s.visible && !s.scoped;
   if (VM.flashT > 0) { VM.flashT -= dt; if (VM.flashT <= 0) VM.flash.visible = false; }
@@ -385,11 +408,11 @@ export function updateViewmodel(dt, s, time) {
   // corrida tática: arma erguida ao lado do rosto, cano para cima
   E.tat = damp(E.tat || 0, s.tatica && W.id !== 'faca' ? E.corre : 0, 9, dt); const tt = E.tat * hip;
   // mirar: a arma chega num arco curto, com um leve giro
-  E.arco = Math.sin(clamp(s.ads, 0, 1) * Math.PI);
+  E.arco = Math.sin(clamp(s.ads, 0, 1) * Math.PI) ** 2;
   // calma: parado e sem atirar os dedos relaxam; qualquer ação firma a mão na hora
   { const agindo = s.melee > 0 || s.reload >= 0 || E.fer > 0 || s.switching > 0 || s.inspect >= 0 || nd >= 0 || s.ads > 0.15 || s.sprint || s.escala >= 0; E.quieto = agindo ? 0 : (E.quieto || 0) + dt; E.calma = damp(E.calma || 0, E.quieto > 0.7 ? 1 - Math.min(0.6, s.speed * 0.12) : 0, agindo ? 16 : 2.5, dt); }
   // saque: a arma nova sobe de baixo com um leve estalo
-  const sq = s.switching > 0 ? 1 - Math.min(1, s.switching) : 0, baixo = Math.max(sq * sq * sq, E.baixa), estalo = s.switching > 0 ? Math.sin(Math.min(1, s.switching) * Math.PI) * 0.09 : 0;
+  const sq = s.switching > 0 ? 1 - Math.min(1, s.switching) : 0, baixo = Math.max(sq * sq * (1 + 2 * (1 - sq)), E.baixa, desce), estalo = s.switching > 0 ? Math.sin(Math.min(1, s.switching) * Math.PI) ** 2 * 0.08 : 0;
   const gemeas = u.faca === 3, mlG = s.melee > 0 && !s.forte ? (W.id === 'faca' ? golpeFaca(s.melee) : golpe(s.melee)) : 0, ml = gemeas ? 0 : mlG,
     // golpe forte: arma o braço para trás e para cima, estoca para a frente e volta
     armaG = s.forte && s.melee > 0 ? suave(faixa(s.melee, 0, 0.4)) * (1 - suave(faixa(s.melee, 0.4, 0.52))) : 0, armaF = gemeas ? 0 : armaG,
@@ -418,10 +441,12 @@ export function updateViewmodel(dt, s, time) {
     E.es0 = estocaG > 0;
     E.saque = Math.min(1, E.saque + dt / SACA[u.faca]);
     const insp = s.inspect >= 0 && !mlG; u.posa(insp ? s.inspect : E.saque, insp ? 'mostra' : 'saca');
-    const firme = 1 - u.solta, G = GUARDA[u.faca]; mostra = insp ? Math.sin(clamp(s.inspect * 1.02, 0, 1) * Math.PI) ** 0.35 : 0;
+    const firme = 1 - u.solta, G = GUARDA[u.faca]; mostra = insp ? suave(faixa(s.inspect, 0, 0.16)) * (1 - suave(faixa(s.inspect, 0.8, 1))) : 0;
     rx += G[0] * firme; ry += G[1] * firme; rz += G[2] * firme;
     // parado, a lâmina balança de leve entre os dedos, junto com o tamborilar da mão
     { const q = E.calma || 0, w = (time % 8.4) - 2, r = w > 0 && w < 1.1 ? Math.sin(w / 1.1 * Math.PI) ** 2 * Math.sin(w * 11) : 0; if (firme > 0.99 && q > 0.01) { u.eixo.rotateX((Math.sin(time * 0.9) * 0.02 + r * 0.09) * q); u.eixo2?.rotateX((Math.sin(time * 0.9 + 1.4) * 0.02 + r * 0.07) * q); } rx += Math.sin(time * 0.8) * 0.018 * q; ry += Math.sin(time * 0.55 + 1) * 0.03 * q; rz += Math.sin(time * 0.67 + 2) * 0.035 * q; }
+    if (!u.noDedo) COST.faca.passo(u.eixo, dt, corte, 20); if (u.eixo2) COST.par.passo(u.eixo2, dt, corte, 20);
+    else if (u.noDedo) { if (corte) { const v = (E.giroA || 0) - u.giro; E.giroD = v - Math.round(v / 6.28318) * 6.28318; E.giroT = 0; } E.giroT = (E.giroT ?? 9) + dt; const x = E.giroT * 20; u.giro += (E.giroD || 0) * (1 + x) * Math.exp(-x); E.giroA = u.giro; }
     if (gemeas) {
       if (insp) { curva(INSP_GEMEAS, s.inspect, gd); curva(INSP_GEMEAS, Math.max(0, s.inspect - 0.03), ge); if (s.inspect > 0.185 && E.bateu < 0) { E.bateu = 1; M.rz.v += 1.4; M.z.v -= 0.7; } } else { gd.fill(0); ge.fill(0); if (s.inspect < 0) E.bateu = -1; }
       const cb = E.combo, d = golpeGemea(cb === 1 ? mlG * 0.12 : mlG, armaG, estocaG, MD), e = golpeGemea(cb === 0 ? mlG * 0.12 : mlG * (cb === 2 ? 0.96 : 1), armaG * 0.92, estocaG * 0.97, ME), b0 = mostra;
@@ -454,13 +479,14 @@ export function updateViewmodel(dt, s, time) {
   _p.set(h[0], h[1], h[2]).lerp(_m, ads);
   _p.x += (b1 * 0.0085 + E.sx * 0.35 * hip) * (E.amp + (E.sx ? hip * 0.6 : 0)) + c * 0.02 + pose[0] * rk - ml * 0.12 + E.desliza * -0.02 * hip;
   _p.x -= lado * 0.012 * (0.3 + 0.7 * hip);
-  _p.x += gran[0] + b1 * 0.016 * c * E.amp - tt * 0.045; _p.y += gran[1] - Math.abs(b1) * 0.017 * c * E.amp + tt * 0.055 - E.arco * 0.008; _p.z += gran[2] + tt * 0.09;
+  _p.x += gran[0] + b1 * 0.016 * c * E.amp - tt * 0.045; _p.y += gran[1] - b1 * b1 * 0.017 * c * E.amp + tt * 0.055 - E.arco * 0.008; _p.z += gran[2] + tt * 0.09;
   _p.y += noAr * 0.018 * (0.2 + 0.8 * hip);
   _p.y += (b2 * 0.0065 * E.amp + Math.sin(time * 1.5) * 0.0016) * (0.1 + 0.9 * hip) + ky * hip * 0.5 + ch * 0.09 * (0.25 + hip * 0.75) - c * 0.06 + pose[1] * rk - baixo * 0.26 - (s.crouch ? 0.006 : 0) * hip;
   _p.z += kz * (0.55 + 0.45 * hip) + pose[2] * rk - ml * (faca ? 0.26 : 0.2) + c * 0.02;
   if (gemeas) { _p.x += gd[0] + 0.03 - pose[0] * rk; _p.y += gd[1] - pose[1] * rk; _p.z += gd[2] - pose[2] * rk; }
   if (faca) { _p.x += gx - mostra * 0.055 - estoca * 0.06 + armaF * 0.02; _p.y += mostra * 0.045 + armaF * 0.06 - estoca * 0.02; _p.z += gz + armaF * 0.08 - estoca * 0.24; }
   FP.holder.position.copy(_p);
+  COST.arma.passo(FP.holder, dt, corte, s.melee > 0 ? 34 : 17, hip); _p.copy(FP.holder.position);
 
   // peças móveis: ferrolho recua no tiro e na alavanca, fica aberto com o pente vazio na recarga
   chave(propria?.[1] || (s.reloadEmpty ? MAO_VAZIA : MAO_TATICA), rec ? s.reload : 0, mao);
@@ -487,7 +513,7 @@ export function updateViewmodel(dt, s, time) {
   if (nd >= 0) { curva(MAO_GRANADA, nd, livre); pl = faca ? 1 : suave(faixa(nd, 0, 0.09)) * (1 - suave(faixa(nd, 0.62, 0.84))); }
   else if (beira >= 0) { curva(MAO_BEIRA, beira, livre); pl = faca ? 1 : suave(faixa(beira, 0, 0.2)) * (1 - suave(faixa(beira, 0.78, 1))); }
   if (gemeas) { livreG[0] = E.gx; livreG[1] = _p.y - gd[1] + E.gy + b2 * 0.003 * E.amp; livreG[2] = _p.z - gd[2] + E.gz + 0.015; livreG[3] = E.grx; livreG[4] = E.gry; livreG[5] = E.grz; maoLivre(livreG, 1); pl = nd >= 0 ? suave(faixa(nd, 0, 0.09)) * (1 - suave(faixa(nd, 0.62, 0.9))) : beira >= 0 ? suave(faixa(beira, 0, 0.2)) * (1 - suave(faixa(beira, 0.78, 1))) : 0; FP.par.visible = pl < 0.05; }
-  maoLivre(livre, pl); FP.esq.visible = FP.bracoE.visible = !faca || gemeas || pl > 0;
+  maoLivre(livre, pl); COST.esq.passo(FP.esq, dt, corte && (!faca || gemeas), 17); FP.esq.visible = FP.bracoE.visible = !faca || gemeas || pl > 0;
   const naMao = nd >= 0.06 && nd < ARREMESSO.solta;
   if (naMao || gra.m?.g.visible) {
     const m = granadaNaMao(naMao ? s.nadeK | 0 : gra.k);
@@ -501,7 +527,7 @@ export function updateViewmodel(dt, s, time) {
   else if (rec) maoE.pose({ [u.pistola ? 'apoioPistola' : 'apoio']: (1 - mao[0]) * (1 - mao[2]), aberta: 2.2 * mao[0] * (1 - mao[0]) + 0.6 * onda(mao[2], 0, 0.5), pega: mao[0] * mao[0] * (1 - mao[2]), pinca: mao[2] });
   else if (gemeas) { const q = u.solta2 || 0; maoE.pose({ punho: 1 - q * 0.8, aberta: q * 0.8 }).vida(time, (E.calma || 0) * (1 - q), 0, 1); if (q > 0.02) maoE.onda((s.inspect >= 0 ? s.inspect * 4.5 : E.saque * 2.2) - 0.2, 15 * q); }
   else maoE.pose({ [u.pistola ? 'apoioPistola' : 'apoio']: 1 }).vida(time, E.calma || 0, 0, 1);
-  maoD.passo(dt, faca ? 26 : 30); if (FP.esq.visible) maoE.passo(dt, nd >= 0 ? 34 : 18);
+  maoD.passo(dt, faca ? 24 : 28); if (FP.esq.visible) maoE.passo(dt, nd >= 0 ? 32 : 18);
   // pente: preso -> cai -> novo vem na mão -> encaixa
   if (u.pente) {
     const r = s.reload, pt = u.pente;
@@ -518,8 +544,8 @@ export function updateViewmodel(dt, s, time) {
   if (faca && u.noDedo) prendeNoDedo(g, u);
   arruma(); if (VM.root.visible) efeitoArma(vmScene, g, CAMOS[faca ? FP.facaCm : FP.camo], dt, ads);
   passoVfx(dt); if (u.auraFx) u.auraFx.visible = ads < 0.3;   // a aura some ao mirar (não atrapalha a visão)
-  poeBraco(FP.bracoD, FP.dir, PUNHO_D, _p.x + 0.12 + c * 0.05, _p.y - 0.2, _p.z + 0.46, faca ? 0.12 : 0.22);
-  if (FP.esq.visible) poeBraco(FP.bracoE, FP.esq, PUNHO_E, -0.24 + _p.x * 0.4, -0.42 + ads * 0.02, -0.06, gemeas ? 0.12 : u.pistola ? 0.3 : 0.55);
+  poeBraco(FP.bracoD, FP.dir, PUNHO_D, _p.x + 0.12 + c * 0.05, _p.y - 0.2, _p.z + 0.46, faca ? 0.12 + 0.5 * Math.min(1, Math.abs(mlG) + armaG + estocaG) : 0.22); FP.bracoD.scale.z = FP.bracoE.scale.z = faca ? 1.3 : 1;
+  if (FP.esq.visible) poeBraco(FP.bracoE, FP.esq, PUNHO_E, -0.24 + _p.x * 0.4, -0.42 + ads * 0.02, -0.06, gemeas ? 0.12 + 0.5 * Math.min(1, Math.abs(mlG) + armaG + estocaG) : u.pistola ? 0.3 : 0.55);
   // a cabeça acompanha o gesto: recarga, inspeção e arremesso mexem de leve a câmera
   const cb = VM.cabeca, kc = rec ? 0.05 : 0.03; cb.x = damp(cb.x, cab[0] + pose[3] * rk * kc * 0.6 + baixo * -0.012, 16, dt); cb.y = damp(cb.y, cab[1] + pose[4] * rk * kc * 0.4, 16, dt); cb.z = damp(cb.z, cab[2] + pose[5] * rk * kc, 16, dt);
   vmCamera.fov = lerp(61, W.scope ? 38 : u.luneta ? 46 : 45, ads);

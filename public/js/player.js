@@ -6,7 +6,7 @@ import { camera, post } from './world.js';
 import { send, renderTime } from './net.js';
 import { POSTURES, GRAVITY, move, free, findMantle, groundMaterial, rayWorldHit, rayWorld, rayBox, playerBoxes } from '../shared/map.js';
 import { WEAPONS, CAMOS, GRENADES, GRENADE_SPEED, MELEE, PERKS, KNIFE, reloadTime, tuned, isQuiet } from '../shared/weapons.js';
-import { buildViewmodels, showWeapon, muzzleFlash, updateViewmodel, vmKick, muzzleWorld, portWorld, setFirstPersonLook, ARREMESSO, VM } from './viewmodel.js';
+import { buildViewmodels, showWeapon, trocaArma, muzzleFlash, updateViewmodel, vmKick, muzzleWorld, portWorld, setFirstPersonLook, ARREMESSO, VM } from './viewmodel.js';
 import * as FX from './fx.js';
 import * as AU from './audio.js';
 import { atinge } from './characters.js';
@@ -163,7 +163,7 @@ function switchTo(i) {
   if (i === W.cur || !W.slots[i] || !me.alive || jogando()) return;
   cancelReload(); W.cur = i; W.switchStart = t(); W.switchDur = WEAPONS[W.slots[i].w].slot ? 0.24 : 0.34;
   W.inspectStart = -9; W.burst = W.rajada = 0; W.clique = -9;
-  showWeapon(W.slots[i].w);
+  trocaArma(W.slots[i].w);
   if (naFaca()) AU.facaSfx('saca'); else AU.clothSfx();
 }
 function throwNade() {
