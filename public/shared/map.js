@@ -437,10 +437,11 @@ function limites(bx, L, h, c, mat, est) {
 }
 // Pátio dos Contêineres: porto à noitinha. Espinha de contêineres no meio (dá para andar por cima), passarelas e guindastes.
 function buildPatio() {
-  const { boxes, detail, bx, escada, caixote, barril, parede, conteiner } = kit();
+  const { boxes, detail, bx, escada, caixote, barril, parede, conteiner, peca } = kit();
   const L = 17, C = 2.6, MAD = 0xc9a273, gira = fn => { fn(1); fn(-1); };
   limites(bx, L, 4.6, 0x8d989c, 'metal', 'ondulado');
   detail.push({ t: 'mar' });
+  [[[L, 0], [0, 1], [-1, 0]], [[-L, 0], [0, 1], [1, 0]], [[0, -L], [1, 0], [0, 1]], [[0, L], [1, 0], [0, -1]]].forEach(([c, a, n], k) => { detail.push({ t: 'muroporto', c, a, n, L: L * 2, h: 4.6, k }); if (k < 3) detail.push({ t: 'pilha', c, a, n, L: L * 2 + 6 }); });
   conteiner(0, 0, false, 0xd8553a);   // torre do meio: tapa a diagonal entre os becos
   gira(s => {
     const t = s > 0 ? 0x4f8fd6 : 0x2a9d8f;
@@ -463,6 +464,15 @@ function buildPatio() {
     caixote(s * 12, -s * 11, 1.2, 1.2); barril(s * 13.4, -s * 12, 0xe9b44c); caixote(s * 2.5, -s * 12.5, 1.1, 1.1); barril(s * 3.4, -s * 14, 0x6f8a86);
     caixote(s * 14.4, s * 12.6, 1.2, 1.2); barril(s * 10.6, s * 14.6, 0x2a9d8f); caixote(s * 9.6, -s * 2.6, 1.0, 1.0);
     detail.push({ t: 'bobina', x: s * 4, z: -s * 9.4 }); bx(s * 4 - 0.75, 0, -s * 9.4 - 0.75, s * 4 + 0.75, 1.5, -s * 9.4 + 0.75, 0xc79a66, 'madeira', 'liso', 'oculta');
+    // base: empilhadeira e sacas encostadas no muro; paredes da fileira pintadas
+    peca('empilhadeira', s * 16.2, -s * 10, 1.3, 2.1, 2.2, 'metal', { s });
+    for (const z of [5.5, -5.6]) peca('sacas', s * 16.45, s * z, 0.95, 1.12, 1.5, 'madeira');
+    peca('sacas', s * 11.95, s * 9.2, 0.95, 1.12, 1.4, 'madeira');
+    for (const [n, x] of [[1, 12.9], [-1, 12.5]]) {
+      detail.push({ t: 'murinho', c: [s * x, 0], a: [0, 1], n: [s * n, 0], w: 9.2, h: 3.4, cor: s > 0 ? 0xc8694f : 0x3f7f9a, cel: n > 0 ? (s > 0 ? 'morro' : 'peixe') : (s > 0 ? 'grafite0' : 'grafite2'), l: n > 0 ? 3.6 : 4.4, y: n > 0 ? 1.85 : 1.8, luz: [-3.6, 3.6] });
+      for (const k of [1, -1]) detail.push({ t: 'murinho', c: [s * x, k * 7.7], a: [0, 1], n: [s * n, 0], w: 2.6, h: 3.4, cor: s > 0 ? 0xc8694f : 0x3f7f9a, cartazes: 2 });
+    }
+    detail.push({ t: 'fios', a: [s * 12.7, 5.2, s * 9], b: [s * 17, 4.9, s * 3] }, { t: 'fios', a: [s * 7.5, C + 2.6, -s * 6.5], b: [s * 12.7, 5.0, -s * 9], tenis: true });
     detail.push({ t: 'lampadas', a: [s * 1.2, C + 2.2, s * 6.4], b: [s * 10.5, C + 2.4, s * 6.2] });
   });
   const spawns = [], wp = [], base = [[15.2, 7.5], [15.2, 3.5], [15.2, 0], [15.2, -3.5], [15.2, -7.5], [13.8, 1.8]];
@@ -480,26 +490,36 @@ function buildPatio() {
 }
 // Ladeira do Pelô: largo de sobrados coloridos com a igreja no meio. Tetos planos andáveis e pontes de tábua sobre os becos.
 function buildPelo() {
-  const { boxes, detail, bx, escada, caixote, barril, canteiro, casa } = kit();
+  const { boxes, detail, bx, escada, caixote, barril, canteiro, casa, barraca } = kit();
   const L = 17.5, T = 3.4, MAD = 0xb98a5a, gira = fn => { fn(1); fn(-1); };
   const CORES = [0xf2c14e, 0x5fa8d3, 0xe76f51, 0x8ac926, 0xf4a3c0, 0x2a9d8f, 0xffd6a5, 0x9b5de5];
   limites(bx, L, 5, 0xe9dcc0, 'tijolo', 'reboco');
   detail.push({ t: 'morro' });
+  // casario em volta do largo; ao sul, muro baixo florido que deixa ver o mar
+  for (const [c, a, n] of [[[L - 0.02, 0], [0, 1], [-1, 0]], [[-L + 0.02, 0], [0, 1], [1, 0]], [[0, -L + 0.02], [1, 0], [0, 1]]]) detail.push({ t: 'fileira', c, a, n, L: L * 2 + 0.6, alto: 6.1, cores: CORES });
+  detail.push({ t: 'empena', c: [0, L], a: [1, 0], n: [0, -1], w: L * 2 });
+  for (const [u, cel, l, y] of [[-14, 'cartaz0', 0.8, 1.8], [-13, 'cartaz4', 0.8, 1.75], [-9.5, 'morro', 4, 2.6], [-3.5, 'grafite1', 4, 2.3], [3.2, 'peixe', 4, 2.6], [9, 'grafite2', 4, 2.3], [13.6, 'cartaz1', 0.8, 1.8], [14.6, 'cartaz3', 0.8, 1.75]]) detail.push({ t: 'adesivo', cel, x: u, y, z: L, n: [0, -1], w: l });
+  for (const [u, w] of [[-15.5, 3], [-6.4, 3.4], [6.2, 3.4], [15.4, 3]]) detail.push({ t: 'primavera', c: [u, L], a: [1, 0], n: [0, -1], w, h: 5, queda: 2.4 });
   // igrejinha do largo: tapa a linha entre os becos e tem o teto como ponto B
   casa(-2, -2.5, 2, 2.5, T, 0xf7f1e3, { porto: true, frente: 'lo' });
   gira(s => {
     escada(s * 1, -s * 2.5, [0, -s], 1.4, 0, T, 0xd5c7ab, 'pedra', 0.378, 0.42);
-    const k = s > 0 ? 0 : 4, telhado = (x0, z0, x1, z1, c, frente) => casa(s * x0, s * z0, s * x1, s * z1, T, c, { porto: true, frente });
+    const k = s > 0 ? 0 : 4, telhado = (x0, z0, x1, z1, c, frente, extra) => casa(s * x0, s * z0, s * x1, s * z1, T, c, { porto: true, frente, extra }), dentro = s > 0 ? 'l' : 'o';
     // fileira da base: três sobrados e dois becos
-    telhado(11.5, 6.4, 13.5, 10.5, CORES[k], s > 0 ? 'o' : 'l'); telhado(11.5, -4.6, 13.5, 4.6, CORES[k + 1], s > 0 ? 'o' : 'l'); telhado(11.5, -10.5, 13.5, -6.4, CORES[k + 2], s > 0 ? 'o' : 'l');
+    telhado(11.5, 6.4, 13.5, 10.5, CORES[k], s > 0 ? 'o' : 'l', dentro); telhado(11.5, -4.6, 13.5, 4.6, CORES[k + 1], s > 0 ? 'o' : 'l', dentro); telhado(11.5, -10.5, 13.5, -6.4, CORES[k + 2], s > 0 ? 'o' : 'l', dentro);
     escada(s * 13.5, s * 1, [s, 0], 1.6, 0, T, 0xd5c7ab, 'pedra', 0.378, 0.42);
     // sobrado do miolo com escada e ponte até a base
-    telhado(3, 3, 8, 8, CORES[k + 3], s > 0 ? 'ns' : 'ns');
+    telhado(3, 3, 8, 8, CORES[k + 3], 'ns', 'lo');
     escada(s * 6, s * 3, [0, -s], 1.6, 0, T, 0xd5c7ab, 'pedra', 0.378, 0.42);
     bx(s * 8, T - 0.2, s * 3.2, s * 11.5, T, s * 4.4, MAD, 'madeira', 'madeira');
     // casa da sacada, do outro lado, com escada
-    telhado(3, -15.5, 8, -11.5, CORES[(k + 6) % 8], s > 0 ? 'n' : 's');
+    telhado(3, -15.5, 8, -11.5, CORES[(k + 6) % 8], s > 0 ? 'n' : 's', 'lo');
     escada(s * 8, -s * 13.5, [s, 0], 1.6, 0, T, 0xd5c7ab, 'pedra', 0.378, 0.42);
+    // becos entre os sobrados: lampião, azulejo e cartaz; quiosque e canteiro na base
+    for (const [z, n, cel] of [[6.4, -1, 'cartaz2'], [4.6, 1, 'cartaz5'], [-4.6, -1, 'cartaz1'], [-6.4, 1, 'cartaz0'], [10.5, 1, 'cartaz4'], [-10.5, -1, 'cartaz3']]) detail.push({ t: 'empena', c: [s * 12.5, s * z], a: [1, 0], n: [0, s * n], w: 2, cel, u: -0.35, luz: 0.6 });
+    barraca(s * 16.6, -s * 5.75, false, s > 0 ? 1 : 2, s > 0 ? 'manga' : 'coco'); canteiro(s * 16.5, s * 5.6, 1.4, false);
+    detail.push({ t: 'fios', a: [s * 11.5, T + 1.5, -s * 7], b: [s * 8, T + 1.6, -s * 12], tenis: true }, { t: 'fios', a: [s * 13.5, T + 1.5, s * 8], b: [s * 17.4, 5.6, s * 9.5] }, { t: 'fios', a: [s * 13.5, T + 1.5, -s * 3], b: [s * 17.4, 5.6, -s * 1.5] },
+      { t: 'primavera', c: [s * 8, s * 6.6], a: [0, 1], n: [s, 0], w: 2, h: T, queda: 1.8 }, { t: 'adesivo', cel: s > 0 ? 'placa5' : 'placa6', x: s * 11.5 - s * 0.12, y: 2.95, z: s * 8.4, n: [-s, 0], w: 1.5 });
     // fonte do largo, canteiros e coberturas
     bx(s * 5.6, 0, -s * 8.4, s * 8.4, 0.85, -s * 5.6, 0xe9dfca, 'concreto', 'pedra'); detail.push({ t: 'fonte', x: s * 7, z: -s * 7, r: 1.35 });
     canteiro(s * 10.6, -s * 2.2, 1.6); canteiro(s * 2.6, s * 13.4, 1.6, false);

@@ -498,7 +498,7 @@ function onKill(v, a, w, head, opt) {
   v.lastKiller = a !== v ? a.id : v.lastKiller;
   if (mode === 'kc') tags.push({ id: nextObj++, x: r2(v.x), y: r2(v.y + 0.6), z: r2(v.z), team: v.team, until: t + 30 });
   broadcast({ t: 'kill', k: a.id, v: v.id, w, hd: head ? 1 : 0, ...(opt.forte ? { fo: 1 } : {}) });
-  relato.abates.push({ aos_s: Math.round(t - inicioPartida), quem: a.name, em: v.name, arma: WEAPONS[w]?.name || GRENADES[w - 100]?.name || (w === KNIFE ? 'Faca' : 'outro'), cabeca: !!head });
+  relato.abates.push({ aos_s: Math.round(t - inicioPartida), quem: a.name, em: v.name, arma: WEAPONS[w]?.name || ({ 100: GRENADES[0].name, 101: 'Morteiro', 102: 'Coronhada' })[w] || 'outro', cabeca: !!head });
   contaInfectados();
   if (v.conn && a !== v && mode !== 'treino') sendKillcam(v, a, t);
   checkLimit();

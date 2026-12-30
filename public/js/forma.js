@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+// leve: versão das armas vistas de longe, com menos faixas nas quinas e sem miudezas (ligada em armas3d.js durante a montagem)
+export const QUAL = { leve: false };
 const _e = new THREE.Euler(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 
 // geometria solta a partir de polígonos convexos; "para fora" = longe do centro
@@ -60,7 +62,7 @@ export function perfil(pts, largura, chanfro = 0.004, furos = []) {
   const grossa = largura >= 0.012 && chanfro > 0;
   if (grossa) chanfro = Math.min(chanfro * 1.6, largura * 0.36);
   const g = new THREE.ExtrudeGeometry(sh, { depth: Math.max(1e-4, largura - 2 * chanfro), bevelEnabled: chanfro > 0, bevelThickness: chanfro,
-    bevelSize: chanfro, bevelOffset: -chanfro, bevelSegments: grossa ? 3 : 1, steps: 1, curveSegments: 6 });
+    bevelSize: chanfro, bevelOffset: -chanfro, bevelSegments: grossa && !QUAL.leve ? 3 : 1, steps: 1, curveSegments: 6 });
   g.translate(0, 0, -(largura - 2 * chanfro) / 2);
   g.rotateY(Math.PI / 2);
   g.deleteAttribute('uv');

@@ -7,6 +7,7 @@ import { caixa, torno, tubo, esfera } from './forma.js';
 import { sorteio } from './skins.js';
 import { rayBox } from '../shared/map.js';
 import { relevo } from './natureza.js';
+import { RUA, cola, malhaAdesivos, marcaDe } from './rua.js';
 
 // ---------- Acabamentos: [metros por repetição, desenho]. 204 (0xcc) = cor do vértice sem alteração.
 const T = 512, cinza = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
@@ -261,7 +262,7 @@ class Malha {
 // ---------- Enfeites
 const FRUTA = { caju: [0xe8a045, 0xd9823f], limao: [0x9dbb57, 0x86a94c], manga: [0xe9b44c, 0xd99a45], abacaxi: [0xd9a441, 0xd9a441], coco: [0x8fa863, 0x7a6a4c], laranja: [0xe59a3c, 0xeaa94e], peixe: [0xa9bcc4, 0x8fa6b2] };
 const LONA = [[0xe2b04a, 0xf5ecd8], [0x5fa596, 0xf5ecd8], [0x9a86ad, 0xf5ecd8], [0x7d9c5c, 0xf5ecd8]];
-const bola = (r, det = 1) => { const g = new THREE.IcosahedronGeometry(r, det); g.deleteAttribute('uv'); if (det) { const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { _A.fromBufferAttribute(p, i).normalize(); n.setXYZ(i, _A.x, _A.y, _A.z); } } return g; };
+export const bola = (r, det = 1) => { const g = new THREE.IcosahedronGeometry(r, det); g.deleteAttribute('uv'); if (det) { const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { _A.fromBufferAttribute(p, i).normalize(); n.setXYZ(i, _A.x, _A.y, _A.z); } } return g; };
 function frutas(M, x, y, z, w, d, carga, r) {
   const [a, b] = FRUTA[carga] || FRUTA.laranja, raio = carga === 'coco' ? 0.14 : carga === 'peixe' ? 0.1 : carga === 'abacaxi' ? 0.12 : 0.1;
   if (carga === 'peixe') M.bloco(x - w / 2, y, z - d / 2, x + w / 2, y + 0.07, z + d / 2, 0xe6f0f2, 'liso', 0.02, false);
@@ -338,6 +339,7 @@ const ENFEITE = {
   casa(M, d, r) {
     const eixo = { l: [[d.x1, (d.z0 + d.z1) / 2], [0, 1], [1, 0], d.z1 - d.z0], o: [[d.x0, (d.z0 + d.z1) / 2], [0, 1], [-1, 0], d.z1 - d.z0], n: [[(d.x0 + d.x1) / 2, d.z0], [1, 0], [0, -1], d.x1 - d.x0], s: [[(d.x0 + d.x1) / 2, d.z1], [1, 0], [0, 1], d.x1 - d.x0] };
     for (const f of d.frente || '') { const [c, a, n, w] = eixo[f]; fachada(lado(M, c, a, n), w, d.h, r, d.toldo); if (d.porto) frontao(lado(M, c, a, n), w, d.h, d.c, r() * 3 | 0); }
+    for (const f of d.extra || '') { const [c, a, n, w] = eixo[f]; fachada(lado(M, c, a, n), w, d.h, r); }
     if (d.porto) return laje(M, d.x0, d.z0, d.x1, d.z1, d.h, d.c);
     telhado(M, d.x0, d.z0, d.x1, d.z1, d.h, r() < 0.5 ? 0xc98f6b : 0xb98063);
   },
@@ -410,7 +412,7 @@ const ENFEITE = {
     let t = -L / 2, k = n[0] > 0 ? 0 : 3;
     while (t < L / 2 - 1) {
       let w = d.armazem ? 10.5 : 5 + r() * 2.6; if (L / 2 - t - w < (d.armazem ? 8 : 4)) w = L / 2 - t;
-      const h = d.armazem ? 6.4 : 6.8 + r() * 2.6, cor = d.armazem ? [0xd9ad92, 0xe2c9a4, 0xaec2b6][k++ % 3] : cores[(k++ * 3) % cores.length], m = t + w / 2, cx = c[0] + a[0] * m, cz = c[1] + a[1] * m;
+      const h = d.armazem ? 6.4 : (d.alto || 6.8) + r() * 2.6, cor = d.armazem ? [0xd9ad92, 0xe2c9a4, 0xaec2b6][k++ % 3] : cores[(k++ * 3) % cores.length], m = t + w / 2, cx = c[0] + a[0] * m, cz = c[1] + a[1] * m;
       const q = [cx - a[0] * w / 2, cx + a[0] * w / 2 - n[0] * 5].sort((p, u) => p - u), v = [cz - a[1] * w / 2, cz + a[1] * w / 2 - n[1] * 5].sort((p, u) => p - u);
       M.caixaMapa([q[0], 0, v[0], q[1], h, v[1]], d.armazem ? 'tijolo' : 'reboco', cor);
       const l = lado(M, [cx, cz], a, n);
@@ -438,7 +440,7 @@ const ENFEITE = {
     for (const k of [-1, 1]) {   // portas: folhas, trancas e faixa do número
       const l = aoLongoX ? lado(M, [x + k * w, z], [0, 1], [k, 0]) : lado(M, [x, z + k * p], [1, 0], [0, k]), g = lado(M, aoLongoX ? [x, z + k * p] : [x + k * w, z], aoLongoX ? [1, 0] : [0, 1], aoLongoX ? [0, k] : [k, 0]);
       for (const s of [-1, 1]) { l.b(s * 0.54 - 0.5, y + 0.16, s * 0.54 + 0.5, y + 2.44, 0, 0.05, cl, 'liso', false); for (const u of [0.2, 0.8]) l.b(s * u - 0.025, y + 0.14, s * u + 0.025, y + 2.46, 0.04, 0.1, 0xd9ded6, 'liso', false); }
-      g.b(1.2, y + 1.9, 2.6, y + 2.2, 0, 0.04, 0xf3ead6, 'liso', false); g.b(-2.6, y + 0.9, -1.4, y + 1.75, 0, 0.04, cl, 'liso', false);
+      const q = g.pt(0, 0.01); cola(M, marcaDe(x, z), q[0], y + 1.45, q[1], g.n, 2.9);
     }
   },
   bobina(M, d) {   // carretel de cabo deitado
@@ -596,7 +598,7 @@ const ENFEITE = {
   },
 };
 // plano de parede: b(a0, y0, a1, y1, saliência0, saliência1, cor) em coordenadas da fachada
-function lado(M, c, a, n) {
+export function lado(M, c, a, n) {
   const pt = (u, e) => [c[0] + a[0] * u + n[0] * e, c[1] + a[1] * u + n[1] * e];
   return { M, a, n, pt, b(a0, y0, a1, y1, e0, e1, cor, est = 'liso', oclui = true) { const p = pt(a0, e0 - 0.02), q = pt(a1, e1); M.bloco(p[0], y0, p[1], q[0], y1, q[1], cor, est, 0.015, oclui); } };
 }
@@ -654,7 +656,7 @@ function janela(l, u, y, w, h, cor) {
   for (const s of [-1, 1]) { const c = u + s * (w / 2 + 0.1 + w * 0.24); l.b(c - w * 0.23, y - 0.06, c + w * 0.23, y + h + 0.06, 0, 0.09, cor, 'ripas', false); }
   l.b(u - w / 2 - 0.16, y - 0.2, u + w / 2 + 0.16, y - 0.1, 0, 0.16, 0xfaf2df, 'liso', false);
 }
-function porta(l, u, cor, w = 1.2, h = 2.25) {
+export function porta(l, u, cor, w = 1.2, h = 2.25) {
   l.b(u - w / 2 - 0.12, 0, u + w / 2 + 0.12, h + 0.14, 0, 0.08, 0xfaf2df, 'liso', false);
   l.b(u - w / 2, 0.02, u + w / 2, h, 0.02, 0.11, cor, 'liso', false);
   for (const s of [-1, 1]) for (const [a, b] of [[0.2, 0.95], [1.1, h - 0.18]]) l.b(u + s * w * 0.25 - w * 0.17, a, u + s * w * 0.25 + w * 0.17, b, 0.04, 0.14, new THREE.Color(cor).multiplyScalar(1.18), 'liso', false);
@@ -817,8 +819,8 @@ export function montarCenario(mundo, rico = false, morros = []) {
     const cor = b[9] ? b[6] : new THREE.Color(b[6]).lerp(new THREE.Color(0xf3e6cc), 0.45);
     M.caixaMapa(b, b[9] || PADRAO[b[7]] || 'liso', cor);
   }
-  for (const d of mundo.detail) ENFEITE[d.t]?.(M, d, r);
-  return [...M.malhas(), ...fundo(mundo, r, rico, morros)];
+  for (const d of mundo.detail) (ENFEITE[d.t] || RUA[d.t])?.(M, d, r);
+  return [...M.malhas(), ...malhaAdesivos(M), ...fundo(mundo, r, rico, morros)];
 }
 // normais contínuas entre os anéis do caju
 function suaviza(g, an, i) {

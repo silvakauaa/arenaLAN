@@ -322,7 +322,7 @@ const ANIMA = { chamas: 1, raios: 2, circuito: 3, neon: 3, lava: 4, rachado: 4, 
 // vfx (só armas e facas): 0 nada | 1 aro de energia e faixa de luz correndo | 2 mais forte | 3 e faíscas no metal.
 // Pinturas de coleção trazem o nível; as outras épicas/lendárias animadas ganham 1 ou 2. Tudo no mesmo programa de shader.
 export const vfxDe = def => def.vfx ?? (def.anim ? (def.rar === 'lendaria' ? 2 : def.rar === 'epica' ? 1 : 0) : 0);
-export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55, ruido = 24, vfx = false, trama = 0 } = {}) {   // ruido: repetições por metro das estampas movidas por ruído
+export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55, ruido = 24, vfx = false, trama = 0, gasto = 0 } = {}) {   // ruido: repetições por metro das estampas movidas por ruído
   const m = new THREE.MeshStandardMaterial({ map: estampa(def), roughness: aspereza });
   const metal = +def.metal || 0;
   const pal = [V4(0xffffff)], ma = [new THREE.Vector2(metal ? 0.26 : aspereza, metal ? 0.85 : 0.02)];
@@ -333,16 +333,16 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
     base: { value: new THREE.Color(def.cols?.[0] ?? def.color ?? def.main ?? 0xffffff) },
     ruidoE: { value: ruido }, cB: { value: new THREE.Color(def.cols?.[1] ?? 0xffffff) }, cC: { value: new THREE.Color(def.cols?.[2] ?? 0xffffff) },
     aro: { value: new THREE.Color(aro) }, aroForca: { value: aroForca }, clarao: { value: 0 },
-    trama: { value: trama }, vfx: { value: vfx ? vfxDe(def) : 0 }, cFx: { value: new THREE.Color(def.tiro ?? def.cols?.[1] ?? 0xffffff) },
+    trama: { value: trama }, gasto: { value: gasto }, vfx: { value: vfx ? vfxDe(def) : 0 }, cFx: { value: new THREE.Color(def.tiro ?? def.cols?.[1] ?? 0xffffff) },
   };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zona; varying float vZona; varying vec3 vMolde;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZona = zona; vMolde = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying float vZona; uniform vec4 pal[8]; uniform vec2 ma[8]; uniform float tempo, brilho, anima, aroForca, clarao, vfx, trama; uniform vec3 base, aro, cB, cC, cFx; uniform float ruidoE; varying vec3 vMolde;
+      varying float vZona; uniform vec4 pal[8]; uniform vec2 ma[8]; uniform float tempo, brilho, anima, aroForca, clarao, vfx, trama, gasto; uniform vec3 base, aro, cB, cC, cFx; uniform float ruidoE; varying vec3 vMolde;
       ${RUIDO}
-      vec3 luzPropria = vec3(0.0);
+      vec3 luzPropria = vec3(0.0); float quinaG = 0.0, poroG = 0.0;
       float longeT() { return smoothstep(6.0, 18.0, length(vViewPosition)); }   // cor do time: discreta de perto, para a skin aparecer, e cheia de longe`)
       .replace('#include <map_fragment>', `
       int zi = int(vZona + 0.5); vec4 pz = pal[zi];
@@ -414,8 +414,17 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
         g += step(16.0, t.y) * step(0.5, fract(t.y * 0.38)) * step(fract(sin(floor(t.y * 0.38) * 17.3 + floor(tempo * 1.5)) * 43.7) * 26.0 - 13.0, -t.x) * 0.7;
         diffuseColor.rgb = vec3(0.01, 0.025, 0.035); luzPropria = pz.rgb * g * 0.85;
       }
+      if (gasto > 0.5 && zi != 5 && zi != 7) {   // armas: quina polida pelo uso, borracha quadriculada e grão fino; tudo some de longe
+        vec3 qG = vMolde * 1000.0; float passoG = length(fwidth(qG)), pertoG = saturate(1.5 - passoG * 1.3);
+        float curvaG = length(fwidth(normalize(vNormal))) / max(passoG * 0.001, 1e-6);
+        poroG = snoise(qG * 0.9) * pertoG; float mancha = snoise(vMolde * 34.0) * 0.5 + 0.5;
+        quinaG = smoothstep(90.0, 330.0, curvaG) * (0.35 + 0.65 * mancha) * saturate(2.2 - passoG);
+        if (zi == 4) { float q = max(sin((qG.y + qG.z) * 2.1), sin((qG.y - qG.z) * 2.1)); diffuseColor.rgb *= 1.0 + 0.3 * q * pertoG; quinaG *= 0.25; }
+        diffuseColor.rgb *= 1.0 + 0.05 * poroG + 0.07 * (mancha - 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.7 + 0.035, quinaG * 0.6);
+      }
       diffuseColor.rgb *= 1.0 - 0.72 * sombraZ;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = ma[zi].x; if (trama > 0.5) roughnessFactor = clamp(roughnessFactor + 0.12 * snoise(vMolde * 420.0), 0.08, 1.0);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(ma[zi].x - quinaG * 0.18 + poroG * 0.07, 0.06, 1.0); if (trama > 0.5) roughnessFactor = clamp(roughnessFactor + 0.12 * snoise(vMolde * 420.0), 0.08, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = ma[zi].y;')
       .replace('#include <opaque_fragment>', `
       outgoingLight += luzPropria;

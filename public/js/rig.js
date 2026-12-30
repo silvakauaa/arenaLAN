@@ -40,7 +40,17 @@ export function createRig(T, geometria, materiais) {
   const act = clip => { const a = mixer.clipAction(clip); a.play(); return a; };
   for (const [n, c] of Object.entries(T.lower)) lower[n] = act(c);
   for (const [n, c] of Object.entries(T.upper)) upper[n] = act(c);
-  return { root, bones, meshes, mixer, lower, upper, gun: null, lowW: { Idle_Loop: 1 } };
+  const rig = { root, bones, meshes, mixer, lower, upper, gun: null, lowW: { Idle_Loop: 1 } };
+  soParado(rig); mixer.update(0);
+  rig.limpo = Object.fromEntries(Object.entries(bones).map(([k, o]) => [k, { q: o.quaternion.clone(), p: o.position.clone() }]));
+  return rig;
+}
+function soParado(rig) { for (const n in rig.lower) { const a = rig.lower[n].reset(); a.enabled = n === 'Idle_Loop'; a.setEffectiveWeight(a.enabled ? 1 : 0); a.play(); } rig.lowW = { Idle_Loop: 1 }; for (const n in rig.upper) rig.upper[n].reset().setEffectiveWeight(1).play(); }
+// Volta à pose dos clipes. O mixer só regrava o osso cujo valor MUDOU no clipe: sem isto, o que o tombo ou as correções de mira
+// deixaram na coluna e no pescoço viraria a nova pose de base, e o soldado ficaria torto depois de renascer ou trocar de arma.
+export function limpaPose(rig) {
+  for (const k in rig.limpo) { rig.bones[k].quaternion.copy(rig.limpo[k].q); rig.bones[k].position.copy(rig.limpo[k].p); }
+  soParado(rig); rig.mixer.update(0); rig.base = null;
 }
 // pesos-alvo suavizados (crossfade contínuo); ações com peso zero ficam desligadas e não custam nada
 export function blend(rig, targets, dt, speed = 8) {
@@ -66,10 +76,7 @@ export function attachGun(rig, modelo) {
 }
 function calibrate(rig) {
   const r = rig.root, b = rig.bones, spine = b.spine_03;
-  for (const n in rig.lower) { const a = rig.lower[n].reset(); a.enabled = n === 'Idle_Loop'; a.setEffectiveWeight(a.enabled ? 1 : 0); a.play(); }
-  rig.lowW = { Idle_Loop: 1 };
-  for (const n in rig.upper) rig.upper[n].reset().setEffectiveWeight(1).play();
-  rig.mixer.update(0);
+  limpaPose(rig);
   r.updateWorldMatrix(true, true);
   const rootQ = wq(r);
   const palm = side => wp(b['hand_' + side]).lerp(wp(b['middle_01_' + side]), 0.7);
@@ -78,6 +85,7 @@ function calibrate(rig) {
   spine.add(rig.gun);
   rig.gun.position.copy(spine.worldToLocal(grip.clone()));
   rig.gun.quaternion.copy(wq(spine).invert().multiply(rootQ));
+  rig.ombro = spine.worldToLocal(wp(b.upperarm_r).lerp(wp(b.upperarm_l), 0.3));
   rig.gunP = rig.gun.position.clone(); rig.gunQ = rig.gun.quaternion.clone();
   const inv = rootQ.clone().invert();
   rig.peitoRel = inv.clone().multiply(wq(spine));   // orientação do peito na pose de mira, em relação ao corpo

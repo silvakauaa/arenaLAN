@@ -3,7 +3,7 @@
 // Ideia central: os clipes dão o desenho da perna; a direção e o tamanho do passo são refeitos por cima (IK), então
 // andar de lado, de costas ou mudar de direção nunca exige trocar de animação nem girar o quadril de repente.
 import * as THREE from 'three';
-import { wp, wq, rotateBoneWorld, handsToGun } from './rig.js';
+import { wp, wq, rotateBoneWorld, handsToGun, limpaPose } from './rig.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
@@ -66,7 +66,7 @@ export function anima(an, rig, root, body, T, st, dt, chaoEm) {
   if (!an.pronto) {
     an.pronto = true; an.ant.set(st.x, st.y, st.z); an.corpo = an.mira = st.yaw; an.pitch = st.pitch || 0; an.ps = st.ps || 0; an.v.set(0, 0, 0); an.vb.set(0, 0, 0); an.noAr = false;
     for (const s of LADOS) an.pes[s] = novoPe();
-    rig.base = null;
+    limpaPose(rig);   // renasceu: nada do tombo pode sobrar
   }
   // velocidade real (do deslocamento) e a suavizada, que comanda a passada: inverter o sentido passa por zero
   const px = st.x - an.ant.x, py = st.y - an.ant.y, pz = st.z - an.ant.z;
@@ -236,30 +236,33 @@ export function anima(an, rig, root, body, T, st, dt, chaoEm) {
   if (reto > 0.02) {
     const gp = an.golpe > 0 ? Math.sin((1 - an.golpe) * Math.PI) : 0, bal = Math.sin((an.fase) * Math.PI * 2) * an.mov * solo;
     const yawP = ang(an.mira - an.corpo) + an.corpo + Math.PI, inc = clamp(sp / 8, 0, 1) * 0.13 * solo * (1 - agach) * Math.max(0, Math.cos(rel)) + agach * 0.12 - an.desl * 0.52;
+    // mira para cima ou para baixo: o peito cede só um pouco; o resto fica com os braços (poseArma) e o pescoço. O tronco não se dobra sobre a arma
+    const peito = peitoDe(an.pitch), olhar = (an.pitch * 0.72 - peito) * reto;
     // arremesso: o tronco abre para a esquerda, armando, e fecha com força na soltura
     const jt = an.joga, arma = jt >= 0 ? suave(clamp((jt - 0.1) / 0.24, 0, 1)) * (1 - suave(clamp((jt - 0.34) / 0.12, 0, 1))) : 0, solta = jt >= 0 ? suave(clamp((jt - 0.34) / 0.14, 0, 1)) * (1 - suave(clamp((jt - 0.55) / 0.35, 0, 1))) : 0;
     _qb.setFromAxisAngle(Y, yawP + arma * 0.55 - solta * 0.5 + bal * (0.05 + 0.07 * an.corre) - gp * 0.35);
-    _q.setFromAxisAngle(X, -an.pitch * 0.82 + inc - arma * 0.16 + solta * 0.3 + gp * 0.35 - an.coice * 0.07); _qb.multiply(_q);
+    _q.setFromAxisAngle(X, -peito + inc - arma * 0.16 + solta * 0.3 + gp * 0.35 - an.coice * 0.07); _qb.multiply(_q);
     _q.setFromAxisAngle(Z, an.lean * -0.32 + bal * 0.03 * (1 + an.corre)); _qb.multiply(_q);
     if (an.dor > 0.01) { _m.set(an.dorDir[2], 0, -an.dorDir[0]); if (_m.lengthSq() > 0.01) { _q.setFromAxisAngle(_m.normalize(), an.dor * 0.34); _qb.premultiply(_q); } }
     // spine_01 e 02 fazem parte do caminho; spine_03 termina exatamente na orientação pedida
     const torce = ang(an.mira - an.corpo - an.quadril);
     rotateBoneWorld(b.spine_01, Y, torce * 0.34); rotateBoneWorld(b.spine_02, Y, torce * 0.33);
-    _lat.set(1, 0, 0).applyAxisAngle(Y, yawP); const dobra = -an.pitch * 0.5 + inc * 0.7; rotateBoneWorld(b.spine_01, _lat, dobra * 0.3); rotateBoneWorld(b.spine_02, _lat, dobra * 0.4);
+    _lat.set(1, 0, 0).applyAxisAngle(Y, yawP); const dobra = -peito * 0.6 + inc * 0.7; rotateBoneWorld(b.spine_01, _lat, dobra * 0.3); rotateBoneWorld(b.spine_02, _lat, dobra * 0.4);
     _qb.multiply(rig.peitoRel);
     if (deitado > 0.01) { _q3.copy(wq(b.spine_03, _qa)); _qb.slerp(_q3, deitado); }
     poeRot(b.spine_03, _qb);
-    if (an.desl > 0.02 || inc > 0.02) rotateBoneWorld(b.neck_01, _lat, -(inc + an.desl * 0.1) * 0.7);   // a cabeça continua olhando para a frente
+    if (an.desl > 0.02 || inc > 0.02 || Math.abs(olhar) > 0.01) { rotateBoneWorld(b.neck_01, _lat, -(inc + an.desl * 0.1) * 0.7 - olhar * 0.45); rotateBoneWorld(b.Head, _lat, -olhar * 0.55); }   // a cabeça continua olhando para a frente
   }
-  poseArma(an, rig, bobina(an, sp));
+  poseArma(an, rig, bobina(an, sp), an.pose ? 0 : (an.pitch * 0.95 - peitoDe(an.pitch)) * reto);
   handsToGun(rig, an);
 }
+const peitoDe = p => p * (p < 0 ? 0.26 : 0.42);   // quanto o peito acompanha a mira
 // gestos de vitrine: a arma descansa e a mão livre faz o resto (rig.js)
 export const GESTOS = new Set(['acena', 'continencia', 'aponta', 'danca']);
 const bobina = (an, sp) => Math.sin(an.fase * Math.PI * 4) * 0.012 * clamp(sp / 6, 0, 1) * an.mov;
 // arma no peito: posição de tiro, atravessada na corrida, saque, recarga e golpe. As mãos vão atrás dela por IK.
-const _ea = new THREE.Euler(0, 0, 0, 'YXZ');
-function poseArma(an, rig, bob) {
+const _ea = new THREE.Euler(0, 0, 0, 'YXZ'), _qo = Q();
+function poseArma(an, rig, bob, sobe = 0) {   // sobe: ângulo da mira que os braços fazem, girando a arma em volta do ombro
   const g = rig.gun; if (!g || !rig.gunP) return;
   const c = suave(clamp(an.corre, 0, 1)), t = an.troca > 0 ? suave(an.troca) : 0, r = an.recDur ? Math.sin(clamp(an.recarga * 1.15, 0, 1) * Math.PI) : 0, rr = suave(clamp(r * 1.6, 0, 1)), gp = an.golpe > 0 ? Math.sin((1 - an.golpe) * Math.PI) : 0, p = rig.pistola || rig.faca ? 0.35 : 1;
   _ea.set(0.52 * c * p + 0.85 * t - 0.28 * rr - an.coice * 0.05 + an.desl * 0.36, 0.75 * c * p + 0.3 * t + 0.18 * rr + gp * 0.55, 0.12 * c * p + 0.45 * rr);
@@ -275,4 +278,9 @@ function poseArma(an, rig, bob) {
   else if (an.pose === 'relaxa' || GESTOS.has(an.pose)) _m.set(rig.pistola ? 0 : 0.06, rig.faca ? -0.1 : rig.pistola ? -0.3 : -0.17, rig.pistola && !rig.faca ? -0.2 : -0.05);
   if (an.pose === 'danca') _m.y += Math.abs(Math.sin(an.t * 5.2)) * 0.08;
   g.position.copy(rig.gunP).add(_m);
+  if (sobe && rig.ombro) {
+    sobe *= 1 - 0.7 * Math.max(c, rr);   // correndo ou recarregando a arma já está em outra posição
+    _qo.copy(rig.gunQ).multiply(_qa.setFromAxisAngle(X, -sobe)).multiply(_q2.copy(rig.gunQ).invert());
+    g.quaternion.premultiply(_qo); g.position.sub(rig.ombro).applyQuaternion(_qo).add(rig.ombro);
+  }
 }

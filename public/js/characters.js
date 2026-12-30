@@ -41,14 +41,14 @@ function corpo(alta, { cab = 'capacete', traje = 'tatico' } = {}) {
 
 // ---------- Rótulo e marcador
 function nameSprite(text, color) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-  const g = c.getContext('2d');
-  g.font = '700 30px Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  g.lineWidth = 7; g.strokeStyle = 'rgba(20,30,45,.7)'; g.strokeText(text, 128, 32);
-  g.fillStyle = hex(color); g.fillText(text, 128, 32);
+  const c = document.createElement('canvas'), g = c.getContext('2d'), fonte = '700 30px Segoe UI, sans-serif';
+  g.font = fonte; const L = Math.max(64, Math.ceil(g.measureText(text).width) + 22); c.width = L; c.height = 64;   // a placa tem a largura do nome: nada sai cortado
+  g.font = fonte; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.lineWidth = 7; g.strokeStyle = 'rgba(20,30,45,.7)'; g.strokeText(text, L / 2, 32);
+  g.fillStyle = hex(color); g.fillText(text, L / 2, 32);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
-  s.scale.set(1.7, 0.425, 1); s.position.y = 2.22;
+  s.scale.set(0.425 * L / 64, 0.425, 1); s.position.y = 2.22;
   return s;
 }
 let markerMat = null;
@@ -106,7 +106,7 @@ export function setGun(m, w) {
   if (m.gunId === w) return;
   if (m.gunId >= 0) { m.an.troca = 1; m.an.recT = m.an.recDur = 0; }   // saque: a arma nova sobe do quadril
   soltaArma(m);
-  const g = montaArma(WEAPONS[w]?.id || 'fuzil', WEAPONS[w]?.id === 'faca' ? m.facaCm : m.camo, WEAPONS[w]?.slot === 0 ? m.at : null, m.faca);
+  const g = montaArma(WEAPONS[w]?.id || 'fuzil', WEAPONS[w]?.id === 'faca' ? m.facaCm : m.camo, WEAPONS[w]?.slot === 0 ? m.at : null, m.faca, !m.alta);
   if (!g.userData.posa) uneArma(g, w + '_' + (WEAPONS[w]?.slot === 0 ? m.at : ''));
   if (g.userData.posa) { g.userData.inclina = [-0.55, -0.35, -0.5, -0.45][g.userData.faca]; g.scale.setScalar(1.3); g.userData.posa(1); m.saque = m.gunId >= 0 ? 0 : 1; }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
@@ -181,7 +181,7 @@ export function animateSoldier(m, st, speed, dt) {
   m.flash = Math.max(0, m.flash - dt * 11); u.clarao.value = Math.max(m.flash * 0.75, m.protegido ? 0.16 + 0.14 * Math.sin(performance.now() * 0.012) : 0);   // protegido ao renascer: pulsa claro, sem mexer no contorno
   if (!st.alive) return cai(m, st, dt);
   if (m.deadT > 0) {   // renasceu: devolve a arma e a pose
-    m.deadT = 0; m.tombo = m.golpe = m.prevPos = null; m.an = novoAnim(); m.an.pose = m.pose; for (const n in rig.lower) rig.lower[n].reset().play(); rig.base = null; soltaArma(m);
+    m.deadT = 0; m.tombo = m.golpe = m.prevPos = null; m.an = novoAnim(); m.an.pose = m.pose; R.limpaPose(rig); soltaArma(m);
     const w = m.gunId; m.gunId = -1; if (w >= 0) setGun(m, w);
     m.label.visible = !!m.ally; if (m.contorno) m.contorno.visible = true; u.aroForca.value = m.ally === null ? 0 : 0.85;
   }

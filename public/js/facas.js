@@ -1,7 +1,8 @@
 // Facas modeladas por código: Piranha, Karambit, Butterfly e Presas Gêmeas (uma em cada mão). Cada uma tem peças móveis e a própria manobra.
 // Referencial da mão: origem na empunhadura, frente -Z, cabo de pé em +Y. O servidor só sabe que é "a faca": o modelo não muda dano nem alcance.
 import * as THREE from 'three';
-import { Peca, almofada, caixa, perfil, torno, tubo } from './forma.js';
+import { Peca, almofada, caixa, perfil, torno } from './forma.js';
+import { cabo } from './pecas.js';
 import { matPintado } from './skins.js';
 import { CAMOS } from '../shared/weapons.js';
 
@@ -46,12 +47,6 @@ function lamina(p, dorso, fio, { n = 60, esp = 0.0032, desb = 0.55, contra = 0, 
     const a = L[k][i], b = L[k + 1][i]; let q = [a, b, esp2(b), esp2(a)], m = cruz(sub(q[1], q[0]), sub(q[2], q[0])); const o = sub(L[k][9], L[k][0]); if ((m[1] * o[1] + m[2] * o[2]) * sent < 0) { q = q.reverse(); m = m.map(x => -x); } poe(z, q, [m, m, m, m]);
   }
   for (const z in faixas) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(faixas[z].p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(faixas[z].n, 3)); p.add(g, +z); }
-}
-// Cabo torneado por seções: linhas = [altura, atrás, frente, meia largura]. onda(y): relevo somado ao contorno (anéis, ranhuras). ex: quanto a seção é quadrada
-function cabo(p, linhas, zona, { n = 40, onda = null, ex = 2.7, seg = 16 } = {}) {
-  const c = [0, 1, 2, 3].map(i => new THREE.CatmullRomCurve3(linhas.map(l => new THREE.Vector3(l[i], 0, 0)))), an = [];
-  for (let k = 0; k <= n; k++) { const [y, a, b, w] = c.map(q => q.getPoint(k / n).x), r = onda ? onda(y) : 0; an.push({ c: [0, y, -(a + b) / 2], rx: w + r, rz: (b - a) / 2 + r, ex, u: [1, 0, 0], w: [0, 0, 1] }); }
-  p.add(tubo(an, seg), zona);
 }
 // espiga: a chapa de aço que atravessa o cabo e aparece na emenda das duas talas
 const espiga = (p, linhas, sobra = 0.0011, larg = 0.0052) => p.add(perfil([...curva(linhas.map(l => [l[1] - sobra, l[0]]), 20), ...curva([...linhas].reverse().map(l => [l[2] + sobra, l[0]]), 20)], larg, 0.0007), 3);
