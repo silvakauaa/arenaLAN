@@ -46,7 +46,7 @@ on('end', m => depoisDoLento(m, () => {
 }));
 on('mapready', () => { muda(''); desmontaPodio(); });
 on('reconnecting', () => { muda(''); desmontaPodio(); });
-on('disconnect', () => { muda(''); desmontaPodio(); });
+on('saiu', () => { muda(''); desmontaPodio(); });
 export function updateFinal() { if ((fase === 'podio' || fase === 'novo') && !menuOpen() && G.nowS >= ate) avanca(); }
 addEventListener('keydown', e => {
   if (!fase || G.typing || menuOpen() || e.repeat) return;

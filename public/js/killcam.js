@@ -12,7 +12,7 @@ let data = null, startAt = 0, temps = new Map(), shotIdx = 0;
 const LEN = 3.5;
 on('kc', m => { data = m; startAt = G.nowS + 0.7; shotIdx = 0; });
 on('sp', stop);
-on('mapready', stop);
+on('mapready', stop); on('saiu', stop);
 addEventListener('keydown', e => { if (G.killcam && e.code === 'Space') stop(); });
 
 function stop() {

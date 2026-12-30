@@ -30,6 +30,7 @@ export const killIconId = (w, W, f = 0) => (W[w]?.melee ? knifeId(f) : w === 100
 // Símbolos de traço único (24 x 24)
 const LINE = {
   cadeado: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  lapis: '<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM14 6.5l3.5 3.5"/>',
   certo: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   mais: '<path d="M12 5v14M5 12h14"/>', menos: '<path d="M5 12h14"/>',
   duelo: '<path d="M4 4l12 12M20 4L8 16M13.500 18.500l5-5M5.500 13.500l5 5M17 17l3 3M7 17l-3 3"/>',

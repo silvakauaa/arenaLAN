@@ -49,7 +49,7 @@ function ponte(c) {
   dc.onmessage = e => {
     if (e.data === FECHA) return fecha();
     if (e.data !== ABRE) { if (c.ws?.readyState === 1) c.ws.send(e.data); return; }
-    fecha(); const ws = c.ws = new WebSocket(`ws://${location.host}`);
+    fecha(); const ws = c.ws = new WebSocket(`ws://${location.host}/amigo`);
     ws.onopen = () => { if (c.ws === ws && dc.readyState === 'open') dc.send(ABERTO); };
     ws.onmessage = m => { if (c.ws === ws && dc.readyState === 'open' && dc.bufferedAmount < 262144) dc.send(m.data); };
     ws.onclose = () => { if (c.ws === ws) { c.ws = null; if (dc.readyState === 'open') dc.send(FECHA); } };

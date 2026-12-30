@@ -180,6 +180,12 @@ const doTunel = req => !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray
 const PONTES = /\.(trycloudflare\.com|pinggy\.(net|link|io|online)|pinggy-free\.link)(:\d+)?$/i;
 const deFora = req => doTunel(req) || PONTES.test(String(req.headers.host || '')) || PONTES.test(String(req.headers['x-forwarded-host'] || ''));
 const ehLocal = req => !deFora(req) && /^(::1|(::ffff:)?127\.\d+\.\d+\.\d+)$/.test(req.socket.remoteAddress || '') && /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host || '');
+// conexão da página de quem abriu o jogo. A ponte do convite direto usa /amigo: é a página dele, mas quem joga é o amigo.
+// Outro site aberto no navegador também alcança o localhost, por isso a origem precisa ser o próprio jogo.
+function donoAqui(req) {
+  if (!ehLocal(req) || req.url !== '/') return false;
+  try { return !req.headers.origin || new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
+}
 const net = { estado: 'desligado', url: '', via: '', erro: '', pct: 0 }, pontes = new Map(); let vezNet = 0;   // pontes: nome -> { t: processo, url }
 const CF_DIR = path.join(process.env.LOCALAPPDATA || process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'ArenaLAN'), CF_BASE = 'https://github.com/cloudflare/cloudflared/releases/latest/download/';
 function apiInternet(req, res) {
@@ -196,7 +202,7 @@ function desligaNet() { vezNet++; for (const p of pontes.values()) try { p.t.kil
 const recados = [];   // { de, c, nome }: c vazio = "quer ligar direto"; senão, a resposta ao convite
 function recebeRecado(me, conn, m) {
   if (!conn.fora || typeof m.c !== 'string' || m.c.length > 7000 || (m.c && !m.c.startsWith('ARENAR.')) || (conn.recados = (conn.recados || 0) + 1) > 6) return;
-  if (recados.length < 60) recados.push({ de: me.id, c: m.c, nome: me.name });
+  if (recados.length < 60) recados.push({ de: me.id, c: m.c, nome: me.p?.name || me.nome });
 }
 function apiPonte(req, res) {
   const responde = (c, o) => { res.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
@@ -204,7 +210,7 @@ function apiPonte(req, res) {
   if (req.method !== 'POST') return responde(200, recados.splice(0));
   let txt = ''; req.setEncoding('utf8');
   req.on('data', d => { txt += d; if (txt.length > 8000) req.destroy(); });
-  req.on('end', () => { try { const m = JSON.parse(txt), p = players.get(m.para); if (p?.conn && typeof m.c === 'string') p.conn.send({ t: 'dir', c: m.c }); responde(200, []); } catch { responde(400, []); } });
+  req.on('end', () => { try { const m = JSON.parse(txt), M = [...membros.values()].find(x => x.id === m.para); if (M && typeof m.c === 'string') M.send({ t: 'dir', c: m.c }); responde(200, []); } catch { responde(400, []); } });
 }
 const roda = (cmd, a, o = {}) => new Promise((ok, nao) => execFile(cmd, a, { windowsHide: true, timeout: 60000, ...o }, (e, out) => (e ? nao(e) : ok(String(out)))));
 async function assinado(arq) {   // Windows: só executa se a assinatura digital for válida e da própria Cloudflare
@@ -464,14 +470,39 @@ function contaInfectados() {
   if (state === 'play' && players.size > 1 && teamScore[1] === 0 && now() - inicioPartida > 3) endMatch();
 }
 // Lobby da sala: quem está, time escolhido e quem marcou "pronto". Com 2+ pessoas e todas prontas, começa uma partida nova.
-const lobby = () => ({ l: [...players.values()].filter(p => !p.bot).map(p => [p.id, p.name, p.querTime || 0, p.pronto ? 1 : 0, p.team, p.lo.cd, p.lo.tt, p.lo.sk, p.lo.cm, p.lo.p]) });
+// Quem está conectado fica em "membros", jogando ou só no menu. O dono é quem abriu o jogo neste PC: a sala segue as escolhas dele
+// (partida, começo e fim). Sem dono conectado, cada um joga quando quiser, como antes.
+const membros = new Map();   // conexão -> { id, nome, lo, time, pronto, dono, p: jogador ou null, send, sai }
+let salaDono = null;         // { map, mode, bots, dur } escolhidos por ele no menu
+const donoDaSala = () => { for (const M of membros.values()) if (M.dono) return M; return null; };
+const idDe = M => M.p?.id ?? M.id;
+const partidaAgora = () => ({ map: WORLD.id, mode, bots: nivel, dur: curta ? 'curta' : 'normal' });
+function lobby() {
+  const D = donoDaSala(), linha = M => { const p = M.p, lo = p ? p.lo : M.lo; return [idDe(M), p ? p.name : M.nome, (p ? p.querTime : M.time) || 0, (p ? p.pronto : M.pronto) ? 1 : 0, p ? p.team : 0, lo.cd, lo.tt, lo.sk, lo.cm, lo.p, p ? 1 : 0, M === D ? 1 : 0]; };
+  return { l: [...membros.values()].sort((a, b) => (b === D) - (a === D)).map(linha), dono: D ? idDe(D) : 0, sala: D ? (D.p ? partidaAgora() : salaDono) : null, jogando: humanos() };
+}
+function avisaLobby() { const L = lobby(); for (const M of membros.values()) M.send({ t: 'lob', ...L, eu: idDe(M) }); }
+// recado curto: no menu vira um aviso, na partida sai no registro de mensagens
+function avisaTodos(m, menos) { for (const M of membros.values()) if (M !== menos) M.send(M.p ? { t: 'msg', m } : { t: 'av', m }); }
+function leSala(m) {
+  const s = m && typeof m === 'object' ? m : {}, a = salaDono || partidaAgora();
+  return { map: fixo('mapa') ? WORLD.id : MAP_LIST.some(x => x.id === s.map) ? s.map : a.map, mode: fixo('modo') ? mode : Object.hasOwn(MODES, s.mode) ? s.mode : a.mode,
+           bots: Object.hasOwn(BOT_LEVELS, s.bots) ? s.bots : a.bots, dur: s.dur === 'curta' || s.dur === 'normal' ? s.dur : a.dur };
+}
+// o dono encerrou: a partida acaba para todos e a turma volta junta para o lobby
+function encerraPartida(D) {
+  if (state === 'play' && now() - inicioPartida > 60) escreveRelatorio();
+  const nome = D.p?.name || D.nome; console.log(`[partida] ${nome} encerrou`);
+  for (const M of [...membros.values()]) if (M.p) M.sai(M === D ? '' : `${nome} encerrou a partida`);
+  avisaLobby();
+}
 function confereProntos() {
   const h = [...players.values()].filter(p => !p.bot);
   if (h.length < 2 || !h.every(p => p.pronto)) return;
   for (const p of h) p.pronto = false;
   broadcast({ t: 'msg', m: 'Todo mundo pronto: nova partida!' });
   startMatch(false, pedido || { mode, map: WORLD.id });
-  broadcast({ t: 'lob', ...lobby() });
+  avisaLobby();
 }
 // Infectado sem zumbi (começo da partida ou o último zumbi saiu): 5 s depois sorteia o paciente zero, que renasce já de faca
 function pacienteZero(t) {
@@ -1374,16 +1405,17 @@ const humanos = () => [...players.values()].filter(p => !p.bot).length;
 // partida curta: ~55% do tempo e 60% do limite de abates (a Corrida Armada continua com todas as armas)
 let curta = false;
 const limiteAtual = () => (curta && mode !== 'gg' ? Math.max(5, Math.round(MODES[mode].limit * 0.6)) : MODES[mode].limit);
-function escolhePartida(p, m) {
+function escolhePartida(p, m, manda = false) {   // manda: é o dono da sala, a troca vale na hora para todos
   if (!m || typeof m !== 'object') return;
-  if (m.dur === 'curta' || m.dur === 'normal') { const c = m.dur === 'curta'; if (c !== curta && humanos() <= 1 && state === 'play') { curta = c; broadcast(welcomeInfo()); matchEnd = inicioPartida + matchTime(mode) * (curta ? 0.55 : 1); } else curta = c; }
+  if (m.dur === 'curta' || m.dur === 'normal') { const c = m.dur === 'curta'; if (c !== curta && (manda || humanos() <= 1) && state === 'play') { curta = c; broadcast(welcomeInfo()); matchEnd = inicioPartida + matchTime(mode) * (curta ? 0.55 : 1); } else curta = c; }
   const e = { mode: Object.hasOwn(MODES, m.mode) ? m.mode : mode, map: MAP_LIST.some(x => x.id === m.map) ? m.map : WORLD.id };
-  const so = humanos() <= 1;
+  const so = manda || humanos() <= 1;
   if (so && Object.hasOwn(BOT_LEVELS, m.bots)) { nivel = m.bots; BL = BOT_LEVELS[nivel]; }
   if (e.mode === mode && e.map === WORLD.id) return;
   if (!so) { pedido = e; broadcast({ t: 'msg', m: `${p.name} pediu ${MODES[e.mode].name} em ${mapName(e.map)} na próxima` }); return; }
   if (now() - trocaEm < 1) { pedido = e; return; }   // cliques seguidos: vale para a próxima, sem refazer o mapa sem parar
   trocaEm = now();
+  if (manda && humanos() > 1) broadcast({ t: 'msg', m: `${p.name} trocou a partida: ${MODES[e.mode].name} em ${mapName(e.map)}` });
   startMatch(false, e);
 }
 function voteCounts() {
@@ -1391,11 +1423,11 @@ function voteCounts() {
   for (const [id, i] of vote.by) if (players.has(id)) n[i]++;
   return n;
 }
-function voteOrder() { const n = voteCounts(); return vote.opts.map((o, i) => [o, n[i]]).sort((a, b) => b[1] - a[1]).map(x => x[0]); }
+function voteOrder() { const n = voteCounts(), D = donoDaSala(), dele = D?.p ? vote.by.get(D.p.id) : undefined; if (dele !== undefined) n[dele] += 99; return vote.opts.map((o, i) => [o, n[i]]).sort((a, b) => b[1] - a[1]).map(x => x[0]); }
 function voteResult() {
   if (!vote) return null;
-  const n = voteCounts();
-  return vote.opts[n.indexOf(Math.max(...n))];
+  const n = voteCounts(), D = donoDaSala(), dele = D?.p ? vote.by.get(D.p.id) : undefined;
+  return vote.opts[dele ?? n.indexOf(Math.max(...n))];   // o voto do dono decide; sem ele, a maioria
 }
 function onVote(p, i) {
   if (state !== 'end' || !vote || !Number.isInteger(i) || !vote.opts[i]) return;
@@ -1470,17 +1502,37 @@ function handleConn(rawConn) {
     closed: () => rawConn.closed(),
     send: o => { const s = typeof o === 'string' ? o : JSON.stringify(o); setTimeout(() => rawConn.send(s), LAG_MS); },
   } : rawConn;
-  let me = null; setTimeout(() => { if (!me && rawConn.open) { try { rawConn.s?.destroy(); } catch { /* */ } } }, 20000).unref();   // conectou e não entrou: libera a vaga
+  let me = null, M = null; setTimeout(() => { if (!M && rawConn.open) { try { rawConn.s?.destroy(); } catch { /* */ } } }, 20000).unref();   // conectou e não entrou: libera a vaga
+  const novoMembro = m => {
+    M = { id: nextId++, nome: cleanName(m.name, 16) || 'Jogador', lo: sanitizeLoadout(m.lo), time: [1, 2].includes(m.time) ? m.time : 0, pronto: 0, dono: !!m.dono && !!rawConn.local, p: null, trocouNome: 0, send: o => conn.send(o),
+      // volta para o lobby sem desligar: o placar desta partida fica para trás
+      sai: motivo => { if (!me) return; const q = me; me = M.p = null; M.nome = q.name; M.lo = q.nextLo || q.lo; M.time = q.querTime || 0; M.pronto = 0; tiraJogador(q); conn.send({ t: 'sai', m: motivo || '' }); } };
+    membros.set(rawConn, M);
+    if (M.dono && donoDaSala() === M) salaDono = leSala(m.sala);
+  };
   const onmsg = m => {
     if (!m || typeof m.t !== 'string') return;
     if (m.t === 'pi') { conn.longe = Math.max(0, Math.min(999, m.p | 0)); conn.send({ t: 'po', c: m.c }); return; }
+    if ((m.t === 'join' || m.t === 'lobby') && !me && m.v !== PROTO) { conn.send({ t: 'err', m: 'Versão do jogo diferente da do servidor. Recarregue a página (Ctrl+F5).' }); return; }
+    if (m.t === 'lobby' && !M) {
+      novoMembro(m); conn.send({ t: 'lb', id: M.id });
+      avisaLobby();
+      if (!m.volta) { console.log(`[lobby] ${M.nome} chegou`); avisaTodos(`${M.nome} entrou no lobby`, M); }
+      return;
+    }
     if (m.t === 'join' && !me) {
-      if (m.v !== PROTO) { conn.send({ t: 'err', m: 'Versão do jogo diferente da do servidor. Recarregue a página (Ctrl+F5).' }); return; }
+      if (!M) novoMembro(m);
+      const D = donoDaSala(), sozinho = !humanos();
+      // com o dono no menu, quem começa é ele: o pedido do convidado vale como "pronto"
+      if (D && D !== M && !D.p && sozinho && !m.tk) { M.pronto = 1; conn.send({ t: 'espera' }); avisaLobby(); return; }
       const name = cleanName(m.name, 16) || 'Jogador';
       const color = Math.abs(m.color | 0) % PLAYER_COLORS.length;
-      if (!humanos() && m.sala && !m.tk) escolhePartida({ name }, { mode: fixo('modo') ? null : m.sala.mode, map: fixo('mapa') ? null : m.sala.map, bots: m.sala.bots, dur: m.sala.dur });   // primeiro a chegar já entra na partida que escolheu
+      if (D && sozinho && !m.tk) {   // partida nova, nunca o resto da que os bots estavam jogando
+        if (D === M && m.sala) salaDono = leSala(m.sala);
+        const e = D === M && salaDono || partidaAgora(); nivel = e.bots; BL = BOT_LEVELS[nivel]; curta = e.dur === 'curta'; startMatch(false, { mode: e.mode, map: e.map });
+      } else if (sozinho && m.sala && !m.tk) escolhePartida({ name }, { mode: fixo('modo') ? null : m.sala.mode, map: fixo('mapa') ? null : m.sala.map, bots: m.sala.bots, dur: m.sala.dur });   // primeiro a chegar já entra na partida que escolheu
       me = newPlayer(name, color, conn, false, m.lo);
-      me.querTime = [1, 2].includes(m.time) ? m.time : 0;
+      me.querTime = [1, 2].includes(m.time) ? m.time : 0; M.p = me; M.nome = name; M.pronto = 0;
       const back = reclaim(m.tk);
       if (back && MODES[mode].teams && back.team) me.team = back.team; else assignTeam(me);
       if (!back && mode === 'gg' && players.size > 1) me.step = Math.min(...[...players.values()].filter(p => p !== me).map(p => p.step));   // quem chega depois parte do último colocado
@@ -1488,12 +1540,28 @@ function handleConn(rawConn) {
       me.token = crypto.randomBytes(12).toString('hex');
       conn.send({ ...welcomeInfo(), t: 'w', id: me.id, team: me.team, tk: me.token, back: back ? 1 : 0 });
       for (const s of me.avail) conn.send({ t: 'stk', i: s, on: 1 });
-      broadcast({ t: 'lob', ...lobby() });
+      avisaLobby();
       broadcast({ t: 'msg', m: back ? `${name} reconectou` : `${name} entrou na partida` });
       console.log(`[+] ${name} entrou (${players.size} na sala)`);
+      if (D === M && sozinho) for (const N of membros.values()) if (!N.p) N.send({ t: 'vem', m: `${name} começou a partida` });   // a turma do lobby entra junto
       return;
     }
-    if (!me) return;
+    if (!M) return;
+    if (m.t === 'dir') return recebeRecado(M, rawConn, m);
+    if (m.t === 'nome') {
+      const novo = cleanName(m.m, 16), velho = me ? me.name : M.nome; if (!novo || novo === velho || now() - M.trocouNome < 0.5) return;
+      M.trocouNome = now(); M.nome = novo; if (me) me.name = novo; avisaLobby(); avisaTodos(`${velho} agora é ${novo}`, M); return;
+    }
+    if (m.t === 'sala' && donoDaSala()) {
+      if (donoDaSala() !== M) return conn.send({ t: me ? 'msg' : 'av', m: 'Só quem abriu a sala escolhe a partida' });
+      salaDono = leSala(m); if (me) escolhePartida(me, { ...salaDono }, true); avisaLobby(); return;
+    }
+    if (!me) {   // no menu
+      if (m.t === 'time') M.time = [1, 2].includes(m.v) ? m.v : 0; else if (m.t === 'pronto') M.pronto = m.v ? 1 : 0; else if (m.t === 'lo') M.lo = sanitizeLoadout(m.lo); else return;
+      avisaLobby(); return;
+    }
+    if (m.t === 'encerra' && donoDaSala() === M) return encerraPartida(M);
+    if (m.t === 'encerra' || m.t === 'sai') { const nome = me.name; M.sai(); broadcast({ t: 'msg', m: `${nome} voltou para o lobby` }); avisaLobby(); return; }
     switch (m.t) {
       case 'st': {
         if (!me.alive) return;
@@ -1514,9 +1582,8 @@ function handleConn(rawConn) {
       case 'rc': onReloadCancel(me, m); break;
       case 'ml': onMelee(me, m); break;
       case 'vt': onVote(me, m.i); break;
-      case 'dir': recebeRecado(me, rawConn, m); break;
-      case 'time': me.querTime = [1, 2].includes(m.v) ? m.v : 0; if (!me.alive && escolhaTime(me)) me.team = escolhaTime(me); broadcast({ t: 'lob', ...lobby() }); break;
-      case 'pronto': me.pronto = !!m.v; broadcast({ t: 'lob', ...lobby() }); confereProntos(); break;
+      case 'time': me.querTime = [1, 2].includes(m.v) ? m.v : 0; if (!me.alive && escolhaTime(me)) me.team = escolhaTime(me); avisaLobby(); break;
+      case 'pronto': me.pronto = !!m.v; avisaLobby(); confereProntos(); break;
       case 'sala': escolhePartida(me, m); break;
       case 'gr': onGrenade(me, m); break;
       case 'gp': if (me.alive && me.nadeCount > 0 && now() - (me.armouEm || 0) > 0.4) { me.armouEm = now(); broadcast({ t: 'np', i: me.id }, me); } break;   // armou o braço: só animação
@@ -1526,7 +1593,7 @@ function handleConn(rawConn) {
         me.nextLo = sanitizeLoadout(m.lo); if (!me.alive) { me.lo = me.nextLo; me.nextLo = null; }
         const muda = me.lo.cd !== me.nextLo?.cd || me.lo.tt !== me.nextLo?.tt;   // cartão e título valem já, para o lobby
         if (me.nextLo) { me.lo.cd = me.nextLo.cd; me.lo.tt = me.nextLo.tt; me.lo.sp = me.nextLo.sp; }
-        if (muda || !me.alive) broadcast({ t: 'lob', ...lobby() });
+        if (muda || !me.alive) avisaLobby();
         break;
       }
       case 'spr': {   // spray: um por vez, de perto, com intervalo
@@ -1549,15 +1616,23 @@ function handleConn(rawConn) {
   };
   rawConn.onmsg = LAG_MS ? m => setTimeout(() => onmsg(m), LAG_MS) : onmsg;
   rawConn.onclose = () => {
-    if (!me) return;
-    players.delete(me.id);
-    limbo.set(me.token, { k: me.k, d: me.d, score: me.score, step: me.step, team: me.team, avail: [...me.avail], recon: me.recon | 0, until: now() + REJOIN_S });
-    if (state === 'play') relato.quedas.push({ nome: me.name, aos_s: Math.round(now() - inicioPartida) });
-    for (const p of players.values()) { if (p.target === me) p.target = null; if (p.lastHurtBy === me) p.lastHurtBy = null; }
-    broadcast({ t: 'msg', m: `${me.name} saiu` });
-    console.log(`[-] ${me.name} saiu (${players.size} na sala)`);
-    rebalanceBots(); contaInfectados(); confereProntos();
+    if (!M) return;
+    const eraDono = donoDaSala() === M; membros.delete(rawConn);
+    if (me) {
+      limbo.set(me.token, { k: me.k, d: me.d, score: me.score, step: me.step, team: me.team, avail: [...me.avail], recon: me.recon | 0, until: now() + REJOIN_S });
+      if (state === 'play') relato.quedas.push({ nome: me.name, aos_s: Math.round(now() - inicioPartida) });
+      broadcast({ t: 'msg', m: `${me.name} saiu` }, me);
+      tiraJogador(me); me = null;
+    } else if (![...membros.values()].some(x => (x.p?.name || x.nome) === M.nome)) { const nome = M.nome; setTimeout(() => { if (![...membros.values()].some(x => (x.p?.name || x.nome) === nome)) { console.log(`[lobby] ${nome} saiu`); avisaTodos(`${nome} saiu do lobby`); } }, 6000).unref(); }   // quem só trocou de conexão volta antes disso
+    if (eraDono && donoDaSala()) salaDono = leSala(null);
+    avisaLobby();
   };
+}
+function tiraJogador(q) {
+  players.delete(q.id);
+  for (const p of players.values()) { if (p.target === q) p.target = null; if (p.lastHurtBy === q) p.lastHurtBy = null; }
+  console.log(`[-] ${q.name} saiu (${players.size} na sala)`);
+  rebalanceBots(); contaInfectados(); confereProntos();
 }
 // Devolve o placar de quem caiu. Se a conexão antiga ainda parece viva, encerra-a antes (o cliente percebeu a queda primeiro).
 function reclaim(token) {
@@ -1633,7 +1708,7 @@ server.on('upgrade', (req, socket) => {
   const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
                `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  const c = new Conn(socket); c.fora = deFora(req);
+  const c = new Conn(socket); c.fora = deFora(req); c.local = donoAqui(req);
   conns.add(c);
   handleConn(c);
 });

@@ -17,6 +17,8 @@ export const G = {
   myId: 0, joined: false, locked: false, team: 0, mode: 'tdm', modeName: '', teams: true, lim: 75, mapId: '',
   matchState: 'play', timeLeft: 0, teamScore: [0, 0, 0], flags: [], tags: [], reveals: [], smokes: [], roster: [],
   endInfo: null, ping: 0,
+  // lobby: linhas [id, nome, time, pronto, equipe, cartão, título, skin, pintura, arma, jogando, dono]; quem sou eu, quem é o dono e a partida dele
+  lobby: [], lobbyEu: 0, lobbyDono: 0, lobbySala: null, lobbyJogando: 0,
   // tempo
   nowS: 0, dt: 0,
   // jogador local

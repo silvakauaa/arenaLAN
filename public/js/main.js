@@ -10,7 +10,7 @@ import { preparaShaders } from './aquece.js';
 import { preparaCamadas } from './cenario.js';
 import * as FX from './fx.js';
 import * as AU from './audio.js';
-import { connect, disconnect } from './net.js';
+import { connect, connected, disconnect, entraLobby, send } from './net.js';
 import { prendePonteiro } from './mouse.js';
 import { updatePlayers } from './players.js';
 import './vote.js';
@@ -61,10 +61,25 @@ iniciaToque({ abreMenu: () => { G.locked = false; showMenu(true); } });
 
 on('play', () => {
   AU.initAudio();
-  if (!G.joined) { $('err').textContent = ''; connect(S.name || 'Soldado', S.color, currentLoadout(), S.sala, S.time | 0); }
+  if (!G.joined) { $('err').textContent = ''; connect(); }
   hideMenu(); lock();
 });
-on('leave', () => { if (amigosDiretos().length && !confirm(`${amigosDiretos().join(', ')} está jogando por conexão direta e vai cair se você sair. Sair mesmo assim?`)) return; disconnect(); setTimeout(() => location.reload(), 100); });
+// Sair volta para o lobby sem recarregar a página. Se quem sai é o dono da sala, a partida acaba para todos.
+on('leave', () => {
+  if (!G.joined || !connected()) { disconnect(); voltaAoMenu(); entraLobby(); return; }
+  send({ t: G.lobbyDono === G.myId ? 'encerra' : 'sai' });
+});
+on('sai', () => voltaAoMenu());
+on('espera', () => voltaAoMenu());
+on('vem', () => { if (!G.joined) emit('play'); });   // o dono começou: a turma do lobby entra junto
+function voltaAoMenu() {
+  $('reconn').classList.add('hide');
+  G.joined = false; G.me.alive = false; G.endInfo = null; G.roster = [];
+  document.exitPointerLock?.(); if (ehToque) G.locked = false;
+  for (const id of ['hud', 'death', 'board']) $(id).classList.add('hide');
+  emit('saiu');
+  showMenu(false);
+}
 on('w', m => {
   $('reconn').classList.add('hide');
   G.joined = true;
@@ -90,14 +105,11 @@ on('reconnecting', m => {
 });
 $('reconnQuit').onclick = () => emit('leave');
 on('disconnect', ({ was }) => {
-  $('reconn').classList.add('hide');
-  G.joined = false; G.me.alive = false;
-  document.exitPointerLock?.();
-  $('hud').classList.add('hide');
-  if (was && !$('err').textContent) $('err').textContent = 'O servidor não respondeu. Confira se a janela dele continua aberta e clique em JOGAR.';
-  showMenu(false);
+  if (!was) return;   // estava só no menu: ele cuida disso
+  if (!$('err').textContent) $('err').textContent = 'O servidor não respondeu. Confira se a janela dele continua aberta e clique em JOGAR.';
+  voltaAoMenu();
 });
-renderer.domElement.addEventListener('click', () => { if (G.joined && !G.locked && !menuOpen()) lock(); });
+renderer.domElement.addEventListener('click', () => { if (G.joined && !G.locked && !menuOpen()) { AU.initAudio(); lock(); } });
 document.addEventListener('pointerlockchange', () => {
   G.locked = !!document.pointerLockElement || G.test;
   if (!G.locked && G.joined && !G.typing) showMenu(true);
@@ -175,6 +187,8 @@ function frame() {
   }
   scene.userData.camPos = camera.position;
   FX.update(dt * escalaTempo()); updateSprays();
+  // entrou puxado pelo dono: o navegador só prende o mouse depois de um clique
+  $('clica').classList.toggle('hide', !(G.joined && !G.locked && !menuOpen() && !G.typing && !cenaFinal()));
   passoRetratos(); updateHud(dt); updateFinal();
   AU.setListener(camera);
   if (menuOpen()) renderVitrine(dt); else if (cenaFinal()) renderVitrine(dt, cenaFinal() !== 'novo'); else render(dt, G.nowS);   // menu e fim de partida: só a vitrine é desenhada

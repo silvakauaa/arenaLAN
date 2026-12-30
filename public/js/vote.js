@@ -23,7 +23,7 @@ function close() { opts = null; mine = -1; counts = []; render(); }
 on('end', m => { opts = m.vote || null; mine = -1; counts = []; depoisDoLento(m, render); });
 on('vts', m => { counts = m.n; render(); });
 on('mapready', close);
-on('reconnecting', close);
+on('reconnecting', close); on('saiu', close);
 addEventListener('keydown', e => {
   if (!opts || G.typing || !G.joined) return;
   const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);

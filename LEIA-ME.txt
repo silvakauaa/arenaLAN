@@ -22,6 +22,10 @@ AMIGOS PELA INTERNET (fora da sua rede, sem VPN e sem mexer no roteador)
      vez aparece uma tela de aviso do Pinggy: ele clica em "Enter site".
   3. Deixe o jogo e a página abertos. O link grátis dura 60 minutos; depois disso
      o jogo cria outro sozinho e você manda o novo para quem cair.
+  Quem abre o link já aparece no lobby. A sala segue quem abriu o jogo: ele escolhe
+  mapa e modo, clica em JOGAR e todos entram juntos; se ele encerra, todos voltam
+  para o lobby. O convidado pode avisar que está PRONTO ou sair sozinho.
+  Para mudar de nome, clique no lápis do seu cartão no Esquadrão (ou em Ajustes).
   O ping começa alto (por volta de 200 ms) e cai quando os dois PCs conseguem se
   ligar direto: o jogo tenta isso sozinho. Mande o link só para quem vai jogar:
   ele mostra o endereço de internet de quem hospeda.

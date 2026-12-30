@@ -65,11 +65,11 @@ export function setPlate(name, lvl) {
 // ---------- Esquadrão: quem está na sala aparece atrás do jogador; sozinho, dois da Linha da Casa fazem companhia
 const VAGAS = [{ x: -1.45, z: -1.35, yaw: 0.34 }, { x: 1.4, z: -1.45, yaw: -0.4 }, { x: -2.75, z: -2.0, yaw: 0.5 }], turma = { chave: '', gente: [] };
 function esquadrao(meu) {
-  const l = (G.lobby || []).filter(p => p[0] !== G.myId).slice(0, 3).map(p => ({ sk: p[7] | 0, cm: p[8] | 0, w: p[9] | 0, nome: p[1] }));
+  const l = (G.lobby || []).filter(p => p[0] !== G.lobbyEu).slice(0, 3).map(p => ({ sk: p[7] | 0, cm: p[8] | 0, w: p[9] | 0, nome: p[1] }));
   if (!l.length) { const casa = SKINS.map((s, i) => (s.casa && i !== meu && s.casa !== SKINS[meu]?.casa ? i : -1)).filter(i => i >= 0); for (const k of [2, 7]) l.push({ sk: casa[(meu + k) % casa.length], cm: k === 2 ? 21 : 17, w: k === 2 ? 1 : 4 }); }
   const chave = JSON.stringify(l); if (chave === turma.chave) return; turma.chave = chave;
   for (const p of turma.gente) { CH.removeSoldier(p.m); vitrine.remove(p.m.root); }
-  turma.gente = l.map((p, i) => { const v = VAGAS[i], m = CH.makeSoldier('', 0, 0, null, p.sk, p.cm); m.label.visible = false; vitrine.add(m.root); CH.setGun(m, p.w); CH.poseia(m, 'relaxa'); return { m, st: { x: v.x, y: 0, z: v.z, yaw: Math.PI + v.yaw, pitch: 0, ps: 0, lean: 0, alive: true } }; });
+  turma.gente = l.map((p, i) => { const v = VAGAS[i], m = CH.makeSoldier(p.nome || '', -1, 0, null, p.sk, p.cm); m.label.visible = false; vitrine.add(m.root); CH.setGun(m, p.w); CH.poseia(m, 'relaxa'); return { m, nome: p.nome, st: { x: v.x, y: 0, z: v.z, yaw: Math.PI + v.yaw, pitch: 0, ps: 0, lean: 0, alive: true } }; });
 }
 const corViva = new THREE.Color(0xff9a3c), _hsl = {};
 function corDaSkin(sk) { const s = SKINS[sk] || SKINS[0]; corViva.set(s.tinta ? s.tinta[5] : s.cols?.[1] ?? s.main); corViva.getHSL(_hsl); corViva.setHSL(_hsl.h, Math.max(0.55, _hsl.s), clamp(_hsl.l, 0.42, 0.6)); }
@@ -176,7 +176,7 @@ export function renderVitrine(dt, noPodio = false) {
   for (const k in view) view[k] = damp(view[k], alvo[k], noPodio ? 2.6 : 7, dt);
   if (!held) { yaw += spin; spin *= Math.exp(-5 * dt); if (idle > 2.5) yaw = damp(yaw, goal.yaw + Math.round((yaw - goal.yaw) / 6.2832) * 6.2832 + (calm.matches ? 0 : Math.sin(time * 0.35) * 0.14), 2.5, dt); }
   const junto = !noPodio && goal === VIEWS.jogar && !!sold && preset().particles > 0.5; if (junto && (!turma.gente.length || (time | 0) !== turma.seg)) { turma.seg = time | 0; esquadrao(+look.split('|')[0]); }
-  for (const p of turma.gente) { p.m.root.visible = junto; if (junto) anima(p.m, p.st, dt); if (!junto) p.m.root.visible = false; }
+  for (const p of turma.gente) { p.m.root.visible = junto; if (junto) { anima(p.m, p.st, dt); const e = p.m.label; e.visible = !!p.nome; if (!e.userData.menor) { e.userData.menor = true; e.scale.multiplyScalar(0.62); } e.position.y = 1.86; } if (!junto) p.m.root.visible = false; }
   if (noPodio) {
     if (sold) sold.root.visible = false;
     for (const p of podio.gente) { anima(p.m, p.st, dt); if (p.faca) mostraFaca(p.m, podio.t); }

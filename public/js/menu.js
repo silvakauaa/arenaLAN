@@ -12,7 +12,7 @@ import { setVolumes, uiSfx } from './audio.js';
 import { trocaFiltro } from './world.js';
 import { FILTROS } from './filtro.js';
 import { atendePonte, criaConvite, leConvite, recebeResposta, aceitaConvite, aoMudar, amigosDiretos, ligadoDireto, nomeDireto } from './direto.js';
-import { ehPonte, passaParaDireto, send, servidor, salaRemota, setServidor, urlServidor } from './net.js';
+import { connected, disconnect, ehPonte, entraLobby, passaParaDireto, send, servidor, salaRemota, setServidor, urlServidor } from './net.js';
 import { retrato, quandoPronto } from './retratos.js';
 import { telaRoleta, ocupada } from './roleta.js';
 import { mira, aplicaMira, CORES_MIRA } from './mira.js';
@@ -57,7 +57,7 @@ on('kill', m => {
   const n = abateComColecao(col.id); saveProg();
   if (n) { RUN.goals.push(`${col.name}: nível ${n}`); emit('colecao', { col, nivel: n, desc: NIVEIS_COLECAO[n - 1].desc }); }
 });
-export function sendLoadout() { if (G.joined) send({ t: 'lo', lo: currentLoadout() }); }
+export function sendLoadout() { if (connected()) send({ t: 'lo', lo: currentLoadout() }); }
 
 let tab = 'jogar', paused = false, slot = 'p', skinTab = 'colecao', colSel = COLECOES[0].id, colAlvo = 'arma';
 // Partida escolhida no menu: mapa, modo e bots. Só vale a partir de um clique, para a pausa não desfazer a rotação do servidor.
@@ -67,12 +67,15 @@ let salaMudou = false;
 for (const ev of ['w', 'map']) on(ev, m => { salaMudou = false; S.sala = { map: m.map, mode: m.mode, bots: m.bots || S.sala.bots, dur: m.curta ? 'curta' : 'normal' }; });
 const ICONE_MODO = { tdm: 'duelo', ffa: 'todos', dom: 'bandeira', kc: 'plaqueta', gg: 'escada', inf: 'virus', faca: 'lamina', treino: 'alvo' };
 const DURACAO = [['curta', 'Curta'], ['normal', 'Normal']];
-const partida = () => { const s = S.sala || {}; return { s, mp: MAP_LIST.find(m => m.id === s.map) || MAP_LIST[0], md: MODOS.find(m => m[0] === s.mode) || MODOS[0], bots: BOTS.find(b => b[0] === s.bots) || BOTS[1], dur: DURACAO.find(d => d[0] === s.dur) || DURACAO[1] }; };
+// quem manda na sala: a linha do dono no lobby, quando não sou eu
+const chefe = () => (G.lobbyDono && G.lobbyDono !== G.lobbyEu ? G.lobby.find(r => r[0] === G.lobbyDono) || null : null);
+const amigosNoLobby = () => (G.lobbyDono && G.lobbyDono === G.lobbyEu ? G.lobby.length - 1 : 0);
+const partida = () => { const s = chefe() && G.lobbySala || S.sala || {}; return { s, mp: MAP_LIST.find(m => m.id === s.map) || MAP_LIST[0], md: MODOS.find(m => m[0] === s.mode) || MODOS[0], bots: BOTS.find(b => b[0] === s.bots) || BOTS[1], dur: DURACAO.find(d => d[0] === s.dur) || DURACAO[1] }; };
 // cartão da partida, colado no JOGAR: mostra o que vai ser jogado e abre a escolha em tela cheia
 function matchHtml() {
-  const { mp, md, bots, dur } = partida();
-  return `<button class="partida" aria-haspopup="dialog"><i class="mapa" style="background-image:url(/assets/mapas/${mp.id}.jpg)"></i><span class="selo">${icon(ICONE_MODO[md[0]])}</span>
-    <span class="txt"><b>${md[1]}</b><span>${esc(mp.name)}</span><small>Bots: ${bots[1].toLowerCase()} · Duração: ${dur[1].toLowerCase()}</small></span><em>Trocar ${icon('seta')}</em></button>`;
+  const { mp, md, bots, dur } = partida(), D = chefe();
+  return `<button class="partida ${D ? 'fixa' : ''}" ${D ? 'disabled' : 'aria-haspopup="dialog"'}><i class="mapa" style="background-image:url(/assets/mapas/${mp.id}.jpg)"></i><span class="selo">${icon(ICONE_MODO[md[0]])}</span>
+    <span class="txt"><b>${md[1]}</b><span>${esc(mp.name)}</span><small>${D ? `Escolha de ${esc(D[1])}` : `Bots: ${bots[1].toLowerCase()} · Duração: ${dur[1].toLowerCase()}`}</small></span>${D ? '' : `<em>Trocar ${icon('seta')}</em>`}</button>`;
 }
 let escolhendo = false;
 function escolhaHtml() {
@@ -83,13 +86,13 @@ function escolhaHtml() {
     <div class="mapasG">${MAP_LIST.map((m, i) => `<button data-mapa="${m.id}" style="--i:${i}" class="${m.id === mp.id ? 'on' : ''}" aria-pressed="${m.id === mp.id}"><i style="background-image:url(/assets/mapas/${m.id}.jpg)"></i><b>${esc(m.name)}</b></button>`).join('')}</div>
     <footer><div class="bots"><span>Bots</span>${seg('bots', BOTS, bots[0])}</div><div class="bots"><span>Duração</span>${seg('dur', DURACAO, dur[0])}</div><button class="vai">Confirmar</button></footer>`;
 }
-function abreEscolha(v) { escolhendo = v; uiSfx(v ? 'abre' : 'tick'); $('escolha').classList.toggle('entra', v); render(); (v ? $('escolha').querySelector('.modosG .on') : $('match').querySelector('button'))?.focus({ preventScroll: true }); }
+function abreEscolha(v) { if (v && chefe()) return; escolhendo = v; uiSfx(v ? 'abre' : 'tick'); $('escolha').classList.toggle('entra', v); render(); (v ? $('escolha').querySelector('.modosG .on') : $('match').querySelector('button'))?.focus({ preventScroll: true }); }
 function ligaSala() {
   $('match').querySelector('button').onclick = () => abreEscolha(true);
   if (!escolhendo) return;
   const E = $('escolha'); for (const b of E.querySelectorAll('.fecha, .vai')) b.onclick = () => abreEscolha(false);
   for (const [k, at] of [['map', 'mapa'], ['mode', 'modo'], ['bots', 'bots'], ['dur', 'dur']]) for (const b of E.querySelectorAll(`[data-${at}]`))
-    b.onclick = () => { S.sala = { ...S.sala, [k]: b.dataset[at] }; salaMudou = true; saveSettings(); uiSfx('escolhe'); E.classList.remove('entra'); render(); };
+    b.onclick = () => { S.sala = { ...S.sala, [k]: b.dataset[at] }; salaMudou = true; saveSettings(); if (!G.joined) send({ t: 'sala', ...S.sala }); uiSfx('escolhe'); E.classList.remove('entra'); render(); };
 }
 // Esc fecha primeiro o que estiver aberto por cima do menu
 addEventListener('keydown', e => {
@@ -112,7 +115,10 @@ export function showMenu(pause) {
 export function hideMenu() { $('menu').classList.add('hide'); trial = {}; }
 export const menuOpen = () => !$('menu').classList.contains('hide');
 setDragTest(menuOpen);
-$('play').onclick = () => { saveSettings(); uiSfx('abre'); if (G.joined && salaMudou) send({ t: 'sala', ...S.sala }); salaMudou = false; emit('play'); };
+$('play').onclick = () => {
+  const D = chefe();
+  if (D && !G.joined && !D[10]) { const eu = G.lobby.find(r => r[0] === G.lobbyEu); send({ t: 'pronto', v: eu?.[3] ? 0 : 1 }); uiSfx('confirma'); return; }   // quem começa é o dono
+  saveSettings(); uiSfx('abre'); if (G.joined && salaMudou && !D) send({ t: 'sala', ...S.sala }); salaMudou = false; emit('play'); };
 $('leave').onclick = () => { saveSettings(); emit('leave'); };
 for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { if (ocupada()) return; uiSfx('tick'); trial = {}; open(b.dataset.tab); };
 function open(id) { tab = id; render(); $('sheet').scrollTop = 0; }
@@ -138,7 +144,7 @@ const roleta = root => telaRoleta(root, { equipar: p => equipar({ kind: p.kind, 
 const SCREENS = { arsenal, skins, missoes, ajustes, roleta, passe, perfil };
 function render() {
   $('menu').dataset.tab = tab;
-  $('play').innerHTML = `<span>${paused ? 'VOLTAR' : 'JOGAR'}</span>`;
+  botaoJogar();
   $('match').innerHTML = tab === 'jogar' ? matchHtml() : ''; $('escolha').classList.toggle('hide', !escolhendo); $('escolha').innerHTML = escolhendo ? escolhaHtml() : ''; $('menu').classList.toggle('escolhendo', escolhendo);
   const alvoV = tab === 'skins' && (skinTab === 'colecao' ? colAlvo : skinTab);
   setView(alvoV === 'knife' || alvoV === 'faca' ? 'faca' : alvoV === 'camo' || alvoV === 'arma' || (tab === 'arsenal' && slot === 'a') ? 'arma' : tab);
@@ -170,6 +176,13 @@ function render() {
   if (fn) { fn(sheet, at); sheet.scrollTop = keep; } else sheet.innerHTML = '';
   renderRooms();
   if (focus) document.querySelector(focus)?.focus({ preventScroll: true });   // a folha é refeita a cada troca: devolve o foco a quem usa o teclado
+}
+// JOGAR muda de papel: o dono começa para todos; o convidado avisa que está pronto ou entra na partida em andamento
+function botaoJogar() {
+  const D = chefe(), eu = G.lobby.find(r => r[0] === G.lobbyEu), n = amigosNoLobby(), nome = D ? esc(D[1]) : '';
+  const [t, sub] = paused ? ['VOLTAR', ''] : D ? D[10] ? ['ENTRAR', `${nome} já está jogando`] : eu?.[3] ? ['PRONTO!', `Esperando ${nome} começar`] : ['PRONTO', `Clique para avisar ${nome}`] : ['JOGAR', n ? `${n === 1 ? 'Seu amigo entra' : `Seus ${n} amigos entram`} junto` : ''];
+  $('play').innerHTML = `<span>${t}${sub ? `<small>${sub}</small>` : ''}</span>`; $('play').classList.toggle('longo', t.length > 5); $('play').classList.toggle('pronto', !!D && !paused && !D[10] && !!eu?.[3]);
+  const junto = G.lobby.filter(r => r[10]).length - 1; $('leave').textContent = G.joined && G.lobbyDono === G.lobbyEu && junto > 0 ? 'Encerrar para todos' : G.lobby.length > 1 ? 'Voltar para o lobby' : 'Sair da partida';
 }
 function focusKey() {
   const el = document.activeElement, box = el?.closest?.('#tabs, #kit, #sheet, #side, #escolha, #match, #heroi');
@@ -453,6 +466,7 @@ function ajustes(root) {
     <div class="slots">${Object.entries(CFG).map(([k, [n]]) => `<button data-c="${k}" class="${k === cfgTab ? 'on' : ''}" aria-pressed="${k === cfgTab}">${n}</button>`).join('')}</div>${CFG[cfgTab][1]()}`;
   each(root, '[data-c]', b => { b.onclick = () => { cfgTab = b.dataset.c; uiSfx('tick'); render(); }; });
   $('name').oninput = e => { S.name = e.target.value.trim().slice(0, 16); saveSettings(); setPlate(S.name || 'Soldado', levelInfo().lvl); };
+  $('name').onchange = () => trocaNome(S.name);
   each(root, 'input[type=range]', el => { el.oninput = () => {
     S[el.id] = +el.value; $(el.id + 'V').textContent = (shows[el.id] || (v => v.toFixed(+el.step < 1 ? 2 : 0)))(+el.value);
     setVolumes(); emit('settings'); saveSettings();
@@ -520,14 +534,20 @@ function netHtml() {
   const botoes = dir.passo || paused && tun ? '' : `<div class="net">${tun ? '' : `<button class="liga" title="Usa os serviços grátis Pinggy e Cloudflare. Na primeira vez baixa o cloudflared, da Cloudflare (uns 55 MB)">${icon('sala')} Jogar pela internet</button>`}<button class="direto">${amigos.length ? 'Chamar outro com código' : 'Convite por código, se o link falhar'}</button>${e === 'erro' ? `<p class="erro" role="alert">${esc(netz.erro)}</p>` : ''}</div>`;
   return lista + passo + tun + botoes;
 }
+// nome: troca no lobby ou nos ajustes e vale na hora para a sala toda, até no meio da partida
+let editaNome = false;
+function trocaNome(n) {
+  const limpo = String(n).replace(/[^\p{L}\p{N} _\-.!?,:()]/gu, '').trim().slice(0, 16); if (limpo) S.name = limpo; else if (!S.name) S.name = 'Soldado';   // mesma limpeza do servidor
+  editaNome = false; saveSettings(); send({ t: 'nome', m: S.name }); if (menuOpen()) render();
+}
 let rooms = [], roomsOpen = false, minha = null, erroSala = '', entrando = false, salaAberta = false;
 function abreSala(v) { salaAberta = v; if (!v) { erroSala = ''; roomsOpen = false; } uiSfx(v ? 'abre' : 'tick'); document.activeElement?.blur?.(); renderRooms(); $('rooms').querySelector(v ? '.entra input, .copia' : '.abre')?.focus({ preventScroll: true }); }
 const mostra = c => mostraCodigo(c || '');
 function renderRooms() {
-  { const a = document.activeElement; if (a?.closest?.('#rooms .entra') && a.value && !entrando && !dir.passo && !erroSala) return; }   // não apaga o que a pessoa está digitando
+  { const a = document.activeElement; if (editaNome && a?.closest?.('#rooms .meuNome')) return; if (a?.closest?.('#rooms .entra') && a.value && !entrando && !dir.passo && !erroSala) return; }   // não apaga o que a pessoa está digitando
   const n = rooms.length, cod = minha?.codigos?.[0]?.codigo, remota = salaRemota();
-  const l = G.joined && G.lobby?.length ? G.lobby.length : 1, cheio = netz.estado === 'baixando' || netz.estado === 'abrindo';
-  $('rooms').innerHTML = `<section class="esq"><h2>Esquadrão <small>${l > 1 ? `${l} na sala` : ligadoDireto() || amigosDiretos().length ? 'Ligado com amigos' : 'Só você por enquanto'}</small></h2>
+  const l = G.lobby.length || 1, cheio = netz.estado === 'baixando' || netz.estado === 'abrindo';
+  $('rooms').innerHTML = `<section class="esq"><h2>Esquadrão <small>${l > 1 ? `${l} no lobby` : ligadoDireto() || amigosDiretos().length ? 'Ligado com amigos' : 'Só você por enquanto'}</small></h2>
       ${lobbyHtml()}
       ${remota ? `<button class="abre volta">Voltar para a minha sala</button>` : `<button class="abre ${salaAberta ? 'on' : ''}" aria-expanded="${salaAberta}">${icon('mais')} ${cheio ? 'Abrindo a sala na internet...' : dir.passo ? 'Continuar o convite' : paused ? 'Código da sala' : 'Convidar ou entrar em uma sala'}</button>`}
     </section>
@@ -556,30 +576,46 @@ function renderRooms() {
   R.querySelector('.desliga')?.addEventListener('click', () => internet(0));
   R.querySelector('.copiaLink')?.addEventListener('click', e => copiaLink(e.currentTarget));
   R.querySelector('.volta')?.addEventListener('click', () => trocaSala(''));
-  for (const b of R.querySelectorAll('[data-time]')) b.onclick = () => { S.time = +b.dataset.time; saveSettings(); uiSfx('escolhe'); if (G.joined) send({ t: 'time', v: S.time }); renderRooms(); };
-  R.querySelector('.pronto')?.addEventListener('click', () => { const eu = G.lobby?.find(r => r[0] === G.myId); send({ t: 'pronto', v: eu?.[3] ? 0 : 1 }); uiSfx('confirma'); });
+  for (const b of R.querySelectorAll('[data-time]')) b.onclick = () => { S.time = +b.dataset.time; saveSettings(); uiSfx('escolhe'); if (connected()) send({ t: 'time', v: S.time }); renderRooms(); };
+  R.querySelector('.pronto')?.addEventListener('click', () => { const eu = G.lobby.find(r => r[0] === G.lobbyEu); send({ t: 'pronto', v: eu?.[3] ? 0 : 1 }); uiSfx('confirma'); });
+  for (const b of R.querySelectorAll('.lapis')) b.onclick = () => { editaNome = true; uiSfx('tick'); renderRooms(); const i = $('rooms').querySelector('.meuNome input'); i?.focus(); i?.select(); };
+  const mn = R.querySelector('.meuNome'); if (mn) { mn.onsubmit = e => { e.preventDefault(); document.activeElement?.blur?.(); trocaNome(mn.n.value); uiSfx('confirma'); }; mn.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { mn.n.blur(); editaNome = false; renderRooms(); } }; }
   R.querySelector('.entra')?.addEventListener('submit', e => { e.preventDefault(); entraPorCodigo(e.target.c.value); });
   for (const a of R.querySelectorAll('.list a[data-i]')) a.onclick = e => { e.preventDefault(); const r = rooms[a.dataset.i]; if (r) entraPorCodigo(r.codigo); };
 }
 // lobby: quem está na sala, time preferido e "pronto" (todos prontos = partida nova)
 const NOMES_T = ['Tanto faz', 'Falcões', 'Lobos'];
 const COR_T = ['#a3aac6', '#4aa3ff', '#ff4d5a'];
-function vaga(nome, eu, team, pronto, cd = 0, tt = 0, sk = 0) {
-  return `<li class="${pronto ? 'ok' : ''} ${eu ? 'eu' : ''}" style="--c:${COR_T[team | 0] || COR_T[0]};--cartao:url(${cartaoURL(cd | 0)})" title="${esc(nome)}, ${esc(tituloDe(tt | 0))}">${fotoSk(sk)}<b>${esc(nome)}</b>${pronto ? `<em aria-label="Pronto">${icon('certo')}</em>` : ''}</li>`;
+function vaga(nome, eu, team, pronto, cd = 0, tt = 0, sk = 0, jogando = 0, dono = 0) {
+  const est = dono ? 'Dono' : jogando && !G.joined ? 'Jogando' : '';
+  return `<li class="${pronto ? 'ok' : ''} ${eu ? 'eu' : ''}" style="--c:${COR_T[team | 0] || COR_T[0]};--cartao:url(${cartaoURL(cd | 0)})" title="${esc(nome)}, ${esc(tituloDe(tt | 0))}">${fotoSk(sk)}${est && G.lobby.length > 1 ? `<i class="est ${dono ? 'dono' : ''}">${est}</i>` : ''}<b>${esc(nome)}</b>${pronto ? `<em aria-label="Pronto">${icon('certo')}</em>` : ''}${eu ? `<button class="lapis" title="Mudar o seu nome" aria-label="Mudar o seu nome">${icon('lapis')}</button>` : ''}</li>`;
 }
 function lobbyHtml() {
-  const l = G.lobby || [], eu = l.find(r => r[0] === G.myId), times = G.joined ? G.teams && G.mode !== 'inf' : true;
+  const l = G.lobby, eu = l.find(r => r[0] === G.lobbyEu), times = G.joined ? G.teams && G.mode !== 'inf' : true;
   const lo = currentLoadout();
-  const gente = G.joined && l.length ? l.map(r => vaga(r[1], r[0] === G.myId, r[4], r[3], r[5], r[6], r[7])) : [vaga(S.name || 'Soldado', true, S.time | 0, false, lo.cd, lo.tt, lo.sk)];
+  const gente = l.length ? l.map(r => vaga(r[1], r[0] === G.lobbyEu, r[4] || r[2], r[3], r[5], r[6], r[7], r[10], r[11])) : [vaga(S.name || 'Soldado', true, S.time | 0, false, lo.cd, lo.tt, lo.sk)];
   const vazias = Math.max(0, 4 - gente.length);
   return `<div class="lobby">
-    <ul class="turma" aria-label="Esquadrão">${gente.join('')}${Array.from({ length: vazias }, () => `<li class="vazia"><button class="convida" aria-label="Convidar um amigo">${icon('mais')}</button></li>`).join('')}</ul>
+    <ul class="turma ${gente.length > 4 ? 'cheia' : ''}" aria-label="Esquadrão">${gente.join('')}${Array.from({ length: vazias }, () => `<li class="vazia"><button class="convida" aria-label="Convidar um amigo">${icon('mais')}</button></li>`).join('')}</ul>
+    ${editaNome ? `<form class="meuNome"><input name="n" maxlength="16" value="${esc(S.name)}" spellcheck="false" autocomplete="off" aria-label="Seu nome"><button>Salvar</button></form>` : ''}
     ${times ? `<div class="times"><span>Time</span>${NOMES_T.map((n, i) => `<button data-time="${i}" class="${(S.time | 0) === i ? 'on' : ''}" aria-pressed="${(S.time | 0) === i}">${n}</button>`).join('')}</div>` : ''}
-    ${G.joined && l.length ? `<button class="pronto ${eu?.[3] ? 'on' : ''}" title="Com 2 ou mais pessoas e todas prontas, começa uma partida nova">${eu?.[3] ? 'Pronto! Esperando os outros' : 'Estou pronto'}</button>` : ''}
+    ${G.joined && l.length > 1 && !G.lobbyDono ? `<button class="pronto ${eu?.[3] ? 'on' : ''}" title="Com 2 ou mais pessoas e todas prontas, começa uma partida nova">${eu?.[3] ? 'Pronto! Esperando os outros' : 'Estou pronto'}</button>` : ''}
   </div>`;
 }
+// aviso curto no alto do menu: quem chegou, quem saiu, o dono encerrou
+function aviso(t) {
+  if (!t) return; const d = document.createElement('p'); d.textContent = t; $('avisos').append(d);
+  while ($('avisos').children.length > 3) $('avisos').firstChild.remove(); setTimeout(() => d.remove(), 5000);
+}
+on('av', m => { aviso(m.m); uiSfx(/entrou/.test(m.m) ? 'confirma' : 'tick'); });
+on('sai', m => aviso(m.m)); on('vem', m => aviso(m.m));
+// a conexão com o lobby caiu (ou a sala fechou): some a turma até voltar
+function lobbyMudou() { document.title = G.lobby.length > 1 && !G.joined ? `(${G.lobby.length}) Arena LAN` : 'Arena LAN'; if (!menuOpen()) return; renderRooms(); botaoJogar(); if (tab === 'jogar' && !escolhendo) { $('match').innerHTML = matchHtml(); ligaSala(); } else if (escolhendo && chefe()) abreEscolha(false); }
+on('disconnect', lobbyMudou);
 on('disconnect', () => { if (ligadoDireto()) pollMinha(); });
-on('lob', m => { G.lobby = m.l; if (menuOpen()) renderRooms(); });
+on('lob', m => { const antes = JSON.stringify([G.lobby, G.lobbyEu, G.lobbyDono, G.lobbySala]); Object.assign(G, { lobby: m.l, lobbyEu: m.eu, lobbyDono: m.dono, lobbySala: m.sala, lobbyJogando: m.jogando }); if (JSON.stringify([m.l, m.eu, m.dono, m.sala]) !== antes) lobbyMudou(); });
+// voltou da partida: a escolha mostrada no lobby passa a ser a desta página
+on('saiu', () => { if (!chefe() && connected()) send({ t: 'sala', ...S.sala }); });
 const comPrazo = (url, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(url, { signal: c.signal, cache: 'no-store' }).finally(() => clearTimeout(t)); };
 async function entraPorCodigo(txt) {
   const c = leConvite(txt); if (c) return usaDireto(c);
@@ -602,18 +638,20 @@ async function entraPorCodigo(txt) {
 let entrouEm = 0, direta = 0;   // direta: 0 não tentou | 1 pedindo | 2 pronta, esperando a hora
 let pediu = 0;
 function pedeDireta() {   // até 3 vezes: quem piscou na entrada volta com outro número e perde o convite que estava a caminho
-  if (direta > 1 || pediu >= 3 || !G.joined || ligadoDireto() || !ehPonte(servidor()) || !window.RTCPeerConnection) return;
+  if (direta > 1 || pediu >= 3 || !connected() || ligadoDireto() || !ehPonte(servidor()) || !window.RTCPeerConnection) return;
   direta = 1; pediu++; send({ t: 'dir', c: '' }); setTimeout(pedeDireta, 30000);
 }
-on('w', () => { entrouEm = performance.now(); setTimeout(pedeDireta, 2500); });
+for (const ev of ['lb', 'w']) on(ev, () => { entrouEm = performance.now(); setTimeout(pedeDireta, 2500); });
 on('dir', async m => { const c = leConvite(m.c); if (direta !== 1 || c?.tipo !== 'C') return; try { send({ t: 'dir', c: await aceitaConvite(c, S.name || 'Soldado') }); } catch { /* segue pela ponte */ } });
 const viraDireto = () => { if (direta !== 2) return; direta = 3; if (ligadoDireto()) passaParaDireto(); };
-aoMudar(() => { if (direta === 1 && ligadoDireto()) { direta = 2; if (performance.now() - entrouEm < 20000) viraDireto(); } else if (direta === 3 && !ligadoDireto()) direta = 4; });
+aoMudar(() => { if (ligadoDireto() && !G.joined) { if (direta) direta = 3; passaParaDireto(); }   // no lobby troca na hora
+  else if (direta === 1 && ligadoDireto()) { direta = 2; if (performance.now() - entrouEm < 20000) viraDireto(); } else if (direta === 3 && !ligadoDireto()) direta = 4; });
 on('kill', m => { if (m.v === G.myId) viraDireto(); }); on('end', viraDireto);
 const leCodigoBruto = t => String(t).toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
 function trocaSala(host) {
-  setServidor(host); erroSala = ''; minha = null;
-  if (G.joined) { saveSettings(); emit('leave'); return; }   // já estava jogando: sai e recarrega já apontando para a sala nova
+  if (G.joined) { saveSettings(); send({ t: 'sai' }); }
+  disconnect(); setServidor(host); erroSala = ''; minha = null; direta = pediu = 0;
+  if (G.joined) emit('sai', {}); entraLobby();
   pollMinha(); renderRooms();
 }
 async function pollMinha() {
@@ -632,6 +670,7 @@ async function pollRooms() {
   }
   setTimeout(pollRooms, 3000);
 }
+entraLobby(() => ({ name: S.name || 'Soldado', color: S.color, lo: currentLoadout(), sala: S.sala, time: S.time | 0 }));
 pollRooms(); if (dono) internet();
 for (const ev of ['levelup', 'maestria', 'missao']) on(ev, () => { if (menuOpen()) render(); });
 document.fonts?.ready.then(() => { if (menuOpen()) render(); });
