@@ -45,7 +45,7 @@ test('bots erram, viram a mira em velocidade humana, usam armas variadas e a dif
   assert.ok(f.near > 3, 'bots amontoados');
 });
 
-test('bot demora a reagir: quem aparece na frente dele não leva tiro no mesmo instante', { timeout: 60000 }, async t => {
+test('bot demora a reagir: quem aparece na frente dele não leva tiro no mesmo instante', { timeout: 130000 }, async t => {
   const { port } = await startWithBots(t, 1, '--modo=ffa', '--mapa=arena');
   const a = new Client(port, 'A');
   await a.ready();
@@ -64,6 +64,7 @@ test('bot demora a reagir: quem aparece na frente dele não leva tiro no mesmo i
     if ((dx * -Math.sin(b[6]) + dz * -Math.cos(b[6])) / L > 0.45 && M.los([b[3], b[4] + 1.6, b[5]], [me[3], me[4] + 1.5, me[5]])) facing = now;
   };
   const t0 = performance.now();
-  while (!first && performance.now() - t0 < 50000) { if (a.row()?.[8]) a.state(); await sleep(40); }
+  while (!first && performance.now() - t0 < 110000) { if (a.row()?.[8]) a.state(); await sleep(40); }
+  assert.ok(first, 'em 110 s o bot não chegou a atirar: nada foi medido');
   assert.ok(first > 250, `primeiro tiro ${first.toFixed(0)} ms depois de ver o jogador`);
 });

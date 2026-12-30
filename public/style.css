@@ -1207,3 +1207,16 @@ html.toque #hint { display: none !important; }
 #clica b { font: 400 4rem/1 var(--titulo); text-shadow: 0 .25rem 0 rgba(0, 0, 0, .4); }
 #clica span { font-size: 1.4rem; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { #avisos p { animation: none; } }
+
+/* ---------- Skins: filtro e grupos por classe */
+.filtro { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: 1.1rem; position: sticky; top: 0; z-index: 3; padding: .5rem 0; background: linear-gradient(rgba(17, 20, 34, .96) 78%, rgba(17, 20, 34, 0)); }
+.filtro button { font-size: 1.05rem; font-weight: 700; padding: .42rem .85rem; border-radius: .25rem; background: rgba(255, 255, 255, .07); color: var(--giz); border-bottom: .18rem solid transparent; }
+.filtro button:hover { background: rgba(255, 255, 255, .15); }
+.filtro button b { font-weight: 900; opacity: .7; }
+.filtro button.on { background: var(--giz); color: #161a2b; }
+.filtro > i { width: 1px; height: 1.6rem; background: rgba(255, 255, 255, .2); margin: 0 .3rem; }
+.filtro .r-rara { border-color: var(--r-rara); } .filtro .r-epica { border-color: var(--r-epica); } .filtro .r-lendaria { border-color: var(--r-lendaria); } .filtro .r-comum { border-color: #9aa3b8; }
+.decals h3.classe { grid-column: 1 / -1; margin: .7rem 0 0; font-size: 1.35rem; display: flex; align-items: baseline; gap: .6rem; padding-left: .7rem; border-left: .3rem solid #9aa3b8; border-bottom: 0; }
+.decals h3.r-rara { border-left-color: var(--r-rara); } .decals h3.r-epica { border-left-color: var(--r-epica); } .decals h3.r-lendaria { border-left-color: var(--r-lendaria); }
+.decals h3.classe small { font-size: 1rem; opacity: .7; }
+.decals .modelo { white-space: nowrap;  font-size: .85rem; font-weight: 800; color: #161a2b; background: var(--amarelo); border-radius: .2rem; padding: .1rem .4rem; }

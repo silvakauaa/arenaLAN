@@ -900,7 +900,13 @@ function prepareNav() {
 function* navRows() {
   const nodes = WORLD.waypoints.map(w => (w.length > 2 ? { x: w[0], y: w[1], z: w[2] } : { x: w[0], y: 0, z: w[1] }));
   const edges = nodes.map(() => []);
+  // só as caixas perto do caminho entram na conta: num mapa grande isso corta a espera em várias vezes
   const walk = (a, b) => {
+    const todas = WORLD.boxes, x0 = Math.min(a.x, b.x) - 2, x1 = Math.max(a.x, b.x) + 2, z0 = Math.min(a.z, b.z) - 2, z1 = Math.max(a.z, b.z) + 2;
+    WORLD.boxes = todas.filter(q => q[3] > x0 && q[0] < x1 && q[5] > z0 && q[2] < z1);
+    try { return anda(a, b); } finally { WORLD.boxes = todas; }
+  };
+  const anda = (a, b) => {
     const p = { x: a.x, y: a.y, z: a.z }, v = { x: 0, y: 0, z: 0 };
     const total = Math.hypot(b.x - a.x, b.z - a.z);
     for (let i = 0; i < total / 0.4 + 15; i++) {

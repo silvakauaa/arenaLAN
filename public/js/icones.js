@@ -16,6 +16,7 @@ const GUNS = {
   karambit: [anel(15, 15, 11, 5.5), '24,9 40,6 62,7 64,24 50,22 40,25 30,21 24,21', '66,5 84,4 102,9 115,20 121,38 108,29 94,24 80,23 66,25'],
   butterfly: ['3,30 58,23 59,30 5,38', '14,1 62,14 59,21 11,9', '62,16 104,14 125,22 106,29 62,30'],
   gemeas: ['6,36 14,42 40,24 34,16', '38,13 46,27 42,29 34,15', '44,17 78,2 104,2 82,12 48,25', '6,8 14,2 40,20 34,28', '46,17 38,31 34,29 42,15', '48,19 82,32 104,42 78,42 44,27'],
+  catavento: [anel(50, 22, 9, 4.5), '60,16 92,10 126,22 92,33 60,28', '40,18 18,18 18,26 40,26', '16,14 18,14 18,30 16,30', '16,17 2,22 16,27'],
   coronhada: ['24,12 52,10 78,15 78,27 52,34 24,34', '78,17 112,19 112,24 78,26'],
   frag: ['54,12 74,12 82,20 82,32 74,40 54,40 46,32 46,20', '58,5 70,5 70,12 58,12', '70,4 84,6 88,18 84,18 81,9 70,8'],
   morteiro: ['44,40 78,8 88,16 58,42', '36,38 70,38 70,42 36,42', '84,2 94,10 90,15 80,7'],
@@ -24,7 +25,7 @@ const GUNS = {
 const gunParts = id => (GUNS[id] || GUNS.fuzil).map(p => `<polygon points="${p}"/>`).join('');
 export const gunSvg = (id, cls = '') => `<svg class="gun ${cls}" viewBox="0 0 128 44" aria-hidden="true">${gunParts(id)}</svg>`;
 // f: modelo da faca de quem usa (lo.f), para a silhueta certa
-export const knifeId = f => ['faca', 'karambit', 'butterfly', 'gemeas'][f] || 'faca';
+export const knifeId = f => ['faca', 'karambit', 'butterfly', 'gemeas', 'catavento'][f] || 'faca';
 export const killIconId = (w, W, f = 0) => (W[w]?.melee ? knifeId(f) : w === 100 ? 'frag' : w === 101 ? 'morteiro' : w === 102 ? 'coronhada' : W[w]?.id || 'fuzil');
 
 // Símbolos de traço único (24 x 24)

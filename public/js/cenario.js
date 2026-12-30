@@ -8,6 +8,7 @@ import { sorteio } from './skins.js';
 import { rayBox } from '../shared/map.js';
 import { relevo } from './natureza.js';
 import { RUA, cola, malhaAdesivos, marcaDe } from './rua.js';
+import { CIDADE, pisoCentro } from './cidade.js';
 
 // ---------- Acabamentos: [metros por repetição, desenho]. 204 (0xcc) = cor do vértice sem alteração.
 const T = 512, cinza = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
@@ -685,7 +686,7 @@ export function porta(l, u, cor, w = 1.2, h = 2.25) {
   l.b(u - w / 2, 0.02, u + w / 2, h, 0.02, 0.11, cor, 'liso', false);
   for (const s of [-1, 1]) for (const [a, b] of [[0.2, 0.95], [1.1, h - 0.18]]) l.b(u + s * w * 0.25 - w * 0.17, a, u + s * w * 0.25 + w * 0.17, b, 0.04, 0.14, new THREE.Color(cor).multiplyScalar(1.18), 'liso', false);
 }
-function toldo(l, u, w, y, prof, k) {
+export function toldo(l, u, w, y, prof, k) {
   const [c1, c2] = LONA[k % LONA.length], n = Math.max(3, Math.round(w / 0.45));
   for (let i = 0; i < n; i++) {
     const a0 = u - w / 2 + i * w / n, a1 = a0 + w / n, cor = i & 1 ? c2 : c1, baixo = new THREE.Color(cor).multiplyScalar(0.8);
@@ -757,6 +758,7 @@ PISO.pelo = (x, z) => {
   if (ax > 13.5) return ['ladrilho', x < 0 ? 0xbfd0c8 : 0xe9cdb4];
   return ['pedra', (x * 7 + z * 13 & 3) ? 0xcdb99a : 0xc4ae8c];   // pé de moleque
 };
+PISO.centro = pisoCentro;
 const COR_CHAO = { asfalto: ['asfalto', 0xa9a79f], terra: ['terra', 0xcdb38a] };
 function chao(M, mundo) {
   const H = mundo.half + 1, f = PISO[mundo.piso], fora = COR_CHAO[mundo.ground] || COR_CHAO.terra, n = [0, 1, 0];
@@ -843,7 +845,7 @@ export function montarCenario(mundo, rico = false, morros = []) {
     const cor = b[9] ? b[6] : new THREE.Color(b[6]).lerp(new THREE.Color(0xf3e6cc), 0.45);
     M.caixaMapa(b, b[9] || PADRAO[b[7]] || 'liso', cor);
   }
-  for (const d of mundo.detail) (ENFEITE[d.t] || RUA[d.t])?.(M, d, r);
+  for (const d of mundo.detail) (ENFEITE[d.t] || RUA[d.t] || CIDADE[d.t])?.(M, d, r);
   return [...M.malhas(), ...malhaAdesivos(M), ...fundo(mundo, r, rico, morros)];
 }
 // normais contínuas entre os anéis do caju

@@ -19,7 +19,7 @@ Assets de terceiros em domínio público (CC0 1.0 Universal), salvo onde indicad
     (só o esqueleto e as animações, reduzidos; o corpo do soldado é modelado por código)
   Créditos não são obrigatórios em CC0, mas ficam aqui por gratidão aos autores.
 
-  - Cenário, as dez armas com acessórios, as quatro facas, luvas, uniformes e equipamentos:
+  - Cenário, as dez armas com acessórios, as cinco facas, luvas, uniformes e equipamentos:
     modelados por código (public/js/forma.js, cenario.js, armas3d.js, arsenal.js, facas.js, viewmodel.js, characters.js, efeitos.js, skins.js).
   - Estampas das skins e todas as texturas: desenhadas por código (public/js/skins.js, cenario.js).
   - Ambiente: sintetizado por código com a Web Audio API.
@@ -76,8 +76,15 @@ SONS (public/assets/sons)
 - Locutor (v_sequencia, v_godlike, v_mega): "Announcer kill sounds" de Arkhados / TripleSnail
   (opengameart.org/content/announcer-kill-sounds). Licença CC BY 3.0 (creativecommons.org/licenses/by/3.0/).
   Alterações: cortes de silêncio, compressão e conversão para OGG mono.
-- Tiros, recarga, cápsulas, bomba e facas: deste projeto, sintetizados por ferramentas/sons.py.
-- Passos, moedas e interface: Kenney (kenney.nl), pacotes "50 RPG sound effects" e "Interface Sounds". CC0.
+- Cápsulas e facas: deste projeto, sintetizados por ferramentas/sons.py.
+- Moedas e interface: Kenney (kenney.nl), pacotes "50 RPG sound effects" e "Interface Sounds". CC0.
+- Tiros e explosão (t_*.ogg): gravações de armas reais da "The Free Firearm Sound Library", de Ben Jaszczak, Brian Nelson, Kevin Heras
+  e Matthew Nanney (opengameart.org/content/the-free-firearm-sound-library). CC0. Cortadas, comprimidas e equalizadas por ferramentas/sons_reais.py.
+- Recarga (r_*, p_tira, p_poe, p_ferro, e_bomba): "Gun reload sounds", de SpringySpringo, e "Handgun reload sound effect", de zer0_sol (opengameart.org). CC0.
+- Passos em pedra (p_pedra*): "Fantozzi's Footsteps" (opengameart.org/content/fantozzis-footsteps-grasssand-stone). CC0.
+- Passos nos outros pisos: pacote "Footsteps on different surfaces" (opengameart.org/content/footsteps-on-different-surfaces), feito a partir de
+  gravações do freesound.org, equalizadas aqui: madeira, grama e piso liso de swuing (sons 38876, 38874 e 38873) e ceberation (235524), metal de Eelke
+  (462598), todos CC BY 3.0 (creativecommons.org/licenses/by/3.0/); cascalho de Ali_6868 (pacote 21608), CC0.
 
 BIBLIOTECAS
 - canvas-confetti 1.9.4 (confete da roleta):

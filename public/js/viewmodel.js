@@ -14,7 +14,7 @@ import { Mao, POSES, pegada } from './maos.js';
 import { Nuvem, emPose } from './pegada.js';
 import { PEGADAS } from './pegadas.js';
 import { monotona } from './facas.js';
-import { corteFaca, passoVfx } from './vfx.js';
+import { corteFaca, passoVfx, rastroGiro } from './vfx.js';
 import { montaGranada } from './granada.js';
 
 export const VM = { root: new THREE.Group(), guns: new Map(), cur: -1, flash: null, flashT: 0, cabeca: { x: 0, y: 0, z: 0 } };   // cabeca: giro que as animações pedem à câmera
@@ -24,7 +24,7 @@ vmScene.add(VM.root);
 export const FP = { holder: null, dir: null, esq: null, bracoD: null, bracoE: null, skin: 0, camo: 0, faca: 0, facaCm: 0, at: [0, 0, 0], arma: null };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-// ---------- Luvas: mãos com esqueleto (maos.js). Zonas: 0 manga (estampa) | 1 luva | 2 detalhe vivo | 3 punho | 4 palma
+// ---------- Luvas: mãos com esqueleto (maos.js). Zonas: 0 manga (estampa) | 1 malha da luva | 2 detalhe vivo | 3 tiras | 4 couro | 5 tela | 6 metal | 7 pele | 8 unha | 9 luz
 export const maoD = new Mao(false), maoE = new Mao(true);
 // antebraço ao longo de +Z, do punho (z=0) ao cotovelo, fora da tela. Manga com dobras de tecido, punho de elástico, fivela
 // e, no braço esquerdo, um painel de pulso com tela acesa. Zonas: 0 estampa | 1 luva | 2 detalhe | 3 correias | 5 tela | 6 metal
@@ -81,9 +81,11 @@ VM.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: texClarao, blending:
 VM.flash.visible = false; VM.flash.scale.setScalar(0.2);
 
 // ---------- Montagem
+// o que aparece fora da luva: pele, ou o pelo, a casca e o metal de quem não é gente
+const PELE = 0xb08a72, COURO_BICHO = { p_tigre: 0xe08a34, p_lobo: 0x8496a4, p_sentinela: 0x3a3d46, p_coelho: 0xb9c3d8, p_cyber: 0x30403f, p_naja: 0xb9c4ce, p_mecha: 0xd09a2a, p_robopirata: 0x9a9aa8, p_abissal: 0x7a6ad0, p_cosmico: 0x5a5ab0, p_toxico: 0x7a8a40, p_agua: 0x9aa2d8, p_kiba: 0xdcd2c4, aiko: 0xe8b89a, sakura: 0xeec4a8, yuki: 0xeec4a8, kaze: 0xdba886 }, ROBO = /^p_(sentinela|coelho|cyber|mecha|robopirata)$/;
 function vesteBracos(sk) {
-  const skin = SKINS[sk] || SKINS[0], vivo = skin.cols[1] ?? 0xffb52e, luva = new THREE.Color(skin.joints).lerp(new THREE.Color(0x6b7787), 0.42);
-  const m = matPintado(skin, [[luva, 0.72], [vivo === skin.cols[0] ? 0xffb52e : vivo, 0.5], [luva.clone().multiplyScalar(0.5), 0.5], [luva.clone().multiplyScalar(0.3).lerp(new THREE.Color(0x2a2f37), 0.6), 0.62], [vivo === skin.cols[0] ? 0x7fe3ff : vivo, 0.2, 0, 0.9], [0x9aa3aa, 0.28, 0.85]], { aspereza: 0.86, trama: 1 });
+  const skin = SKINS[sk] || SKINS[0], vivo = skin.cols[1] ?? 0xffb52e, luva = new THREE.Color(skin.joints).lerp(new THREE.Color(0x2b3038), 0.55), pele = COURO_BICHO[skin.id] || PELE, robo = ROBO.test(skin.id);
+  const m = matPintado(skin, [[luva, 0.72], [vivo === skin.cols[0] ? 0xffb52e : vivo, 0.5], [luva.clone().multiplyScalar(0.5), 0.5], [luva.clone().multiplyScalar(0.3).lerp(new THREE.Color(0x2a2f37), 0.6), 0.62], [vivo === skin.cols[0] ? 0x7fe3ff : vivo, 0.2, 0, 0.9], [0x9aa3aa, 0.28, 0.85], [pele, robo ? 0.34 : 0.56, robo ? 0.7 : 0], [new THREE.Color(pele).lerp(new THREE.Color(robo ? 0x20242a : 0xffd9cc), 0.45), 0.28, robo ? 0.7 : 0], [vivo === skin.cols[0] ? 0x7fe3ff : vivo, 0.35, 0, 1.5]], { aspereza: 0.86, trama: 1 });
   FP.matBraco?.dispose(); FP.matBraco = m; FP.skin = sk;
   for (const k of ['dir', 'esq', 'bracoD', 'bracoE']) if (FP[k]) FP[k].material = m;
   veAura(skin);
@@ -354,7 +356,9 @@ let VMid = '';
 // ---------- Quadro a quadro
 const QUADRIL = { pistola: [0.125, -0.145, -0.5], revolver: [0.125, -0.15, -0.52], smg: [0.155, -0.178, -0.43], compacta: [0.15, -0.172, -0.43], fuzil: [0.172, -0.203, -0.44], escopeta: [0.162, -0.183, -0.44], faca: [0.155, -0.14, -0.48] };
 // facas: pose de guarda [rx, ry, rz], pose da inspeção [x, y, z] e o golpe de cada uma
-const GUARDA = [[0.2, 0.16, 0.16], [0.24, 0.2, 0.14], [0.2, 0.16, 0.14], [0.22, 0.14, 0.2]], SACA = [0.45, 0.8, 0.85, 0.8];
+const GUARDA = [[0.2, 0.16, 0.16], [0.24, 0.2, 0.14], [0.2, 0.16, 0.14], [0.22, 0.14, 0.2], [0.2, 0.3, 0.1]], SACA = [0.45, 0.8, 0.85, 0.8, 0.9];
+// Cata-vento, inspeção: a mão sobe, vira o lado do giro para os olhos, a faca roda para um lado, volta para o outro e cai no punho
+const INSP_CATA = [[0, 0, 0, 0, 0, 0, 0], [0.12, -0.05, 0.06, 0.02, 0.15, 0.55, 0.1], [0.3, -0.075, 0.09, 0.0, 0.1, 0.95, 0.22], [0.48, -0.06, 0.1, 0.0, 0.22, 1.05, -0.12], [0.66, -0.09, 0.08, 0.01, 0.0, 0.85, 0.3], [0.84, -0.045, 0.05, 0.01, 0.12, 0.45, 0.05], [1, 0, 0, 0, 0, 0, 0]], cata = [0, 0, 0, 0, 0, 0];
 // Presas Gêmeas, inspeção: as lâminas se cruzam e batem, cada mão gira a sua e elas abrem mostrando os dois lados. [t, x, y, z, rx, ry, rz] da direita; a esquerda é o espelho, um tempo depois
 const INSP_GEMEAS = [[0, 0, 0, 0, 0, 0, 0], [0.1, 0.035, 0.0, 0.05, 0.12, -0.25, -0.35], [0.19, -0.075, 0.062, -0.03, 0.05, 0.42, 0.62], [0.27, -0.07, 0.066, -0.03, 0.08, 0.38, 0.56], [0.4, -0.01, 0.06, 0, 0.0, 0.1, 0.0], [0.66, 0.0, 0.066, 0, 0.05, 0.05, 0.05], [0.8, -0.03, 0.055, -0.02, 0.1, 0.95, -0.25], [0.9, -0.028, 0.045, -0.02, 0.06, 0.8, -0.15], [1, 0, 0, 0, 0, 0, 0]];
 const gd = [0, 0, 0, 0, 0, 0], ge = [0, 0, 0, 0, 0, 0], MD = [0, 0, 0, 0, 0, 0], ME = [0, 0, 0, 0, 0, 0];
@@ -470,19 +474,21 @@ export function updateViewmodel(dt, s, time) {
       E.gx = -(QUADRIL.faca[0] + 0.03) - ge[0] + b1 * 0.006 * E.amp; E.gy = ge[1]; E.gz = ge[2]; E.grx = rx + ge[3]; E.gry = -(G[1] + ge[4]) + E.sx * 1.5 + b1 * 0.02 * E.amp; E.grz = -(G[2] + ge[5]) + E.sx * 0.9 - lado * 0.09;
       rx += gd[3]; ry += gd[4]; rz += gd[5]; mostra = 0; E.mostraG = b0;
     }
-    if (u.faca && mostra) { rx -= pose[3]; ry -= pose[4]; rz -= pose[5]; }
+    if (u.faca && insp && (mostra || u.faca === 4)) { rx -= pose[3]; ry -= pose[4]; rz -= pose[5]; }
+    if (u.faca === 4 && insp) { curva(INSP_CATA, s.inspect, cata); rx += cata[3]; ry += cata[4]; rz += cata[5]; mostra = 0; } else cata.fill(0);
     if (ml && u.faca === 1) { ry += ml * (E.lado > 0 ? -0.1 : -0.9); rz += ml * (E.lado > 0 ? 0.5 : -1.5); gx = ml * (E.lado > 0 ? -0.02 : 0.12); }
     if (ml && u.faca === 2) { ry -= ml * 1.1; rx -= ml * 0.35; rz += ml * (E.lado > 0 ? -0.7 : 0.5); gz = -ml * 0.1; }
     if (ml && E.combo === 2) gz -= ml * 0.14;
     // karambit: o indicador fica na argola e solta os outros dedos na manobra; as outras abrem a mão quando a faca sai do punho
-    if (u.faca === 1) maoD.pose({ anel: 1 - u.solta, gira: u.solta }); else maoD.pose({ punho: 1 - u.solta * 0.8, aberta: u.solta * 0.8 });
-    maoD.vida(time, (E.calma || 0) * firme, u.faca === 1 ? 1 : 0); if (u.solta > 0.02) maoD.onda((insp ? s.inspect * 4.5 : E.saque * 2.2), 15 * u.solta);   // na manobra os dedos passam a faca de um para o outro
+    if (u.noDedo) { maoD.pose({ anel: 1 - u.solta, gira: u.solta }); for (let i = 1; i < 4; i++) { const f = Math.max(0, Math.cos(u.giro - i * 0.55)) * u.solta; maoD.extra(i, 0, -13 * f).extra(i, 2, -8 * f); } maoD.extra(4, 1, 9 * u.solta * Math.max(0, Math.cos(u.giro + 0.9))); }   // cada dedo sai da frente quando a lâmina passa por ele
+    else maoD.pose({ punho: 1 - u.solta * 0.8, aberta: u.solta * 0.8 });
+    maoD.vida(time, (0.4 + 0.6 * (E.calma || 0)) * firme, u.noDedo ? 1 : 0); if (u.solta > 0.02) maoD.onda((insp ? s.inspect * 4.5 : E.saque * 2.2), 15 * u.solta);   // na manobra os dedos passam a faca de um para o outro
     if (mlG || estocaG) for (let i = 0; i < 4; i++) maoD.extra(i, 2, (Math.abs(mlG) + estocaG) * 7);   // aperta o cabo no golpe
   } else {
     const puxa = clamp(E.fer / 0.07, 0, 1), dedoFora = Math.max(E.corre * hip, rec ? 0.85 : 0, s.inspect >= 0 ? 1 : 0, s.switching > 0 ? 0.6 : 0);
     maoD.pose({ gatilho: (1 - puxa) * (1 - dedoFora), puxa: puxa * (1 - dedoFora), seguro: dedoFora });
     for (let i = 1; i < 4; i++) maoD.extra(i, 2, puxa * 6).extra(i, 0, puxa * 2.5);   // aperta no coice
-    maoD.vida(time, (E.calma || 0) * (1 - puxa), 1);   // e respira, tamborilando no punho
+    maoD.vida(time, (0.4 + 0.6 * (E.calma || 0)) * (1 - puxa), 1);   // e respira, tamborilando no punho
   }
   if (E.bomba > 0) E.bomba -= dt;
   if (!faca) { movePecas(u, s, dt); rx += FP.sx + E.k * 0.1 * hip; ry += FP.sy; rz += FP.sz - E.k * 0.14 * (0.3 + hip * 0.7); }
@@ -498,7 +504,7 @@ export function updateViewmodel(dt, s, time) {
   _p.y += (b2 * 0.0095 * E.amp + Math.sin(time * 1.5) * 0.0026) * (0.1 + 0.9 * hip) + ky * hip * 0.5 + ch * 0.09 * (0.25 + hip * 0.75) - c * 0.028 + pose[1] * rk - baixo * 0.26 - (s.crouch ? 0.006 : 0) * hip;
   _p.z += kz * (0.55 + 0.45 * hip) + pose[2] * rk - ml * (faca ? 0.26 : 0.2) + c * 0.02;
   if (gemeas) { _p.x += gd[0] + 0.03 - pose[0] * rk; _p.y += gd[1] - pose[1] * rk; _p.z += gd[2] - pose[2] * rk; }
-  if (faca) { _p.x += gx - mostra * 0.055 - estoca * 0.06 + armaF * 0.02; _p.y += mostra * 0.045 + armaF * 0.06 - estoca * 0.02; _p.z += gz + armaF * 0.08 - estoca * 0.24; }
+  if (faca) { _p.x += cata[0]; _p.y += cata[1]; _p.z += cata[2]; if (u.faca === 4 && s.inspect >= 0) { _p.x -= pose[0] * rk; _p.y -= pose[1] * rk; _p.z -= pose[2] * rk; } _p.x += gx - mostra * 0.055 - estoca * 0.06 + armaF * 0.02; _p.y += mostra * 0.045 + armaF * 0.06 - estoca * 0.02; _p.z += gz + armaF * 0.08 - estoca * 0.24; }
   FP.holder.position.copy(_p);
   COST.arma.passo(FP.holder, dt, corte, s.melee > 0 ? 34 : 17, hip); _p.copy(FP.holder.position);
 
@@ -554,8 +560,8 @@ export function updateViewmodel(dt, s, time) {
   }
   else if (rec && u.cartucho) maoE.pose({ apoio: (1 - mao[0]) ** 2, aberta: 1.6 * mao[0] * (1 - mao[0]), cartucho: mao[0] * mao[0] });
   else if (rec) maoE.pose({ [u.pistola ? 'apoioPistola' : 'apoio']: (1 - mao[0]) * (1 - mao[2]), aberta: 2.2 * mao[0] * (1 - mao[0]) + 0.6 * onda(mao[2], 0, 0.5), pega: mao[0] * mao[0] * (1 - mao[2]), pinca: mao[2] });
-  else if (gemeas) { const q = u.solta2 || 0; maoE.pose({ punho: 1 - q * 0.8, aberta: q * 0.8 }).vida(time, (E.calma || 0) * (1 - q), 0, 1); if (q > 0.02) maoE.onda((s.inspect >= 0 ? s.inspect * 4.5 : E.saque * 2.2) - 0.2, 15 * q); }
-  else { maoE.pose({ [u.pistola ? 'apoioPistola' : 'apoio']: 1 - ajeita * 0.55, aberta: ajeita * 0.55 }).vida(time, E.calma || 0, 0, 1); if (ajeita > 0.02) maoE.onda(time * 1.4, 8 * ajeita); }
+  else if (gemeas) { const q = u.solta2 || 0; maoE.pose({ punho: 1 - q * 0.8, aberta: q * 0.8 }).vida(time, (0.4 + 0.6 * (E.calma || 0)) * (1 - q), 0, 1); if (q > 0.02) maoE.onda((s.inspect >= 0 ? s.inspect * 4.5 : E.saque * 2.2) - 0.2, 15 * q); }
+  else { maoE.pose({ [u.pistola ? 'apoioPistola' : 'apoio']: 1 - ajeita * 0.55, aberta: ajeita * 0.55 }).vida(time, 0.4 + 0.6 * (E.calma || 0), 0, 1); if (ajeita > 0.02) maoE.onda(time * 1.4, 8 * ajeita); }
   if (novo) maoD.extra(4, 2, -20 * onda(s.reload, 0.07, 0.15)).extra(4, 1, 8 * onda(s.reload, 0.07, 0.15));   // polegar solta o retém
   maoD.passo(dt, faca ? 24 : 28); if (FP.esq.visible) maoE.passo(dt, nd >= 0 ? 32 : novo ? 26 : 18);
   // pente: preso -> cai -> novo vem na mão -> encaixa
@@ -576,6 +582,8 @@ export function updateViewmodel(dt, s, time) {
   }
   VM.root.updateMatrixWorld(true);
   if (faca && u.noDedo) prendeNoDedo(g, u);
+  if (u.rastro) rastroGiro(u, dt, corFaca());
+  if (u.pingente) balanca(u.pingente, dt, kz, krz);
   arruma(); if (VM.root.visible) efeitoArma(vmScene, g, CAMOS[faca ? FP.facaCm : FP.camo], dt, ads);
   passoVfx(dt); if (u.auraFx) u.auraFx.visible = ads < 0.3;   // a aura some ao mirar (não atrapalha a visão)
   const cx = clamp((CO.x.passo(dt, _p.x) - _p.x) * 1.5, -0.12, 0.12), cy = clamp((CO.y.passo(dt, _p.y) - _p.y) * 1.5, -0.12, 0.12), cz = clamp((CO.z.passo(dt, _p.z) - _p.z) * 1.2, -0.1, 0.1), gira = E.sx * 0.5 * hip, vivo = 0.25 + 0.75 * hip;
@@ -586,8 +594,16 @@ export function updateViewmodel(dt, s, time) {
   vmCamera.fov = lerp(61, W.scope ? 38 : u.luneta ? 46 : 45, ads);
   vmCamera.updateProjectionMatrix();
 }
+// pingente: pêndulo que procura o chão de verdade, com a arma em qualquer posição, e sente tranco, giro do mouse e passo
+const PG = { x: new Mola(120, 5.5), z: new Mola(120, 5.5) }, _gr = V();
+function balanca(o, dt, kz, krz) {
+  _gr.set(0, -1, 0).applyQuaternion(_q2.copy(FP.holder.quaternion).invert()); const t = Math.min(dt, 0.05);
+  const ax = Math.atan2(-_gr.z, -_gr.y) - E.sy * 2.2 - kz * 9, az = Math.atan2(_gr.x, -_gr.y) + E.sx * 5 + krz * 1.5 + Math.sin(E.bob) * 0.16 * E.amp;
+  o.rotation.x = PG.x.passo(t, clamp(ax, -1.5, 1.5)); PG.z.passo(t, clamp(az, -1.3, 0.05)); if (PG.z.x > 0.08) { PG.z.x = 0.08; PG.z.v *= -0.4; }   // bate na arma e volta
+  o.rotation.z = PG.z.x;
+}
 // posição da boca do cano / janela de ejeção no mundo, corrigida para a diferença de campo de visão entre as duas câmeras
-const corFaca = () => { const c = CAMOS[FP.facaCm]; return c?.aura?.[1] ?? c?.cols?.[1] ?? 0xdff6ff; };
+const corFaca = () => { const c = CAMOS[FP.facaCm]; return c?.aura?.[1] ?? c?.tiro ?? c?.cols?.[1] ?? (FP.faca === 4 ? 0x7fe3ff : 0xdff6ff); };
 function ponto(k, out) {
   const o = FP.arma?.userData[k]; if (!o) return out.copy(camera.position);
   o.updateWorldMatrix(true, false); out.setFromMatrixPosition(o.matrixWorld);

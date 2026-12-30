@@ -13,6 +13,8 @@ MARCAS.forEach((m, i) => { CEL['marca' + i] = [i * 256, 0, 256, 128]; });
 PLACAS.forEach((m, i) => { CEL['placa' + i] = [i * 256, 128, 256, 96]; });
 GRAFITES.forEach((m, i) => { CEL['grafite' + i] = [i * 512, 232, 512, 256]; });
 CARTAZES.forEach((m, i) => { CEL['cartaz' + i] = [i * 170, 496, 160, 224]; });
+const LOJAS = [['FARMÁCIA', '#c8323a', '#ffffff'], ['BANCA', '#26594b', '#ffd36b'], ['LANCHES', '#e0632c', '#fff1cf'], ['ESTACIONE', '#2f6fb5', '#ffffff'], ['METRÔ', '#2f6fb5', '#ffffff'], ['GALERIA', '#8d3a5a', '#ffe9b0'], ['TERMINAL SUL', '#1f2528', '#ffb347'], ['CENTRAL', '#1f2528', '#ffb347']];
+LOJAS.forEach((m, i) => { CEL['loja' + i] = [i * 256, 860, 256, 72]; });
 ['morro', 'peixe'].forEach((m, i) => { CEL[m] = [1024 + i * 512, 496, 512, 352]; });
 
 function letras(g, txt, cx, cy, max, alt, cor, borda = null, e = 0) {
@@ -24,6 +26,7 @@ function desenha(g) {
   const bolha = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); };
   MARCAS.forEach((m, i) => na('marca' + i, (w, h) => { letras(g, m, w / 2, 48, w - 20, 50, '#f6efe0'); g.fillStyle = '#f6efe0'; g.fillRect(14, 82, w - 28, 5); letras(g, `ALN ${4071 + i * 733} · ${22 + i}G1`, w / 2, 106, w - 40, 22, '#f6efe0'); }));
   PLACAS.forEach(([t, f, c], i) => na('placa' + i, (w, h) => { g.fillStyle = c; g.fillRect(4, 4, w - 8, h - 8); g.fillStyle = f; g.fillRect(10, 10, w - 20, h - 20); letras(g, t, w / 2, h / 2 + 2, w - 40, 46, c); }));
+  LOJAS.forEach(([t, f, c], i) => na('loja' + i, (w, h) => { g.fillStyle = f; g.fillRect(2, 2, w - 4, h - 4); g.strokeStyle = c; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16); letras(g, t, w / 2, h / 2 + 2, w - 36, 42, c); }));
   GRAFITES.forEach(([t, a, b], i) => na('grafite' + i, (w, h) => {
     for (let k = 0; k < 9; k++) bolha(50 + k * 52, 128 + Math.sin(k * 2.1 + i) * 44, 46 + (k * 7 % 5) * 5, k % 3 ? b : '#fbf4e4');   // nuvem de fundo
     // letra a letra, cada uma com a própria largura: ninguém sobe em cima da vizinha

@@ -1,4 +1,5 @@
-# Sons próprios do jogo: tiros, silenciador, recarga, cápsula e facas, sintetizados do zero (sem gravação de ninguém).
+# Sons sintetizados do zero. No jogo valem só a cápsula e as facas: tiros, recarga e passos vêm de gravações (ferramentas/sons_reais.py).
+# Rodar sem pasta sobrescreve public/assets/sons, inclusive os tiros gravados: passe uma pasta de saída e copie só o que quiser.
 # Cada tiro soma camadas, como se faz em jogo grande: estalo (onda de choque), explosão na boca do cano, soco grave,
 # mecânica da arma (modos de metal) e a cauda do ambiente (reflexos e ruído que escurece). Uso: python ferramentas/sons.py [pasta] [--mede]
 # Precisa de numpy e do ffmpeg no PATH.

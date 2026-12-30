@@ -1,4 +1,4 @@
-// Áudio: tiros, recarga e facas próprios (ferramentas/sons.py), passos e vozes gravados (ver CREDITOS.txt), com reserva sintetizada na hora; tiros em camadas, reverb gerado, áudio posicional HRTF, oclusão, passos por superfície.
+// Áudio: tiros, recarga e passos de gravações reais (ferramentas/sons_reais.py), facas próprias (ferramentas/sons.py), vozes gravadas (ver CREDITOS.txt), com reserva sintetizada na hora; tiros em camadas, reverb gerado, áudio posicional HRTF, oclusão, passos por superfície.
 import { S } from './settings.js';
 import { rayWorld } from '../shared/map.js';
 import { rand } from './state.js';
@@ -137,7 +137,7 @@ function buildBuffers() {
 }
 
 // ---------- arquivos: chegam depois e tomam o lugar do som de reserva; se um falhar, o de reserva continua
-// Tiros, recarga e facas são sintetizados por ferramentas/sons.py: 4 variações de perto (quem atira) e 2 a meia distância por arma,
+// Tiros são gravações de armas de verdade, tratadas por ferramentas/sons_reais.py: 4 variações de perto (quem atira) e 2 a meia distância por arma,
 // na ordem de WEAPONS[].sound.
 const ARMAS = ['fuzil', 'smg', 'escopeta', 'dmr', 'sniper', 'pistola', 'metralhadora', 'rajada', 'compacta', 'revolver'];
 const LONGE = ARMAS.map(() => null);
@@ -146,15 +146,15 @@ const FORCA = [0.6, 0.6, 0.82, 0.74, 0.9, 0.66, 0.6, 0.62, 0.58, 0.8];
 async function carregaGravados() {
   const um = async n => ctx.decodeAudioData(await (await fetch(`/assets/sons/${n}.ogg`)).arrayBuffer());
   const varios = async (ns, usa) => { try { usa(await Promise.all(ns.map(um))); } catch (e) { console.warn('som de reserva no lugar de', ns[0], e); } };
-  const passos = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `passo${i}`), conta = (n, k) => Array.from({ length: k }, (_, i) => n + (i + 1));
+  const conta = (n, k) => Array.from({ length: k }, (_, i) => n + (i + 1));
   await Promise.all([
     ...ARMAS.map((a, i) => varios([...conta(`t_${a}`, 4), ...conta(`t_${a}_m`, 2)], b => { BUF.gun[i] = b.slice(0, 4); LONGE[i] = b.slice(4); })),
     varios(conta('t_mudo', 3), b => { BUF.mudo = b; }), varios(conta('t_longe', 2), b => { BUF.far = b; }), varios(['t_bomba'], b => { BUF.boom = b[0]; }),
     varios(conta('capsula', 2), b => { BUF.capsula = b; }),
-    ...Object.entries({ magOut: 'r_tira', magIn: 'r_poe', rack: 'r_ferro', empty: 'r_vazio' }).map(([k, n]) => varios([n], b => { BUF[k] = b[0]; })),
+    ...Object.entries({ magOut: 'r_tira', magIn: 'r_poe', rack: 'r_ferro', empty: 'r_vazio', pMagOut: 'p_tira', pMagIn: 'p_poe', pRack: 'p_ferro', bomba: 'e_bomba' }).map(([k, n]) => varios([n], b => { BUF[k] = b[0]; })),
     ...Object.entries(VOZES).map(([k, n]) => varios([n], b => { BUF.voz[k] = b[0]; })),
     ...Object.entries({ corte: 3, saca: 2, gira: 3, bate: 2 }).map(([k, n]) => varios(conta(`f_${k}`, n), b => { BUF[k] = b; })), varios(['f_acerto'], b => { BUF.facada = b[0]; }),
-    varios(passos, b => { for (const k of ['concreto', 'tijolo', 'asfalto', 'madeira']) BUF.step[k] = b; }),
+    ...Object.entries({ pedra: ['concreto', 'tijolo', 'asfalto'], madeira: ['madeira'], metal: ['metal'], terra: ['terra'], liso: ['liso'], grama: ['grama'] }).map(([n, ks]) => varios(conta(`p_${n}`, 6), b => { for (const k of ks) BUF.step[k] = b; })),
     ...Object.entries({ tick: 'ui_clique', chime: 'ui_confirma', nega: 'ui_nega', abre: 'ui_abre', escolhe: 'ui_escolhe', roleta: 'roleta', moedas: 'moedas' }).map(([k, n]) => varios([n], b => { BUF[k] = b[0]; })),
   ]);
 }
@@ -217,6 +217,7 @@ export function shot(w, pos, local, abafado = false, pente = 1) {
   if (abafado) { play(sorteia(BUF.mudo), local ? { gain: 0.6, rate, rev: 0.06 } : { pos, gain: 0.7, rate, rev: 0.1, ref: 2.2 }); return; }
   if (local) {
     play(sorteia(variants), { gain: (FORCA[w] ?? 0.65) * rand(0.94, 1.04), rate, rev: 0.12 * perfil.tail });
+    if (w === 2) setTimeout(() => play(BUF.bomba || BUF.rack, { gain: 0.42, rate: rand(0.98, 1.04) }), 300); else if (w === 4) setTimeout(() => play(BUF.rack, { gain: 0.4, rate: rand(0.94, 1) }), 420);   // bomba da escopeta e ferrolho do sniper
     if (w !== 9 && BUF.capsula) setTimeout(() => play(sorteia(BUF.capsula), { gain: 0.09, rate: rand(0.9, 1.15) * (w === 2 ? 0.55 : w === 4 ? 0.8 : 1) }), w === 2 || w === 4 ? 780 : rand(300, 420));   // a cápsula cai no chão (o revólver guarda as dele)
     return;
   }
@@ -224,18 +225,22 @@ export function shot(w, pos, local, abafado = false, pente = 1) {
   if (d < 45) play(sorteia(d > 10 && LONGE[w]?.length ? LONGE[w] : variants), { pos, gain: 0.95, rate, rev: 0.28 * perfil.tail, ref: 4 });
   if (d > 9) play(sorteia(BUF.far), { pos, gain: Math.min(1, d / 40) * 1.1, rate: rate * (w === 2 || w === 4 ? 0.8 : 1), rev: 0.45, ref: 12 });
 }
+let pe = false;
 export function footstep(mat, pos, vol, local) {
   const list = BUF.step?.[mat] || BUF.step?.concreto;
   if (!list) return;
-  const b = list[Math.floor(Math.random() * list.length)];
-  play(b, local ? { gain: 0.32 * vol, rate: rand(0.9, 1.1) } : { pos, gain: 0.9 * vol, rate: rand(0.9, 1.1), ref: 2.5 });
+  // pé esquerdo e direito com timbres diferentes, correndo mais grave e forte; perto de mim entra o farfalhar da roupa e do equipamento
+  const b = sorteia(list), lado = (pe = !pe) ? 1.03 : 0.95, r = lado * rand(0.95, 1.05) * (vol >= 1 ? 0.96 : 1.04);
+  play(b, local ? { gain: 0.46 * vol, rate: r, rev: 0.03 } : { pos, gain: 1.25 * vol, rate: r, ref: 2.8, rev: 0.05 });
+  if (local && vol > 0.5) play(BUF.cloth, { gain: 0.05 * vol, rate: rand(1.3, 1.7) });
 }
 export function explosionSound(pos) { play(BUF.boom, { pos, gain: 1.9, rev: 0.8, ref: 10, occl: false }); }
 export function whistle(pos) { play(BUF.whistle, { pos, gain: 1.2, ref: 15, occl: false }); }
 export function bounce(pos) { play(BUF.bounce, { pos, gain: 0.5, rate: rand(0.8, 1.2), ref: 2 }); }
 export function slideSfx() { play(BUF.desliza, { gain: 0.55, rate: rand(0.95, 1.08) }); }
 export function impactSfx(mat, pos) { play(mat === 'metal' ? BUF.bounce : BUF.lasca?.[Math.floor(Math.random() * 3)], { pos, gain: mat === 'metal' ? 0.4 : 0.55, rate: rand(0.8, 1.2) * (mat === 'madeira' ? 0.7 : 1), ref: 3, occl: false }); }
-export function reloadSfx(kind) { play(BUF[kind] || BUF.tick, { gain: 0.6, rate: rand(0.95, 1.05) }); }
+// peças da recarga: pistola tem o próprio trio; escopeta usa a bomba no lugar do ferrolho
+export function reloadSfx(kind, w = -1) { if (w === 5 || w === 9) kind = { magOut: 'pMagOut', magIn: 'pMagIn', rack: 'pRack' }[kind] || kind; else if (w === 2 && kind === 'rack') kind = 'bomba'; play(BUF[kind] || BUF.tick, { gain: 0.6, rate: rand(0.95, 1.05) }); }
 export function hitSfx(kind, tom = 1) {
   play(kind === 'kill' ? BUF.kill : kind === 'head' ? BUF.head : BUF.hit, { busName: 'ui', gain: kind === 'body' ? 0.7 : 0.85, rate: (kind === 'body' ? rand(0.97, 1.04) : 1) * tom });
   if (kind === 'kill' && tom > 1.01) play(BUF.head, { busName: 'ui', gain: 0.35, rate: tom * 0.9 });   // sequência: um "ting" a mais por cima

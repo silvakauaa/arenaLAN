@@ -327,7 +327,7 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
   const metal = +def.metal || 0;
   const pal = [V4(0xffffff)], ma = [new THREE.Vector2(metal ? 0.26 : aspereza, metal ? 0.85 : 0.02)];
   for (const [c, r = 0.6, mt = 0, e = 0] of paleta) { pal.push(V4(c, e)); ma.push(new THREE.Vector2(r, mt)); }
-  while (pal.length < 8) { pal.push(V4(0xff00ff)); ma.push(new THREE.Vector2(0.6, 0)); }
+  while (pal.length < 10) { pal.push(V4(0xff00ff)); ma.push(new THREE.Vector2(0.6, 0)); }
   const u = m.userData.u = {
     pal: { value: pal }, ma: { value: ma }, tempo: TEMPO, brilho: { value: def.brilho || 0 }, anima: { value: def.anim || def.pat === 'cristal' ? ANIMA[def.pat] || 3 : 0 },
     base: { value: new THREE.Color(def.cols?.[0] ?? def.color ?? def.main ?? 0xffffff) },
@@ -340,7 +340,7 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zona; varying float vZona; varying vec3 vMolde;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZona = zona; vMolde = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying float vZona; uniform vec4 pal[8]; uniform vec2 ma[8]; uniform float tempo, brilho, anima, aroForca, clarao, vfx, trama, gasto; uniform vec3 base, aro, cB, cC, cFx; uniform float ruidoE; varying vec3 vMolde;
+      varying float vZona; uniform vec4 pal[10]; uniform vec2 ma[10]; uniform float tempo, brilho, anima, aroForca, clarao, vfx, trama, gasto; uniform vec3 base, aro, cB, cC, cFx; uniform float ruidoE; varying vec3 vMolde;
       ${RUIDO}
       vec3 luzPropria = vec3(0.0); float quinaG = 0.0, poroG = 0.0;
       float longeT() { return smoothstep(6.0, 18.0, length(vViewPosition)); }   // cor do time: discreta de perto, para a skin aparecer, e cheia de longe`)
@@ -403,7 +403,11 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
         diffuseColor.rgb = pz.rgb; luzPropria = pz.rgb * pz.a;
       }
       float sombraZ = saturate((vZona - float(zi)) / 0.45);   // sombra gravada na malha (fração da zona)
-      if (trama > 0.5) {   // tecido e couro das mangas e luvas, com o desenho sumindo de longe
+      if (trama > 0.5 && zi > 6 && zi < 9) {   // pele e unhas: manchas de sangue por baixo, poros e um calor na contraluz
+        vec3 qP = vMolde * 1000.0; float pP = saturate(1.5 - length(fwidth(qP)) * 1.2), corada = 0.5 + 0.5 * snoise(vMolde * 70.0);
+        if (zi == 7) { diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.92, 0.89), corada * 0.7); diffuseColor.rgb *= 1.0 + 0.07 * snoise(qP * vec3(0.9, 0.9, 0.55)) * pP; }
+        float cp = pow(1.0 - saturate(dot(nV, oV)), 3.0); luzPropria += pz.rgb * vec3(0.45, 0.2, 0.13) * cp * 0.25;
+      } else if (trama > 0.5) {   // tecido e couro das mangas e luvas, com o desenho sumindo de longe
         vec3 qT = vMolde * 1000.0; float perto = saturate(1.6 - length(fwidth(qT)) * 1.1), fio = 0.0;
         if (zi == 4 || zi == 3) fio = snoise(qT * 0.42) * 0.55 + snoise(qT * 1.1) * 0.35; else fio = sin((qT.y + qT.x) * 3.1 + qT.z * 3.1) * sin((qT.y + qT.x) * 3.1 - qT.z * 3.1) * 0.8;
         diffuseColor.rgb *= 1.0 + 0.2 * fio * perto; diffuseColor.rgb *= 1.0 + 0.1 * snoise(vMolde * 60.0);
@@ -423,7 +427,7 @@ export function matPintado(def, paleta, { aro = 0, aroForca = 0, aspereza = 0.55
         diffuseColor.rgb *= 1.0 + 0.05 * poroG + 0.07 * (mancha - 0.5);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.7 + 0.035, quinaG * 0.6);
       }
-      diffuseColor.rgb *= 1.0 - 0.72 * sombraZ;`)
+      diffuseColor.rgb *= trama > 0.5 && zi == 7 ? mix(vec3(1.0), vec3(0.66, 0.46, 0.40), smoothstep(0.25, 1.0, sombraZ) * 0.32) : vec3(1.0 - 0.72 * sombraZ);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(ma[zi].x - quinaG * 0.18 + poroG * 0.07, 0.06, 1.0); if (trama > 0.5) roughnessFactor = clamp(roughnessFactor + 0.12 * snoise(vMolde * 420.0), 0.08, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = ma[zi].y;')
       .replace('#include <opaque_fragment>', `

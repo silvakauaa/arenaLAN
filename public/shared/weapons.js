@@ -74,6 +74,7 @@ export const KNIVES = [
   { id: 'karambit', name: 'Karambit', rar: 'rara', unlock: 2 },
   { id: 'butterfly', name: 'Butterfly', rar: 'epica', unlock: 4 },
   { id: 'gemeas', name: 'Presas Gêmeas', rar: 'lendaria', unlock: 6 },   // uma em cada mão
+  { id: 'catavento', name: 'Cata-vento', rar: 'lendaria', unlock: 1 },   // duas pontas, gira no indicador
 ];
 
 // Corrida Armada: a cada abate o jogador passa para a próxima; eliminar com a última vence.
@@ -313,6 +314,23 @@ CAMOS.push(
   { id: 'jabuticaba', name: 'Jabuticaba', color: 0x3a1a6a, pat: 'turvo', cols: [0x0d0a1c, 0x6a22d8, 0xff3f9a], metal: 1, brilho: 0.25, anim: true, vfx: 0, tiro: 0xb06aff, rar: 'lendaria', unlock: 9 },
   { id: 'esmeralda', name: 'Esmeralda Bruta', color: 0x0f8a5a, pat: 'turvo', cols: [0x03231a, 0x12b877, 0xc8ffd8], metal: 1, brilho: 0.25, anim: true, vfx: 0, tiro: 0x5affb0, rar: 'epica', unlock: 11 },
   { id: 'damascorubro', name: 'Damasco Rubro', color: 0x8a1a22, pat: 'damasco', cols: [0x2a0a0e, 0xd8353a, 0xffc9a0], metal: 1, anim: true, vfx: 0, tiro: 0xff5a4a, rar: 'lendaria', unlock: 13 },
+);
+// --- Linhas de arma: além da pintura, a arma ganha carenagem, filetes e pingente próprios (kits.js).
+// pal: cores das zonas 1 a 9 [cor, aspereza, metal, luz]: escuro, filete, aço, borracha, luz, claro, lente, extra, extra 2
+const LENTE = [0x1d3a4a, 0.08, 0.3];
+CAMOS.push(
+  { id: 'breu', name: 'Breu', kit: 'breu', color: 0x1b1c21, pat: 'hexagonos', cols: [0x1b1c21, 0x25262d, 0x3a1518], vfx: 0, tiro: 0xff3a30, rar: 'lendaria', unlock: 1,
+    pal: [[0x0e0f12, 0.5, 0.3], [0xa81820, 0.36, 0.5], [0x34373e, 0.3, 0.85], [0x0b0c0e, 0.85], [0xff2418, 0.4, 0, 2.6], [0x9aa0aa, 0.35, 0.6], LENTE, [0x4a0d12, 0.5], [0xa81820, 0.7]] },
+  { id: 'majestade', name: 'Majestade', kit: 'majestade', color: 0xece8f2, pat: 'ondas', cols: [0xece8f2, 0xcfc6e0, 0xffffff], vfx: 0, tiro: 0xffd76a, rar: 'lendaria', unlock: 1,
+    pal: [[0x24222c, 0.36, 0.4], [0xf2b632, 0.2, 1], [0x8d6a1c, 0.28, 0.9], [0x1a1820, 0.7], [0xc58bff, 0.4, 0, 1.8], [0xf4f1fa, 0.3, 0.1], LENTE, [0x5a2aa8, 0.42, 0.25], [0x7d3fe0, 0.6]] },
+  { id: 'boitata', name: 'Boitatá', kit: 'boitata', color: 0x8e1a1c, pat: 'escamas', cols: [0x8e1a1c, 0x6d1013, 0xb83324], vfx: 0, tiro: 0xffa030, fx: 'brasas', rar: 'lendaria', unlock: 1,
+    pal: [[0x1e1a1b, 0.55, 0.2], [0xe8a92c, 0.22, 1], [0x50474a, 0.34, 0.8], [0x2a2022, 0.8], [0xffb52e, 0.4, 0, 2.6], [0xe9dcc4, 0.4, 0.05], LENTE, [0x5a1214, 0.7], [0xc21f22, 0.85]] },
+  { id: 'baile', name: 'Baile', kit: 'baile', color: 0x8a2be0, pat: 'grafite', cols: [0x7a22cf, 0xff4fc8, 0x2fd6e8], vfx: 0, tiro: 0x3fe8ff, fx: 'pixels', rar: 'lendaria', unlock: 1,
+    pal: [[0x171a26, 0.42, 0.35], [0x2fb8d8, 0.3, 0.6], [0x4a5468, 0.28, 0.85], [0x11131c, 0.8], [0x35eaff, 0.4, 0, 2.0], [0xc8d4e2, 0.25, 0.85], LENTE, [0xff9a4a, 0.38, 0.35], [0xff4fc8, 0.5]] },
+  { id: 'matinta', name: 'Matinta', kit: 'matinta', color: 0x22252b, pat: 'rachado', cols: [0x22252b, 0x15171b, 0x3a4048], vfx: 0, tiro: 0x6ffce0, rar: 'lendaria', unlock: 1,
+    pal: [[0x0d0e11, 0.3, 0.75], [0x59606a, 0.3, 0.85], [0x1a1c21, 0.28, 0.9], [0x111215, 0.6, 0.2], [0x5dffd8, 0.4, 0, 2.2], [0xb4bac2, 0.42, 0.25], LENTE, [0x2c3f44, 0.5], [0x5dffd8, 0.6]] },
+  { id: 'estopim', name: 'Estopim', kit: 'estopim', color: 0xff6a14, pat: 'faixas', cols: [0xf0600f, 0xd9480a, 0xff8a2a], vfx: 0, tiro: 0xff8a2a, fx: 'faiscas', rar: 'lendaria', unlock: 1,
+    pal: [[0x24211f, 0.42, 0.3], [0x9c1c14, 0.3, 0.6], [0x3a3634, 0.3, 0.85], [0x141212, 0.8], [0xffc21f, 0.4, 0, 2.2], [0xd8d2c8, 0.3, 0.7], LENTE, [0x9c1c14, 0.4], [0xffc21f, 0.6]] },
 );
 export const indiceColecao = (id, vari = 0, nivel = 1) => CAMOS.findIndex(x => x.id === `${id}.${vari}.${nivel}`);
 

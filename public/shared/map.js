@@ -541,8 +541,123 @@ function buildPelo() {
   };
 }
 
-const MAP_BUILDERS = { vila: buildVila, arena: buildArena, laje: buildLaje, patio: buildPatio, pelo: buildPelo };
-export const MAP_LIST = [{ id: 'vila', name: 'Cais da Garoupa' }, { id: 'arena', name: 'Feira do Caju' }, { id: 'laje', name: 'Laje das Pipas' }, { id: 'patio', name: 'Pátio dos Contêineres' }, { id: 'pelo', name: 'Ladeira do Pelô' }];
+// Centro: cidade grande, girada 180° em volta do meio. A avenida corta o mapa de norte a sul; cada lado tem uma quadra do meio com a
+// galeria de dois andares e o largo, um estacionamento com laje e uma obra. Rotas de base a base: rua norte, rua sul, arcada do meio e o
+// caminho de cima (escada na base, corredor, galeria e passarela sobre a avenida).
+function buildCentro() {
+  const { boxes, detail, bx, escada, caixote, barril, barraca, canteiro, parede, peca } = kit();
+  const H = 52, A = 3.6, LJ = 0.25, V = 0xffffff, FER = 0x6f8a86, CON = 0xc9c3b6, gira = fn => { fn(1); fn(-1); };
+  // --- limites: prédios em volta; nas pontas da avenida, barreira baixa com a rua continuando atrás
+  gira(s => {
+    bx(s * H, 0, -H - 1, s * (H + 1), 14, H + 1, V, 'tijolo', 'liso', 'oculta');
+    for (const k of [-1, 1]) bx(k * 9, 0, s * H, k * (H + 1), 14, s * (H + 1), V, 'tijolo', 'liso', 'oculta');
+    bx(-9, 0, s * H, 9, 1.0, s * (H + 0.6), CON, 'concreto', 'concreto'); bx(-9, 1.0, s * (H + 0.02), 9, 14, s * (H + 1), V, 'ar', 'liso', 'oculta');
+    detail.push({ t: 'quadra', c: [s * H, 0], a: [0, 1], n: [-s, 0], L: 104, k: s > 0 ? 0 : 3 }, { t: 'rualonga', s, H });
+    for (const k of [-1, 1]) detail.push({ t: 'quadra', c: [k * 30.5, s * H], a: [1, 0], n: [0, -s], L: 43, k: s * k > 0 ? 1 : 5 });
+  });
+  const COR = { 1: [0xd9b48a, 0xc7d0cc, 0xb9785e, 0xe7dcc4, 0x9fb4bd], '-1': [0xa9bfae, 0xe2cfa6, 0x8fa0ab, 0xd8a58c, 0xeae2d0] };
+  gira(s => {
+    const C = COR[s], q = (x0, y0, z0, x1, y1, z1, c, mat, est, flag) => bx(s * x0, y0, s * z0, s * x1, y1, s * z1, c, mat, est, flag);
+    const px = (a, b, h0, h1) => [s * a, s * b, h0, h1];
+    // prédio maciço: colisão até 14 m, desenho até h
+    const predio = (x0, z0, x1, z1, h, c, tipo, faces, y0 = 0) => { q(x0, y0, z0, x1, Math.max(y0 + 1, Math.min(14, h)), z1, c, 'tijolo', 'reboco');
+      detail.push({ t: 'predio', x0: Math.min(s * x0, s * x1), x1: Math.max(s * x0, s * x1), z0: Math.min(s * z0, s * z1), z1: Math.max(s * z0, s * z1), y0, h, c, tipo, faces, s }); };
+    const carro = (x, z, aoLongoX, c, y = 0) => { const [w, d] = aoLongoX ? [4.3, 1.9] : [1.9, 4.3]; peca('carro', s * x, s * z, w, 1.45, d, 'metal', { y, aoLongoX, c, s }); };
+    const onibus = (x, z, aoLongoX, c) => { const [w, d] = aoLongoX ? [10.4, 2.5] : [2.5, 10.4]; peca('onibus', s * x, s * z, w, 3.05, d, 'metal', { aoLongoX, c, s }); };
+    const cacamba = (x, z, aoLongoX) => { const [w, d] = aoLongoX ? [2.2, 1.3] : [1.3, 2.2]; peca('cacamba', s * x, s * z, w, 1.35, d, 'metal', { aoLongoX, c: s > 0 ? 0x4f8f6a : 0xc79a45 }); };
+    const barreira = (x, z, aoLongoX, y = 0) => { const [w, d] = aoLongoX ? [2.6, 0.6] : [0.6, 2.6]; peca('barreira', s * x, s * z, w, 1.05, d, 'concreto', { y, aoLongoX }); };
+
+    // --- fileira que separa a base: quatro prédios, duas ruas e a arcada do meio, com o corredor por cima
+    predio(34, -52, 42, -34, 22, C[0], 0, 'lon' + 's'); predio(34, -26, 42, -2.5, 17, C[1], 1, 'lon'); predio(34, 2.5, 42, 26, 26, C[2], 2, 'los'); predio(34, 34, 42, 52, 19, C[3], 1, 'lon');
+    q(34, A - LJ, -2.5, 42, A, 2.5, CON, 'concreto', 'concreto'); predio(34, -2.5, 42, 2.5, 15, C[3], 1, 'lo', 7.2);
+    q(42, A - LJ, -2.5, 44.2, A, 2.5, CON, 'concreto', 'concreto'); q(44.08, A, -2.5, 44.2, A + 0.95, 2.5, FER, 'metal', 'grade'); q(42, A, -2.5, 44.08, A + 0.95, -2.38, FER, 'metal', 'grade');
+    for (const z of [-2.3, 2.3]) q(43.9, 0, z - 0.15, 44.2, A - LJ, z + 0.15, 0x7b8587, 'metal', 'liso');
+    escada(s * 43.1, s * 2.5, [0, s], 2.1, 0, A, CON, 'concreto', 0.36, 0.48);
+    caixote(s * 38, s * 1.4, 1.1, 1.1, A);
+    // --- base: calçada, carros parados, ponto de ônibus e caixas
+    carro(46.4, -20, false, 0xc8493a); carro(46.4, 14.5, false, 0x3f7f9a); carro(46.2, 40, false, 0xe6b23f); peca('ponto', s * 50.6, s * -30, 1.4, 2.5, 4.2, 'metal', { s });
+    caixote(s * 45.4, s * -40, 1.2, 1.2); caixote(s * 45.6, s * -38.7, 1.0, 1.0); caixote(s * 45, s * 29.4, 1.2, 1.2); barreira(44.6, -30, false); cacamba(43, 21.4, false); canteiro(s * 50, s * 28, 1.8); canteiro(s * 50, s * 3.4, 1.8);
+
+    // --- galeria: dois andares com lojas, escada por dentro e portas para os quatro lados
+    const x0 = 12, x1 = 28, z0 = -12, z1 = 12, e = 0.4, GC = s > 0 ? 0xe9dcc0 : 0xcfd9d3, TOP = 7.2;
+    parede('z', s * z0, s * z1, s * x0, s * (x0 + e), 0, A - LJ, [px(-9.6, -6.8, 0, 2.7), px(7.6, 10.4, 0, 2.7), px(-4.6, -1.8, 0.95, 2.5)], GC, 'tijolo', 'reboco');
+    parede('z', s * z0, s * z1, s * (x1 - e), s * x1, 0, A - LJ, [px(-2, 1, 0, 2.6), px(6, 8.4, 1.0, 2.4)], GC, 'tijolo', 'reboco');
+    parede('x', s * (x0 + e), s * (x1 - e), s * z0, s * (z0 + e), 0, A - LJ, [px(18, 21, 0, 2.6), px(14, 16.4, 1.0, 2.4)], GC, 'tijolo', 'reboco');
+    parede('x', s * (x0 + e), s * (x1 - e), s * (z1 - e), s * z1, 0, A - LJ, [px(17, 20, 0, 2.6), px(23.4, 26, 1.0, 2.4)], GC, 'tijolo', 'reboco');
+    // laje do andar de cima, com o vão da escada
+    q(x0, A - LJ, z0, 22.4, A, z1, CON, 'concreto', 'ladrilho'); q(25.4, A - LJ, z0, x1, A, z1, CON, 'concreto', 'ladrilho'); q(22.4, A - LJ, z0, 25.4, A, 2.4, CON, 'concreto', 'ladrilho'); q(22.4, A - LJ, 8.4, 25.4, A, z1, CON, 'concreto', 'ladrilho');
+    escada(s * 23.9, s * 2.4, [0, s], 2.4, 0, A, CON, 'ladrilho', 0.36, 0.5);
+    q(22.4, A, 2.4, 22.52, A + 0.95, 8.4, FER, 'metal', 'grade'); q(25.28, A, 2.4, 25.4, A + 0.95, 8.4, FER, 'metal', 'grade'); q(22.4, A, 8.28, 25.4, A + 0.95, 8.4, FER, 'metal', 'grade');
+    parede('z', s * z0, s * z1, s * x0, s * (x0 + e), A, TOP, [px(-1.4, 1.4, A, 6.2), px(-9.6, -6.4, 4.6, 6.2), px(5.4, 9.6, 4.6, 6.2)], GC, 'tijolo', 'reboco');
+    parede('z', s * z0, s * z1, s * (x1 - e), s * x1, A, TOP, [px(-1.4, 1.4, A, 6.2), px(-9, -6, 4.6, 6.2)], GC, 'tijolo', 'reboco');
+    parede('x', s * (x0 + e), s * (x1 - e), s * z0, s * (z0 + e), A, TOP, [px(15, 18, 4.6, 6.2), px(21, 24, 4.6, 6.2)], GC, 'tijolo', 'reboco');
+    parede('x', s * (x0 + e), s * (x1 - e), s * (z1 - e), s * z1, A, TOP, [px(14.4, 18.4, 4.6, 6.2)], GC, 'tijolo', 'reboco');
+    predio(x0, z0, x1, z1, 21, GC, 2, 'lons', TOP); detail.push({ t: 'galeria', s, x0, x1, z0, z1, A, TOP });
+    for (const [x, z] of [[17, -4], [17, 4], [22.4, -7]]) q(x - 0.25, 0, z - 0.25, x + 0.25, A - LJ, z + 0.25, 0xf0e8d6, 'concreto', 'liso');
+    peca('balcao', s * 14.6, s * 2.4, 1.0, 1.1, 3.2, 'madeira', { c: 0x2f6f63 }); peca('balcao', s * 25.6, s * -8.6, 3.2, 1.1, 1.0, 'madeira', { c: 0x8d4f2c }); caixote(s * 20, s * 8.6, 1.1, 1.1, 0, 'laranja'); caixote(s * 15.2, s * -10.4, 1.1, 1.1);
+    caixote(s * 15, s * -4, 1.2, 1.2, A); caixote(s * 26.4, s * 10.4, 1.1, 1.1, A); peca('balcao', s * 18.6, s * 7.6, 3.2, 1.1, 1.0, 'madeira', { y: A, c: 0x5b3a86 }); q(19.4, A, -6, 19.7, TOP, -1.4, 0xf0e8d6, 'tijolo', 'reboco');
+    // ponte do corredor até a galeria e passarela sobre a avenida
+    q(28, A - LJ, -1.4, 34, A, 1.4, 0xb9b3a6, 'metal', 'liso'); for (const z of [-1.4, 1.28]) q(28, A, z, 34, A + 0.95, z + 0.12, FER, 'metal', 'grade');
+    q(0, A - LJ, -1.4, 12, A, 1.4, 0xb9b3a6, 'metal', 'liso'); q(0, A, -1.4, 12, A + 0.95, -1.28, FER, 'metal', 'grade'); q(0, A, 1.28, 9.4, A + 0.95, 1.4, FER, 'metal', 'grade'); q(11.5, A, 1.28, 12, A + 0.95, 1.4, FER, 'metal', 'grade');
+    escada(s * 10.45, s * 1.4, [0, s], 1.9, 0, A, CON, 'concreto', 0.36, 0.48); for (const z of [-1.1, 1.1]) q(8.3, 0, z - 0.2, 8.7, A - LJ, z + 0.2, 0x7b8587, 'metal', 'liso');
+    // prédio e beco ao norte da galeria; beco de serviço atrás
+    predio(12, -26, 27, -16, 28, C[4], 0, 'lons'); cacamba(29, -19, false); cacamba(32.9, 8.6, false); caixote(s * 29, s * -6.4, 1.2, 1.2); caixote(s * 30.2, s * -6.2, 0.95, 0.95); barril(s * 33.2, s * -12.4, 0x6f8a86); caixote(s * 33, s * 16.4, 1.2, 1.2); caixote(s * 13.4, s * -14.6, 1.1, 1.1); barril(s * 25.6, s * -13, 0xc7a04a);
+    // --- largo com árvores, banca, trailer de lanche e entrada do metrô
+    canteiro(s * 15.4, s * 16.2, 2.2); canteiro(s * 15.4, s * 23, 2.2); canteiro(s * 30, s * 23.6, 2.0); peca('banca', s * 24.6, s * 16.4, 3.2, 2.6, 2.4, 'metal', { s });
+    peca('metro', s * 20.6, s * 24, 4.4, 1.15, 2.4, 'concreto', { s }); peca('banco', s * 19, s * 18.4, 2.0, 0.5, 0.6, 'madeira', {}); barraca(s * 28.6, s * 19.6, false, s > 0 ? 0 : 2, s > 0 ? 'coco' : 'laranja');
+
+    // --- estacionamento (norte): laje de carros, com escada para a rua e para a avenida
+    q(13, A - LJ, -50, 30, A, -36, CON, 'concreto', 'concreto');
+    for (const x of [13.4, 21.5, 29.6]) for (const z of [-49.6, -43, -36.4]) q(x - 0.3, 0, z - 0.3, x + 0.3, A - LJ, z + 0.3, 0xe6b23f, 'concreto', 'concreto');
+    q(13, A, -36.2, 20, A + 1, -36, CON, 'concreto', 'concreto'); q(23, A, -36.2, 30, A + 1, -36, CON, 'concreto', 'concreto'); q(29.8, A, -50, 30, A + 1, -36.2, CON, 'concreto', 'concreto'); q(13, A, -50, 29.8, A + 1, -49.8, CON, 'concreto', 'concreto'); q(13, A, -45.8, 13.2, A + 1, -36.2, CON, 'concreto', 'concreto'); q(13, A, -49.8, 13.2, A + 1, -48.2, CON, 'concreto', 'concreto');
+    escada(s * 21.5, s * -36, [0, s], 3, 0, A, CON, 'concreto', 0.36, 0.48); escada(s * 13, s * -47, [-s, 0], 2.4, 0, A, CON, 'concreto', 0.36, 0.48);
+    carro(17.4, -39.6, false, 0xe9e4d8); carro(25.4, -46.4, false, 0x5a6a78); carro(25.4, -39.4, false, 0xc8493a); carro(17.4, -46.6, false, 0x3f8f6f); caixote(s * 27.8, s * -43, 1.1, 1.1);
+    carro(18, -46.2, false, 0x3f7f9a, A); carro(26, -40.6, false, 0xe6b23f, A); barreira(21.5, -43, true, A); barreira(16.4, -39.8, true, A); detail.push({ t: 'estacionamento', s, x0: 13, x1: 30, z0: -50, z1: -36, A });
+    q(13, 0, -50, 13.3, 1.1, -48.4, CON, 'concreto', 'concreto'); q(13, 0, -45.4, 13.3, 1.1, -39, CON, 'concreto', 'concreto'); q(24.4, 0, -36.3, 30, 1.1, -36, CON, 'concreto', 'concreto'); caixote(s * 32.4, s * -45, 1.2, 1.2);
+
+    // --- obra (sul): esqueleto de concreto, tapume, areia e grua
+    q(13, A - LJ, 41, 30, A, 51, CON, 'concreto', 'concreto'); for (const x of [13.5, 21.5, 29.5]) for (const z of [41.5, 50.5]) { q(x - 0.28, 0, z - 0.28, x + 0.28, A - LJ, z + 0.28, 0xb8b1a2, 'concreto', 'concreto'); q(x - 0.28, A, z - 0.28, x + 0.28, A + 2.9, z + 0.28, 0xb8b1a2, 'concreto', 'concreto'); }
+    q(13, A + 2.9, 41, 21.8, A + 3.15, 51, CON, 'concreto', 'concreto');
+    escada(s * 17.4, s * 41, [0, -s], 2.2, 0, A, 0xb98f5f, 'madeira', 0.36, 0.48); escada(s * 26, s * 41, [0, -s], 2.2, 0, A, 0xb98f5f, 'madeira', 0.36, 0.48);
+    for (const [a, b] of [[13, 16.2], [18.6, 24.8], [27.2, 30]]) q(a, A, 41, b, A + 0.95, 41.1, 0xe6b23f, 'madeira', 'ripas'); for (const x of [13, 29.9]) q(x, A, 41.1, x + 0.1, A + 0.95, 51, 0xe6b23f, 'madeira', 'ripas'); q(13, A, 50.9, 30, A + 0.95, 51, 0xe6b23f, 'madeira', 'ripas');
+    q(18, 0, 46.4, 24.6, 2.4, 46.7, 0xc98f6b, 'tijolo', 'tijolo'); q(22, A, 44, 22.3, A + 1.5, 47.6, 0xc98f6b, 'tijolo', 'tijolo');
+    peca('tijolos', s * 27.4, s * 48.4, 1.5, 1.25, 1.1, 'tijolo'); peca('tijolos', s * 26.4, s * 46.8, 1.5, 1.25, 1.1, 'tijolo', { y: A }); peca('areia', s * 14.6, s * 37.4, 2.6, 1.0, 2.2, 'terra', {}); peca('sacas', s * 15.6, s * 48.6, 0.95, 1.12, 1.5, 'madeira'); caixote(s * 16.4, s * 47.4, 1.2, 1.2, A);
+    q(11.6, 0, 36, 11.75, 2.3, 41.4, s > 0 ? 0x3f8f6a : 0x3f6f9a, 'madeira', 'ripas'); q(11.6, 0, 44.4, 11.75, 2.3, 51.9, s > 0 ? 0x3f8f6a : 0x3f6f9a, 'madeira', 'ripas'); detail.push({ t: 'obra', s, A });
+    bx(s * 32 - 1.1, 0, s * 47 - 1.1, s * 32 + 1.1, 9, s * 47 + 1.1, V, 'metal', 'liso', 'oculta'); detail.push({ t: 'grua', x: s * 32, z: s * 47, s }); barril(s * 31.4, s * 39, 0xd8553a);
+
+    // --- ruas e avenida: ônibus, carros, barreiras e canteiro central
+    onibus(5.2, -13.4, false, s > 0 ? 0xd8483a : 0x2f7f9a); onibus(2.6, -30, true, s > 0 ? 0xe6b23f : 0x3f8f6a); carro(5.6, 20, false, 0xf0ece2); carro(5.4, 43.4, false, 0x8e5bd6); carro(6.2, -40, false, 0x2f8f8a);
+    barreira(3.4, 6.4, true); barreira(6.8, -3.6, true); barreira(1.8, 14.6, false); canteiro(0, s * 21, 1.8); canteiro(0, s * 42.6, 1.8); canteiro(0, s * 9.6, 1.6, false);
+    carro(16, -27.4, true, 0x5a6a78); carro(28.4, -32.4, true, 0xc8493a); carro(15, 32.6, true, 0x3f7f9a); carro(27, 27.6, true, 0xe9e4d8); barraca(s * 31.6, s * 31.6, true, 1, 'manga'); caixote(s * 11, s * -34.6, 1.1, 1.1); barreira(32.6, -28, false);
+    for (const [x, z, n] of [[9.9, -25.4, 0], [9.9, 34.6, 1], [9.9, 25.2, 2]]) detail.push({ t: 'semaforo', x: s * x, z: s * z, s, n });
+    for (const [x, z] of [[10.2, -18], [10.2, 14], [10.2, 40], [29, -26.6], [29, 26.4], [43, -28], [43, 12], [43, 40], [33.4, -4]]) detail.push({ t: 'poste', x: s * x, z: s * z });
+    for (const z of [-46, -38, -20, -8, 8, 18, 38, 47]) for (const x of [3, 6]) if (x === 6 || s > 0) detail.push({ t: 'listra', x: s * (x === 6 ? 4.6 : 0.0), z: s * z, w: x === 6 ? 0.14 : 0.01, l: 2.4 });
+    detail.push({ t: 'bandeirinhas', a: [s * 12, 7, s * 11], b: [s * 34, 6.4, s * 13] }, { t: 'fios', a: [s * 34, 8.6, s * -20], b: [s * 27, 9.2, s * -22], tenis: true }, { t: 'fios', a: [s * 34, 9.4, s * 9], b: [s * 28, 8.4, s * 6] });
+  });
+  const spawns = [], wp = [], base = [[48.6, -42], [49.4, -18], [48.8, -8.5], [49.2, 9], [48.8, 19], [48.6, 44]];
+  par(spawns, ...base, [31, -16], [30.6, 13], [20, -14], [11.2, 49], [32, -50], [20, -51], [8, -50], [22, 39]);
+  par(wp, ...base, [45, -14], [48.5, -30], [48.5, 30.5], [49.5, 37], [45, -25], [45, 0], [48, 2], [43.2, 8.6], [43.1, A, 1.6], [38, A, -0.8], [31, A, 0], [44, -45], [44.4, 34.5], [46, 25.6], [48.4, -36], [48.6, 13.6],
+    [38, -30], [38, 30], [38, 0], [31, -30], [31, 34.6], [31, 0], [31, -14], [31, 12.4], [31, -23], [31, 20.6], [24, -30], [22, 30], [12, -30], [11, 29.6], [30.4, 4],
+    // galeria embaixo e em cima
+    [26.4, -0.4], [19.6, -10.4], [19.5, -14], [18.6, 10.4], [18.5, 13.6], [14, -8.2], [11, -8.2], [14, 9], [11, 9.2], [20, 0.4], [20, 5.6], [15, -1.4], [24, 9.6], [24.4, -4.4], [26.6, 6.6],
+    [24, A, 1.2], [21, A, 0.4], [26.8, A, 0], [14, A, 0], [16.6, A, -8.6], [23.6, A, -8.6], [14.4, A, 8.6], [20.6, A, 10.6], [26.8, A, 5], [17, A, 2.6], [6, A, 0], [10.45, A, 0], [10.45, 7.6],
+    // largo e avenida
+    [18, 21.4], [22, 21.4], [21, 14], [27, 22.6], [28, 14.4], [12.4, 19.6], [10.6, 23.4], [8, 27], [8, 14], [3, 11], [2.6, 3.6], [8, -8], [2.4, -7], [2.2, -20], [8, -20.6], [8, -25], [2.4, 25.6], [8, 33.6], [2.4, 37], [8, 38.6], [8, 47], [2.4, 48.6], [2.6, -36], [2.6, -45], [8.8, -36], [10.6, 0], [4.4, 1.4],
+    // estacionamento
+    [21.5, -30], [21.5, A, -37.4], [15, A, -47], [6.6, -47], [23, A, -45.4], [28.2, A, -46], [28, A, -37.4], [15.4, A, -42], [21.5, -40], [15.2, -43], [21.6, -46.4], [28, -40.6], [28.2, -47.6], [11, -37.2], [11, -42.4], [32, -40], [32, -48], [15, -51], [27, -51], [24, -34.6], [11, -51],
+    // obra
+    [17.4, 34.6], [26, 34.6], [17.4, A, 42.4], [26, A, 42.4], [14.8, A, 45], [20.4, A, 48.8], [24.6, A, 48.8], [28.4, A, 44], [20, A, 44], [21.4, 39], [21.4, 44], [15.4, 44], [28, 44], [12.4, 43], [10, 43], [20, 48.6], [25.4, 49.6], [29, 39], [32, 43], [32, 36.6], [14.4, 40]);
+  wp.push([0, 0], [0, A, 0]);
+  return {
+    id: 'centro', name: 'Centro', half: H, ground: 'asfalto', piso: 'centro', sky: 'tarde', boxes, detail, spawns,
+    teamSpawns: [null, base.map(([x, z]) => [-x, -z]), base],
+    flags: [{ name: 'A', x: -22, y: 0, z: -19.6 }, { name: 'B', x: 0, y: 0, z: 0 }, { name: 'C', x: 22, y: 0, z: 19.6 }],
+    waypoints: wp,
+  };
+}
+
+const MAP_BUILDERS = { vila: buildVila, arena: buildArena, laje: buildLaje, patio: buildPatio, pelo: buildPelo, centro: buildCentro };
+export const MAP_LIST = [{ id: 'centro', name: 'Centro' }, { id: 'vila', name: 'Cais da Garoupa' }, { id: 'arena', name: 'Feira do Caju' }, { id: 'laje', name: 'Laje das Pipas' }, { id: 'patio', name: 'Pátio dos Contêineres' }, { id: 'pelo', name: 'Ladeira do Pelô' }];
 
 // Mapa ativo (mutável). Os campos são trocados por setMap; sempre leia WORLD.x na hora de usar.
 export const WORLD = { id: '', name: '', half: 40, ground: 'terra', sky: 'dia', boxes: [], spawns: [], teamSpawns: [],
@@ -604,7 +719,8 @@ export function move(p, v, dt, h = PLAYER_H) {
 // Material do chão sob os pés (para som de passos)
 export function groundMaterial(x, y, z) {
   for (const b of WORLD.boxes)
-    if (Math.abs(b[4] - y) < 0.05 && x > b[0] - 0.1 && x < b[3] + 0.1 && z > b[2] - 0.1 && z < b[5] + 0.1) return b[7] || 'concreto';
+    if (Math.abs(b[4] - y) < 0.05 && x > b[0] - 0.1 && x < b[3] + 0.1 && z > b[2] - 0.1 && z < b[5] + 0.1) return b[9] === 'ladrilho' ? 'liso' : b[7] || 'concreto';
+  if (WORLD.id === 'centro') { const ax = Math.abs(x), zz = x > 0 ? z : -z; if (ax > 11.9 && ax < 28 && Math.abs(z) < 12) return 'liso'; if (zz > 36 && ax > 11.8 && ax < 34) return 'terra'; }
   return WORLD.ground;
 }
 // Escalada (mantle): procura uma borda à frente com topo entre o degrau e a altura do peito.

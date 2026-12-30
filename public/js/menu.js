@@ -59,10 +59,11 @@ on('kill', m => {
 });
 export function sendLoadout() { if (connected()) send({ t: 'lo', lo: currentLoadout() }); }
 
-let tab = 'jogar', paused = false, slot = 'p', skinTab = 'colecao', colSel = COLECOES[0].id, colAlvo = 'arma';
+let tab = 'jogar', paused = false, slot = 'p', skinTab = 'skin', colSel = COLECOES[0].id, colAlvo = 'arma';
 // Partida escolhida no menu: mapa, modo e bots. Só vale a partir de um clique, para a pausa não desfazer a rotação do servidor.
 const MODOS = [['tdm', 'Mata-mata', 'dois times, 75 abates'], ['ffa', 'Todos contra todos', 'cada um por si, 25 abates'], ['dom', 'Dominação', 'segure as três bandeiras'], ['kc', 'Confirmação', 'pegue a plaqueta do abatido'], ['gg', 'Corrida Armada', 'uma arma nova a cada abate'], ['inf', 'Infectado', 'quem morre vira zumbi de faca'], ['faca', 'Só Faca', 'todo mundo na faca, 20 abates'], ['treino', 'Treino', 'alvos que andam, sem tiro de volta']];
 const BOTS = [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']];
+let soMeus = !!S.soMeus, classeSel = '';   // filtros da folha de skins
 let salaMudou = false;
 for (const ev of ['w', 'map']) on(ev, m => { salaMudou = false; S.sala = { map: m.map, mode: m.mode, bots: m.bots || S.sala.bots, dur: m.curta ? 'curta' : 'normal' }; });
 const ICONE_MODO = { tdm: 'duelo', ffa: 'todos', dom: 'bandeira', kc: 'plaqueta', gg: 'escada', inf: 'virus', faca: 'lamina', treino: 'alvo' };
@@ -140,7 +141,7 @@ const need = item => `<span class="need">${icon('cadeado')}${item.royale ? 'Role
 const pips = (lvl, n = MASTERY.length) => `<span class="pips" title="Maestria ${lvl} de ${n}">${Array.from({ length: n }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</span>`;
 const bar = k => `<div class="bar"><i style="transform:scaleX(${clamp(k, 0, 1).toFixed(3)})"></i></div>`;
 
-const roleta = root => telaRoleta(root, { equipar: p => equipar({ kind: p.kind, item: p.item }), mudou: () => { trial = {}; render(); } });
+const roleta = root => telaRoleta(root, { equipar: p => { equipar({ kind: p.kind, item: p.item }); trial = {}; render(); gesto('vence', 2.2); }, mudou: () => { trial = {}; render(); } });
 const SCREENS = { arsenal, skins, missoes, ajustes, roleta, passe, perfil };
 function render() {
   $('menu').dataset.tab = tab;
@@ -261,21 +262,31 @@ function paintSwatch(cv, def) {
   const g = cv.getContext('2d'), w = cv.width, h = cv.height;
   const cols = def.cols?.length ? def.cols : [def.main ?? def.color ?? 0x8d979c];
   g.fillStyle = hex(cols[0]); g.fillRect(0, 0, w, h);
+  if (def.kit) {   // linha com modelo próprio: chapa facetada com o filete e a luz dela
+    const [esc2, fil, , , luz] = def.pal.map(p => hex(p[0])), P = l => { g.beginPath(); l.forEach(([x, y]) => g.lineTo(x * w, y * h)); g.closePath(); g.fill(); }, im = estampa?.(def)?.image;
+    if (im) { const s = Math.max(h, 150); for (let x = 0; x < w; x += s) g.drawImage(im, x, 0, s, s); }
+    g.fillStyle = esc2; P([[0, 0.62], [0.3, 0.62], [0.42, 1], [0, 1]]); P([[0.62, 0], [1, 0], [1, 0.5], [0.74, 0.5]]); g.strokeStyle = fil; g.lineWidth = Math.max(3, h * 0.06); g.beginPath(); for (const l of [[[0, 0.62], [0.3, 0.62], [0.42, 1]], [[0.62, 0], [0.74, 0.5], [1, 0.5]]]) l.forEach(([x, y], i) => (i ? g.lineTo(x * w, y * h) : g.moveTo(x * w, y * h))); g.stroke();
+    g.strokeStyle = luz; g.shadowColor = luz; g.shadowBlur = 10; g.lineWidth = Math.max(2, h * 0.035); g.beginPath(); g.moveTo(w * 0.05, h * 0.82); g.lineTo(w * 0.24, h * 0.82); g.moveTo(w * 0.8, h * 0.26); g.lineTo(w * 0.95, h * 0.26); g.stroke(); g.shadowBlur = 0; return;
+  }
   const img = estampa && cols.length > 1 ? estampa(def)?.image : null;
   if (img) { const s = Math.min(w * 0.9, 260); for (let y = h - s; y < h; y += s) for (let x = 0; x < w; x += s) g.drawImage(img, x, y, s, s); }
   else cols.slice(1).forEach((c, i) => { g.fillStyle = hex(c); g.beginPath(); g.moveTo(w * (0.45 + i * 0.28), 0); g.lineTo(w, 0); g.lineTo(w, h); g.lineTo(w * (0.2 + i * 0.28), h); g.fill(); });
 }
 const EFEITO = { brasas: 'Solta brasas.', faiscas: 'Solta faíscas.', petalas: 'Deixa cair pétalas.', vagalumes: 'Vaga-lumes acompanham.', pixels: 'Solta pixels.', estrelas: 'Estrelas em volta.' };
-// Folha de decalques: agrupa por raridade, com no máximo quatro por fileira e fileiras sempre cheias
+// Folha de decalques: agrupa por classe (raridade), da lendária à comum, com filtro de "só as minhas". No máximo quatro por fileira, fileiras sempre cheias
+const familia = x => (x.kit ? 3 : x.casa ? 2 : x.anime ? 1 : 0);
 function decals(list, sel, can) {
-  const gente = list === SKINS, ordem = gente ? Object.keys(RARITY).reverse() : Object.keys(RARITY);
-  return `<div class="decals${gente ? ' gente' : ''}">${(gente ? [[2, 'Linha da Casa'], [1, 'Personagens'], [0, 'Clássicos']] : [[-1, '']]).map(([novo, titulo]) => (titulo ? `<h3 style="grid-column:1/-1">${titulo}</h3>` : '') + ordem.map(r => {
-    const g = list.map((x, i) => [x, i]).filter(([x]) => x.rar === r && !x.col && (novo < 0 || (x.casa ? 2 : x.anime ? 1 : 0) === novo)).sort((a, b) => a[0].unlock - b[0].unlock), rows = Math.ceil(g.length / 4);
-    return g.map(([x, i], j) => {
+  const gente = list === SKINS, todas = list.map((x, i) => [x, i]).filter(([x]) => !x.col), minhas = todas.filter(([, i]) => can(i)), base = soMeus ? minhas : todas, classes = Object.keys(RARITY).reverse();
+  const barra = `<div class="filtro" role="group" aria-label="Filtrar">${[[0, 'Todas', todas.length], [1, 'Adquiridas', minhas.length]].map(([v, n, q]) => `<button data-meus="${v}" class="${+soMeus === v ? 'on' : ''}" aria-pressed="${+soMeus === v}">${n} <b>${q}</b></button>`).join('')}<i></i>${['', ...classes].map(r => `<button data-classe="${r}" class="${r ? 'r-' + r : ''} ${classeSel === r ? 'on' : ''}" aria-pressed="${classeSel === r}">${r ? RARITY[r] : 'Todas as classes'}</button>`).join('')}</div>`;
+  const grupos = classes.filter(r => !classeSel || r === classeSel).map(r => {
+    const g = base.filter(([x]) => x.rar === r).sort((a, b) => can(b[1]) - can(a[1]) || familia(b[0]) - familia(a[0]) || a[0].unlock - b[0].unlock); if (!g.length) return '';
+    const T = todas.filter(([x]) => x.rar === r), rows = Math.ceil(g.length / 4);
+    return `<h3 class="classe r-${r}">${RARITY[r]} <small>${T.filter(([, i]) => can(i)).length} de ${T.length}</small></h3>` + g.map(([x, i], j) => {
       const row = Math.floor(j * rows / g.length), n = g.filter((_, q) => Math.floor(q * rows / g.length) === row).length;
-      return `<button data-i="${i}" style="--n:${12 / n}" class="r-${r} ${i === sel ? 'on' : ''} ${can(i) ? '' : 'lock'}" aria-pressed="${i === sel}"><canvas width="${gente ? 250 : Math.round(640 / n)}" height="${gente ? 192 : r === 'comum' ? 60 : 84}"></canvas><b>${esc(x.name)}${x.fx ? icon('brilho', 'fx') : ''}</b>${can(i) ? '' : need(x)}</button>`;
+      return `<button data-i="${i}" style="--n:${12 / n}" class="r-${r} ${i === sel ? 'on' : ''} ${can(i) ? '' : 'lock'}" aria-pressed="${i === sel}"><canvas width="${gente ? 250 : Math.round(640 / n)}" height="${gente ? 192 : r === 'comum' ? 60 : 84}"></canvas><b>${esc(x.name)}${x.fx ? icon('brilho', 'fx') : ''}</b>${can(i) ? x.kit ? '<span class="modelo">Modelo 3D</span>' : '' : need(x)}</button>`;
     }).join('');
-  }).join('')).join('')}</div>`;
+  }).join('');
+  return `${barra}<div class="decals${gente ? ' gente' : ''}">${grupos || `<p class="note" style="grid-column:1/-1">Você ainda não tem nenhuma ${classeSel ? RARITY[classeSel].toLowerCase() : 'skin'} aqui. Suba de nível ou tente a Roleta.</p>`}</div>`;
 }
 function skins(root, at) {
   if (skinTab === 'colecao') return colecoes(root, at);
@@ -297,6 +308,8 @@ function skins(root, at) {
     trial = {};
     if (unlocked(KNIVES[i])) { S.knife = i; changed(); } else { trial.f = i; uiSfx('tick'); render(); }
   }; });
+  each(root, '[data-meus]', b => { b.onclick = () => { soMeus = b.dataset.meus === '1'; S.soMeus = soMeus; saveSettings(); uiSfx('tick'); render(); }; });
+  each(root, '[data-classe]', b => { b.onclick = () => { classeSel = b.dataset.classe; uiSfx('tick'); render(); }; });
   each(root, '.decals button', b => {
     const i = +b.dataset.i;
     if (list === SKINS) cartao(b.querySelector('canvas'), i); else paintSwatch(b.querySelector('canvas'), list[i]);
@@ -311,7 +324,7 @@ function skins(root, at) {
   ligaAbasSkins(root);
   each(root, '.colors button', b => { b.onclick = () => { S.color = +b.dataset.c; changed(); }; });
 }
-const abasSkins = () => `<div class="slots">${[['colecao', 'Coleções'], ['skin', 'Uniforme'], ['camo', 'Pintura da arma'], ['knife', 'Faca']].map(([k, n]) => `<button data-k="${k}" class="${k === skinTab ? 'on' : ''}" aria-pressed="${k === skinTab}">${n}</button>`).join('')}</div>`;
+const abasSkins = () => `<div class="slots">${[['skin', 'Uniforme'], ['camo', 'Pintura da arma'], ['knife', 'Faca'], ['colecao', 'Coleções']].map(([k, n]) => `<button data-k="${k}" class="${k === skinTab ? 'on' : ''}" aria-pressed="${k === skinTab}">${n}</button>`).join('')}</div>`;
 const ligaAbasSkins = root => each(root, '.slots button[data-k]', b => { b.onclick = () => { skinTab = b.dataset.k; trial = {}; uiSfx('tick'); render(); }; });
 // ---------- Coleções: vitrine de linha premium. Escolhe a coleção, o nível (cada um acende uma camada) e a variante de cor.
 function colecoes(root, { lo }) {

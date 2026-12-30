@@ -411,9 +411,9 @@ export function updatePlayer(dt) {
   const sl = slot();
   if (W.reloadEnd && sl) {
     const r = (now - W.reloadStart) / (W.reloadEnd - W.reloadStart);
-    if (W.reloadSfx === 0 && r > 0.12) { AU.reloadSfx('magOut'); W.reloadSfx = 1; }
-    if (W.reloadSfx === 1 && r > 0.6) { AU.reloadSfx('magIn'); W.reloadSfx = 2; }
-    if (W.reloadSfx === 2 && W.reloadEmpty && r > 0.85) { AU.reloadSfx('rack'); W.reloadSfx = 3; }
+    if (W.reloadSfx === 0 && r > 0.12) { AU.reloadSfx('magOut', WEAPONS[slot().w]?.sound); W.reloadSfx = 1; }
+    if (W.reloadSfx === 1 && r > 0.6) { AU.reloadSfx('magIn', WEAPONS[slot().w]?.sound); W.reloadSfx = 2; }
+    if (W.reloadSfx === 2 && W.reloadEmpty && r > 0.85) { AU.reloadSfx('rack', WEAPONS[slot().w]?.sound); W.reloadSfx = 3; }
     if (now >= W.reloadEnd) {
       const s2 = W.slots[W.reloadSlot], take = Math.min(arma(s2.w).mag - s2.mag, s2.res);
       s2.mag += take; s2.res -= take; W.reloadEnd = 0;

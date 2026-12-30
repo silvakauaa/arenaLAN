@@ -208,3 +208,21 @@ export function passoVfx(dt) {
     c.m.scale.set(c.w * est * (c.tipo === 2 ? 1.6 : 1), c.w * est * (c.tipo === 2 ? 0.35 : 0.7), 1);
   }
 }
+
+// ---------- Rastro do giro (facas presas no dedo): um leque de luz atrás de cada ponta, do tamanho da velocidade
+const LEQUE = new THREE.PlaneGeometry(1, 1, 40, 1);
+const matLeque = () => new THREE.ShaderMaterial({
+  uniforms: { cor: { value: new THREE.Color() }, len: { value: 0 }, forca: { value: 0 }, r: { value: new THREE.Vector2() }, ang: { value: 0 } },
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
+  vertexShader: `uniform float len, ang; uniform vec2 r; varying vec2 vK; void main(){ float k = position.x + 0.5, q = position.y + 0.5, a = ang - len * k, R = mix(r.x, r.y, q); vK = vec2(k, q);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(0.0, sin(a) * R, -cos(a) * R, 1.0); }`,
+  fragmentShader: `uniform vec3 cor; uniform float forca; varying vec2 vK; void main(){ float c = 1.0 - vK.x, fio = smoothstep(0.80, 0.97, vK.y) * (1.0 - smoothstep(0.985, 1.0, vK.y)), corpo = smoothstep(0.1, 1.0, vK.y) * 0.3;
+    float a = (fio * (0.35 + 0.65 * c) + corpo * c) * c * forca; gl_FragColor = vec4(mix(cor, vec3(1.0), fio * c * 0.6) * a * 1.5, a); }`,
+});
+export function rastroGiro(u, dt, cor) {
+  const d = (u.giro || 0) - (u.giroAntes ?? u.giro ?? 0); u.giroAntes = u.giro; const w = Math.abs(d) < 3 ? d / Math.max(dt, 1e-3) : 0;
+  u.wGiro = (u.wGiro || 0) + (w - (u.wGiro || 0)) * Math.min(1, dt * 18); const v = Math.abs(u.wGiro), on = ligado() && v > 5;
+  if (!on && !u.leques) return;
+  u.leques ||= u.rastro.ang.map((a, i) => { const o = new THREE.Mesh(LEQUE, matLeque()), q = o.material.uniforms; q.ang.value = a; q.r.value.set(u.rastro.r0, u.rastro.r1 * (i ? 0.96 : 1)); o.frustumCulled = false; o.renderOrder = 7; o.userData.fx = true; u.eixo.add(o); return o; });
+  u.leques.forEach((o, i) => { o.visible = on; const q = o.material.uniforms; q.cor.value.set(cor); q.len.value = Math.sign(u.wGiro) * Math.min(3.4, v * 0.11); q.forca.value = Math.min(1, (v - 5) / 14) * (i ? 0.6 : 1); });
+}

@@ -7,6 +7,7 @@ import { Peca, peca, caixa, perfil, cano, torno, placa, arred, pino, pondera, no
 import { matPintado, estampa } from './skins.js';
 import { ARSENAL, carregador, correR, ferro } from './arsenal.js';
 import { montaFaca } from './facas.js';
+import { carenagem, carenagemPente, pingente, temKit } from './kits.js';
 import { CAMOS } from '../shared/weapons.js';
 import { vesteVfx } from './vfx.js';
 
@@ -87,27 +88,34 @@ function poePonto(raiz, s, p) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: pontoTex(), transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
   sp.scale.setScalar(s.luneta ? 0.0046 : 0.0058); sp.position.set(p[0], p[1], p[2] - 0.012); sp.renderOrder = 9; raiz.add(sp); raiz.userData.ponto = sp;
 }
+// linha com modelo próprio: a carenagem entra como mais uma malha, a do pente se funde a ele (cai junto) e o pingente fica solto para balançar
+const penteDaLinha = (id, k, pe, fn) => (k && temKit(k, id) ? geo(`pente_${id}${pe}_${k}`, () => { const a = fn(pe), b = carenagemPente(k, id, pe); return b ? mergeGeometries([a, b]) : a; }) : null);
+function vesteLinha(raiz, id, camo, m) {
+  const k = camo?.kit; if (!k || !temKit(k, id)) return; const u = raiz.userData, c = new THREE.Mesh(geo(`linha_${k}_${id}`, () => carenagem(k, id)), m);
+  if (id === 'pistola' && u.ferrolho) u.ferrolho.geometry = geo(`fer_${id}_${k}`, () => mergeGeometries([u.ferrolho.geometry, c.geometry])); else raiz.add(c);
+  if (QUAL.leve) return; const p = pingente(k, id), o = new THREE.Group(); o.position.set(...p.pos); o.add(new THREE.Mesh(geo(`ping_${k}`, () => p.g), m)); raiz.add(o); u.pingente = o;
+}
 function montaFuzil(camo, at) {
   const cor = { pat: 'solido', cols: [CORPO.fuzil] };
-  const m = matPintado(camo?.color != null ? camo : cor, PAL_PADRAO, { aspereza: 0.5, vfx: true, gasto: 1 });
+  const m = matPintado(camo?.color != null ? camo : cor, camo?.pal || PAL_PADRAO, { aspereza: 0.5, vfx: true, gasto: 1 });
   const raiz = new THREE.Group(), [mi, ca, pe] = at;
   const por = (g, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(0, y, z); raiz.add(o); return o; };
   por(geo('fuzil', fuzil));
   const c = geo('cano' + ca, () => fuzilCano(ca)), s = geo('mira' + mi, () => fuzilMira(mi));
   por(c.g); por(s.g);
-  const f = por(geo('ferrolho', ferrolho)), pente = por(geo('pente' + pe, () => fuzilPente(pe)), -0.028, -0.104);
+  const f = por(geo('ferrolho', ferrolho)), pente = por(penteDaLinha('fuzil', camo?.kit, pe, fuzilPente) || geo('pente' + pe, () => fuzilPente(pe)), -0.028, -0.104);
   pente.rotation.x = -0.06;
   if (s.ponto || s.luneta) {
     poePonto(raiz, s, s.mira);
   }
   raiz.userData.pts = { fore: [0, 0.026, -0.285], muzzle: c.boca, sight: s.mira, mag: [0, -0.03, -0.104], port: [0.034, 0.076, -0.07] };
-  Object.assign(raiz.userData, { ferrolho: f, pente, penteBase: [0, -0.028, -0.104], abafado: ca === 2, luneta: !!s.luneta, mats: [m], len: 0.86 });
+  Object.assign(raiz.userData, { ferrolho: f, pente, penteBase: [0, -0.028, -0.104], abafado: ca === 2, luneta: !!s.luneta, mats: [m], len: 0.86 }); vesteLinha(raiz, 'fuzil', camo, m);
   return raiz;
 }
 
 // ---------- As outras nove (arsenal.js), com as mesmas miras, canos e pentes encaixados no trilho de cada uma
 function montaArsenal(id, camo, [mi, ca, pe]) {
-  const D = ARSENAL[id], m = matPintado(camo?.color != null ? camo : { pat: 'solido', cols: [D.cor], metal: id === 'revolver' ? 0.6 : 0 }, PAL_PADRAO, { aspereza: 0.5, vfx: true, gasto: 1 });
+  const D = ARSENAL[id], m = matPintado(camo?.color != null ? camo : { pat: 'solido', cols: [D.cor], metal: id === 'revolver' ? 0.6 : 0 }, camo?.pal || PAL_PADRAO, { aspereza: 0.5, vfx: true, gasto: 1 });
   const raiz = new THREE.Group(), u = raiz.userData, por = (g, p = [0, 0, 0]) => { const o = new THREE.Mesh(g, m); o.position.set(...p); raiz.add(o); return o; };
   por(geo(id, D.corpo));
   const [yb, fb] = D.boca; let boca = [0, yb, -fb];
@@ -117,10 +125,10 @@ function montaArsenal(id, camo, [mi, ca, pe]) {
   const mira = [s.mira[0], s.mira[1] + dy, s.mira[2]];
   if (s.ponto || s.luneta) poePonto(raiz, s, mira);
   if (D.ferrolho) u.ferrolho = por(geo('fer_' + id, D.ferrolho)); u.curso = D.curso || 0.048;
-  if (D.pente) { u.pente = por(geo('pente_' + id + pe, () => D.pente(pe)), D.pos); u.pente.rotation.x = D.incl || 0; u.penteBase = D.pos; }
+  if (D.pente) { u.pente = por(penteDaLinha(id, camo?.kit, pe, D.pente) || geo('pente_' + id + pe, () => D.pente(pe)), D.pos); u.pente.rotation.x = D.incl || 0; u.penteBase = D.pos; }
   for (const k of ['telha', 'trinco', 'tampa', 'tambor', 'cao']) if (D[k]) { const p = D['pos' + k[0].toUpperCase() + k.slice(1)]; (u[k] = por(geo(k + '_' + id, D[k]), p)).userData.p0 = p; }
   u.pts = { fore: D.fore, muzzle: boca, sight: mira, mag: D.mag || D.pos || [0, 0, 0], port: D.port };
-  Object.assign(u, { cartucho: !!D.cartucho, vertical: !!D.vertical, abafado: ca === 2 && !D.pistola, luneta: !!s.luneta, mats: [m], len: D.len, pistola: !!D.pistola });
+  Object.assign(u, { cartucho: !!D.cartucho, vertical: !!D.vertical, abafado: ca === 2 && !D.pistola, luneta: !!s.luneta, mats: [m], len: D.len, pistola: !!D.pistola }); vesteLinha(raiz, id, camo, m);
   return raiz;
 }
 // id da arma, índice da skin (na faca, o da pintura da faca), acessórios [mira, cano, pente], modelo da faca
@@ -129,7 +137,7 @@ export function montaArma(id, cm = 0, at = [0, 0, 0], f = 0, leve = false) {   /
   QUAL.leve = leve && id !== 'faca';
   const g = id === 'fuzil' ? montaFuzil(camo, a) : id === 'faca' ? montaFaca(cm, f) : montaArsenal(ARSENAL[id] ? id : 'smg', camo, a);
   QUAL.leve = false;
-  g.userData.id = id; g.userData.leve = leve;
+  g.userData.id = id; g.userData.leve = leve; g.userData.kit = camo.kit || '';
   for (const [k, p] of Object.entries(g.userData.pts)) { const o = new THREE.Object3D(); o.position.set(...p); g.add(o); g.userData[k] = o; }
   if (g.userData.par) vesteVfx(g.userData.par, camo);
   vesteVfx(g, camo);   // camuflagens com aura: partículas e adesivo animado (vfx.js)
@@ -138,7 +146,7 @@ export function montaArma(id, cm = 0, at = [0, 0, 0], f = 0, leve = false) {   /
 // Nas mãos dos outros soldados ninguém vê peça correndo: a arma vira uma malha só (uma chamada de desenho em vez de seis).
 export function uneArma(g, chave) {
   const ms = g.children.filter(o => o.isMesh && !o.userData.fx); if (ms.length < 2) return g;
-  const geom = geo('una_' + chave + (g.userData.leve ? '~' : ''), () => mergeGeometries(ms.map(o => { o.updateMatrix(); return o.geometry.clone().applyMatrix4(o.matrix); })));
+  const geom = geo('una_' + chave + (g.userData.kit || '') + (g.userData.leve ? '~' : ''), () => mergeGeometries(ms.map(o => { o.updateMatrix(); return o.geometry.clone().applyMatrix4(o.matrix); })));
   for (const o of ms) g.remove(o); g.add(new THREE.Mesh(geom, ms[0].material)); return g;
 }
 export { estampa };

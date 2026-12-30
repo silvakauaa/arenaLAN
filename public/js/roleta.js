@@ -155,7 +155,7 @@ function mostra(p) {
   const box = document.getElementById('premio'), veste = p.item && !p.repetido;
   box.innerHTML = `<div class="ganhou r-${p.grupo}">${p.item ? '<canvas width="420" height="120"></canvas>' : ''}<small>${p.item ? `${colecaoDe(p.item) ? 'Coleção de pintura' : p.kind}, ${RARITY[p.grupo].toLowerCase()}${p.item.royale ? ', exclusivo da Roleta' : ''}` : 'Você ganhou'}</small><h3>${esc(colecaoDe(p.item)?.name || p.nome)}</h3>${p.repetido ? `<p>Repetido: virou ${TROCO[p.grupo]} fichas.</p>` : ''}${veste ? `<button class="btn">${icon('certo')} Equipar</button>` : ''}</div>`;
   if (p.item) { const g = box.querySelector('canvas').getContext('2d'); g.fillStyle = g.createPattern(estampa(p.item).image, 'repeat'); g.fillRect(0, 0, 420, 120); }
-  const b = box.querySelector('button'); if (b) b.onclick = () => { aoEquipar(p); b.disabled = true; b.textContent = 'Equipado'; };
+  const b = box.querySelector('button'); if (b) { if (p.equipado) { b.disabled = true; b.textContent = 'Equipado'; } else b.onclick = () => { p.equipado = true; b.disabled = true; b.textContent = 'Equipado'; aoEquipar(p); }; }
 }
 function festa(p, palco) {
   uiSfx(p.grupo === 'fichas' ? 'moedas' : 'chime');

@@ -13,6 +13,7 @@ const PALS = {
   karambit: [[0x23272d, 0.72], [0xd2492a, 0.45], ...AO],         // micarta preta com calço vermelho
   butterfly: [[0x59636f, 0.36, 0.6], [0xc79a4b, 0.32, 0.7], ...AO],   // cabos de titânio, pinos de latão
   gemeas: [[0x2b3038, 0.5, 0.35], [0xc79a4b, 0.32, 0.7], ...AO],
+  catavento: [[0x262b36, 0.42, 0.4], [0xffc21f, 0.34, 0.6], AO[0], AO[1], [0x7fe3ff, 0.4, 0, 1.8], AO[3], AO[4]],
 };
 const roda = (r, cx = 0, cy = 0, n = 22) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
 const rasgo = (r, cx, y0, y1, n = 8) => [...Array.from({ length: n + 1 }, (_, i) => [cx + Math.cos(i / n * Math.PI) * r, y1 + Math.sin(i / n * Math.PI) * r]), ...Array.from({ length: n + 1 }, (_, i) => [cx - Math.cos(i / n * Math.PI) * r, y0 - Math.sin(i / n * Math.PI) * r])];
@@ -116,6 +117,24 @@ function presa() {
   return p.junta();
 }
 
+// ---------- Cata-vento: duas lâminas facetadas presas a uma argola no meio. O indicador passa pela argola e a faca inteira roda nele
+function catavento() {
+  const p = new Peca(0.1);
+  // lâmina grande, para o lado do polegar: folha larga que afina de repente
+  lamina(p, [[-0.0125, -0.0215], [-0.0165, -0.05], [-0.0195, -0.09], [-0.0125, -0.134], [0.004, -0.182]], [[0.0125, -0.0215], [0.0125, -0.05], [0.0175, -0.082], [0.0165, -0.13], [0.0048, -0.182]],
+    { n: 70, esp: t => mistura(0.0038, 0.0014, t * t), desb: t => mistura(0.06, 0.62, passa(0.08, 0.2, t)), contra: t => passa(0.3, 0.5, t), sulco: t => passa(0.1, 0.15, t) * (1 - passa(0.62, 0.7, t)), zSulco: 5, dente: t => (t > 0.1 && t < 0.3 ? serra(t - 0.1, 0.1) * 0.0034 : 0) });
+  // lâmina curta, para o lado do mindinho
+  lamina(p, [[0.0105, 0.108], [0.0155, 0.128], [0.0085, 0.152], [-0.0035, 0.176]], [[-0.0105, 0.108], [-0.0115, 0.126], [-0.0115, 0.146], [-0.0042, 0.176]],
+    { n: 40, esp: t => mistura(0.0034, 0.0013, t * t), desb: t => mistura(0.06, 0.6, passa(0.08, 0.24, t)), contra: t => passa(0.4, 0.6, t), sulco: t => passa(0.14, 0.2, t) * (1 - passa(0.5, 0.6, t)), zSulco: 5 });
+  const aro = (r, t, z) => p.add(new THREE.TorusGeometry(r, t, 12, 44).rotateY(Math.PI / 2), z); aro(0.0187, 0.0046, 3); aro(0.0187, 0.0014, 5); for (const s of [1, -1]) p.add(new THREE.TorusGeometry(0.0187, 0.0016, 6, 44).rotateY(Math.PI / 2), 2, [s * 0.0042, 0, 0]);
+  const L = [[0.021, -0.0098, 0.0098, 0.0072], [0.032, -0.0108, 0.0112, 0.0092], [0.05, -0.0118, 0.0122, 0.0102], [0.07, -0.0112, 0.0116, 0.01], [0.088, -0.012, 0.0124, 0.0096], [0.101, -0.0132, 0.0134, 0.0084]].map(([y, a, b, w]) => [y, a, b, w]);
+  cabo(p, L, 1, { n: 66, ex: 3.4, onda: y => (y > 0.034 && y < 0.094 ? -0.0008 * Math.pow(Math.abs(Math.cos(y * Math.PI / 0.0098)), 6) : 0) }); espiga(p, L, 0.0009, 0.005);
+  for (const s of [1, -1]) p.add(perfil([[-0.0026, 0.038], [0.0026, 0.038], [0.0036, 0.062], [0.0026, 0.09], [-0.0026, 0.09], [-0.0036, 0.062]], 0.002, 0.0006), 2, [s * 0.0098, 0, 0]);
+  p.add(perfil([[-0.0165, 0.1], [0.0165, 0.1], [0.021, 0.1085], [0.013, 0.1125], [-0.013, 0.1125], [-0.021, 0.1085]], 0.0135, 0.003), 3);
+  p.add(perfil([[-0.0135, -0.0185], [0.0135, -0.0185], [0.0225, -0.0275], [0.012, -0.027], [-0.012, -0.027], [-0.0225, -0.0275]], 0.012, 0.0026), 3);
+  return p.junta();
+}
+
 // passa pelos quadros-chave sem parar em cada um e sem passar do ponto (cúbica monótona)
 const trilho = (tr, t) => { const n = tr.length; let i = 0; while (i < n - 2 && t >= tr[i + 1][0]) i++; return monotona(tr, i, t, 1); };
 export function monotona(tr, i, t, j) {
@@ -134,12 +153,13 @@ const MANOBRA = {
     mostra: { solta: [[0, 0], [0.1, 1], [0.86, 1], [0.96, 0], [1, 0]], giro: [[0, 0], [0.36, 0], [0.58, 1], [1, 1]], abre: [[0, 1], [0.1, 1], [0.24, 0], [0.36, 1], [0.58, 1], [0.7, 0], [0.82, 1], [1, 1]] } },
 };
 MANOBRA.gemeas = { saca: { solta: [[0, 0.9], [0.5, 0.7], [0.8, 0], [1, 0]], giro: [[0, -1.5], [0.74, 0], [1, 0]] }, mostra: { solta: [[0, 0], [0.3, 0], [0.37, 1], [0.7, 1], [0.79, 0], [1, 0]], giro: [[0, 0], [0.32, 0], [0.54, 2], [0.76, 3], [1, 3]] } };
-const IDS = ['piranha', 'karambit', 'butterfly', 'gemeas'], EX = new THREE.Vector3(1, 0, 0), EZ = new THREE.Vector3(0, 0, 1), EY = new THREE.Vector3(0, 1, 0);
+MANOBRA.catavento = { saca: { solta: [[0, 1], [0.7, 1], [0.88, 0], [1, 0]], giro: [[0, -3.5], [0.84, 0], [1, 0]] }, mostra: { solta: [[0, 0], [0.08, 0], [0.16, 1], [0.86, 1], [0.94, 0], [1, 0]], giro: [[0, 0], [0.1, 0], [0.3, 2.4], [0.44, 4.6], [0.52, 4.9], [0.6, 4.1], [0.74, 1.6], [0.88, 0], [1, 0]] } };
+const IDS = ['piranha', 'karambit', 'butterfly', 'gemeas', 'catavento'], EX = new THREE.Vector3(1, 0, 0), EZ = new THREE.Vector3(0, 0, 1), EY = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Quaternion(), _b = new THREE.Quaternion();
 
 export function montaFaca(cm = 0, f = 0) {
   const id = IDS[f] || IDS[0], camo = CAMOS[cm] || CAMOS[0];
-  const m = matPintado(camo.color != null ? camo : { pat: 'solido', cols: [0xc3ccd3], metal: 0.6 }, PALS[id], { aspereza: 0.34, vfx: true });
+  const m = matPintado(camo.color != null ? camo : { pat: 'solido', cols: [0xc3ccd3], metal: 0.6 }, camo.pal ? [...camo.pal.slice(0, 5), AO[3], AO[4]] : PALS[id], { aspereza: 0.34, vfx: true });
   const raiz = new THREE.Group(), eixo = new THREE.Group(), conj = new THREE.Group(); raiz.add(eixo); eixo.add(conj);
   let lam = null, cabo2 = null, base = new THREE.Quaternion(), pSegura = new THREE.Vector3(), pSolta = new THREE.Vector3(), qSolta = new THREE.Quaternion(), eixoGiro = EZ;
   if (id === 'piranha') {
@@ -149,6 +169,8 @@ export function montaFaca(cm = 0, f = 0) {
   } else if (id === 'karambit') {   // gira em volta da argola, com o indicador passando por dentro dela
     const o = new THREE.Mesh(geo('karambit', karambit), m); conj.add(o); o.position.set(0, -ARGOLA[1], ARGOLA[0]);
     pSegura.set(0.002, ARGOLA[1] + 0.012, -ARGOLA[0] + 0.004); pSolta.set(0.03, 0.012, -0.074); base.setFromAxisAngle(EX, -0.14); qSolta.setFromAxisAngle(EY, Math.PI / 2);
+  } else if (id === 'catavento') {   // gira em volta da argola do meio
+    conj.add(new THREE.Mesh(geo('catavento', catavento), m)); pSegura.set(0.002, 0.03, -0.004); pSolta.set(0.03, 0.012, -0.074); base.setFromAxisAngle(EX, 2.9); qSolta.setFromAxisAngle(EY, Math.PI / 2);
   } else if (id === 'gemeas') {
     conj.add(new THREE.Mesh(geo('presa', presa), m)); pSegura.set(0.003, 0.036, -0.004); pSolta.set(0.002, 0.05, -0.036); base.setFromAxisAngle(EX, -0.2); qSolta.setFromAxisAngle(EY, 0.2); eixoGiro = EX;
   } else {
@@ -174,7 +196,7 @@ export function montaFaca(cm = 0, f = 0) {
     u.solta = s; u.giro = g;
   };
   u.pts = { fore: [0, -0.05, 0.03], muzzle: [0, 0.08, -0.12], sight: [0, 0.03, 0], mag: [0, 0, 0], port: [0, 0, 0] };
-  Object.assign(u, { mats: [m], len: 0.32, pistola: true, faca: IDS.indexOf(id), inclina: 0, eixo, eixo2, par, noDedo: id === 'karambit' });   // karambit: a 1ª pessoa prende a argola no indicador
+  Object.assign(u, { mats: [m], len: 0.32, pistola: true, faca: IDS.indexOf(id), inclina: 0, eixo, eixo2, par, noDedo: id === 'karambit' || id === 'catavento', rastro: id === 'karambit' ? { r0: 0.1, r1: 0.232, ang: [1.27] } : id === 'catavento' ? { r0: 0.045, r1: 0.183, ang: [-1.55, 1.59] } : null });   // karambit: a 1ª pessoa prende a argola no indicador
   u.posa(1);
   return raiz;
 }

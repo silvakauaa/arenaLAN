@@ -1,5 +1,5 @@
 // Mão da 1ª pessoa, esculpida do zero por campos de distância: palma com as três almofadas, dedos com nós e polpas, e por cima uma luva
-// tática (couro na palma e nas pontas, placas nos nós e nas falanges, tira no punho). Grava public/js/maomalha.js.
+// sem dedos (pele, unhas e vincos à mostra; dorso aberto com tiras cruzadas, gomos nos nós, faixa no punho). Zonas: 1 malha | 2 rebite | 3 tiras | 4 couro | 7 pele | 8 unha | 9 luz. Grava public/js/maomalha.js.
 //   npm i --no-save meshoptimizer && node ferramentas/esculpe-mao.mjs
 // Referencial da mão direita: dedos para -Z, dorso para +X (fecham para -X), polegar para +Y. Metros.
 import fs from 'node:fs';
@@ -36,36 +36,40 @@ const palma = uni(0.016, ...base.map(([x, y], i) => cap([x, y, 0.122], CAD[i].p[
 const teia = (x, y, z) => hypot((x - 0.0190) / 0.9, (y - 0.0170) * 0.75, (z - 0.0640) * 0.62) - 0.0112;   // pele entre o polegar e o indicador
 const mao = (x, y, z) => { const c = palma(x, y, z); let d = smin(smin(c, teia(x, y, z), 0.014), dedo[4](x, y, z), 0.011); for (let i = 0; i < 4; i++) d = min(d, smin(c, dedo[i](x, y, z), 0.0085)); return d; };
 
-// ---------- luva
+// ---------- pele: a mão inteira, com vincos nas juntas e unhas
 const P = [], E = 6, add = (zona, f, k = 0.0008) => P.push({ zona, k: k * E, f: (x, y, z) => f(x / E, y / E, z / E) * E });
-// tecido: uma dobra larga atrás de cada junta e o vinco da palma do dedo
-add(1, risca(mao, [0, 1, 2, 3].map(i => (x, y, z) => { let m = 1; for (const k of [1, 2]) { const [s, d] = REF[i][k].f(x, y, z); if (abs(s) < 0.006) m = min(m, d > 0.003 ? abs(abs(s) - 0.0026) : d < -0.003 ? abs(s) : 1); } return m; }), 0.0008, 0.0010));
-// couro da palma em três almofadas, com os vincos entre elas
-const dentro = (x, y, z) => x - 0.0215 - 0.10 * max(0, z - 0.09);
-const vinco = [(x, y, z) => hypot(y - 0.0110, z - 0.1080) - 0.0400, (x, y, z) => z - 0.0615 + (y + 0.02) * 0.10, (x, y, z) => (z < 0.0615 ? 1 : y + 0.0290 - (z - 0.06) * 0.12)];
-add(4, risca(inter(0.0015, mais(mao, 0.0017), dentro, (x, y, z) => z - 0.1130, (x, y, z) => 0.0360 - z - max(0, -y - 0.045) * 0.6, (x, y, z) => y - 0.0230 + (z < 0.06 ? 0.006 : 0)), vinco, 0.0009, 0.0020));
-// couro por dentro dos dedos e nas pontas; placas por cima das falanges
-CAD.forEach(({ r }, i) => REF[i].forEach(({ L, f }, k) => {
-  const corpo = dedo[i];
-  if (i < 4 || k) add(4, inter(0.0012, mais(corpo, 0.0014), (x, y, z) => { const [s, d] = f(x, y, z); return max(d + r[k] * (k === 2 ? 0.05 : 0.38), (k ? 0.0032 : i === 4 ? 0.006 : 0.014) - s, s - L + (k === 2 ? -0.02 : 0.0032)); }));
-  if (k === 2) add(4, inter(0.0012, mais(corpo, 0.0016), (x, y, z) => { const [s, d] = f(x, y, z); return L * 0.34 + max(0, d) * 0.4 - s; }));
-  else if (i < 4 || k) {
-    const c = L * (k ? 0.50 : 0.60), a = L * (k ? 0.27 : 0.25);
-    add(3, inter(0.0014, mais(corpo, 0.0026), (x, y, z) => { const [s, d, l] = f(x, y, z), q = max(0, abs(s - c) - a * 0.6); return max(abs(s - c) - a, abs(l) - r[k] * 0.74 + q * 0.35, r[k] * 0.30 - d); }));
-    if (!k || i === 4) add(2, inter(0.0006, mais(corpo, 0.0033), (x, y, z) => { const [s, d, l] = f(x, y, z); return max(abs(s - c) - a * 0.52, abs(l) - 0.0012, -d); }));
-  }
-}));
-// guarda dos nós: um casco por dedo, unidos por uma cinta, e a almofada do dorso
-const xDorso = (x, y, z) => 0.0310 - x + max(0, -y - 0.045) * 0.35;
-add(3, inter(0.0016, mais(mao, 0.0014), xDorso, (x, y, z) => { const zc = 0.0415 + max(0, -y - 0.028) * 0.42; return max(abs(z - zc) - 0.0085, y - 0.0130, -0.0680 - y); }));
-CAD.slice(0, 4).forEach(({ p, r }, i) => add(3, risca(inter(0.0022, mais(mao, 0.0050 - i * 0.0003), xDorso, (x, y, z) => (hypot((y - p[0][1]) / (r[0] * 0.86), (z - p[0][2] - 0.0045) / 0.0128) - 1) * 0.008), [(x, y, z) => z - p[0][2] - 0.0045], 0.0008, 0.0016)));
-add(1, risca(inter(0.0016, mais(mao, 0.0015), xDorso, (x, y, z) => max(z - 0.1040, 0.0560 - z + max(0, -y - 0.03) * -0.42, abs(y + 0.0215) - 0.0140 - (0.104 - z) * 0.10)), [0.066, 0.078, 0.090].map(c => (x, y, z) => z - c - abs(y + 0.0215) * 0.55), 0.0007, 0.0014));
-add(2, inter(0.0008, mais(mao, 0.0026), xDorso, (x, y, z) => max(abs(z - 0.0715 - abs(y + 0.0215) * 0.55) - 0.0022, abs(y + 0.0215) - 0.0125)));
-// punho: tira de velcro com ponta, passador e barra viva
-add(3, inter(0.0012, mais(mao, 0.0026), (x, y, z) => abs(z - 0.1210) - 0.0085));
-add(1, inter(0.0012, mais(mao, 0.0044), (x, y, z) => max(abs(z - 0.1210) - 0.0066, 0.030 - x, y - 0.0040, -0.0400 - y)));
-add(2, inter(0.0008, mais(mao, 0.0056), (x, y, z) => max(abs(z - 0.1210) - 0.0050, 0.030 - x, y + 0.0290, -0.0385 - y)));
-add(2, inter(0.0008, mais(mao, 0.0016), (x, y, z) => abs(z - 0.1375) - 0.0016));
+const unha = i => { const { L, f } = REF[i][2], r = CAD[i].r[3], c = L + r * 0.02, a = r * (i === 4 ? 0.98 : 0.92), b = r * (i === 4 ? 0.82 : 0.74); return (x, y, z) => { const [s, d, l] = f(x, y, z), u = (s - c) / a, v = l / b; return max((Math.pow(u ** 4 + v ** 4, 0.25) - 1) * b, r * 0.22 - d); }; };
+const pele = risca(mao, [
+  (x, y, z) => { let m = 1; for (let i = 0; i < 5; i++) for (const k of [1, 2]) { const [s, d, l] = REF[i][k].f(x, y, z), r = CAD[i].r[k]; if (abs(s) > 0.008 || abs(l) > r * 1.3) continue; if (d > r * 0.25) { const q = s + l * l * 14 * (s > 0 ? -1 : 1); m = min(m, k === 1 ? abs(abs(q) - 0.0021) : abs(q)); } else if (d < -r * 0.2) m = min(m, abs(s + (k === 1 ? 0.0006 : 0))); } return m; },
+], 0.0007, 0.0011);
+add(7, risca(pele, [0, 1, 2, 3, 4].map(i => { const u = unha(i); return (x, y, z) => abs(u(x, y, z)); }), 0.0009, 0.0006), 0.0004);
+for (let i = 0; i < 5; i++) { const u = unha(i); add(8, inter(0.0005, mais(mao, 0.00055), (x, y, z) => u(x, y, z) + 0.0007), 0.0002); }
+
+// ---------- luva sem dedos: casca justa, bainha grossa em cada dedo, dorso aberto com tiras cruzadas e faixa no punho
+const ATE = [0.60, 0.56, 0.60, 0.62].map((k, i) => REF[i][0].L * k);
+const alem = (x, y, z) => { const q = [], v = []; for (let i = 0; i < 4; i++) { q.push(dedo[i](x, y, z)); v.push(REF[i][0].f(x, y, z)[0] - ATE[i]); } q.push(dedo[4](x, y, z)); v.push(REF[4][1].f(x, y, z)[0] - REF[4][1].L * 0.22); const m = min(...q); let a = 0, b = 0; q.forEach((d, i) => { const w = Math.exp(-(d - m) / 0.0022); a += w * v[i]; b += w; }); return a / b; };   // quanto passou da bainha (mistura suave entre um dedo e outro)
+const xDorso = (x, y, z) => 0.0300 - x + max(0, -y - 0.045) * 0.35;
+const CY = -0.0225, CZ = 0.0800, janela = (x, y, z) => { const u = abs(y - CY) / 0.0165, v = abs(z - CZ) / 0.0185; return max((Math.pow(u ** 2.6 + v ** 2.6, 1 / 2.6) - 1) * 0.0165, 0.0295 - x); };   // recorte no dorso
+add(1, risca(inter(0.0009, mais(mao, 0.0015), alem, (x, y, z) => -janela(x, y, z)), [
+  (x, y, z) => { let m = 1; for (let i = 0; i < 4; i++) { const [s, d, l] = REF[i][0].f(x, y, z); if (s > 0 && s < ATE[i]) m = min(m, abs(abs(l) - CAD[i].r[0] * 0.86) + (abs(d) > 0.006 ? 1 : 0)); } return m; },   // costura na lateral dos dedos
+], 0.0006, 0.0008));
+add(3, inter(0.0008, mais(mao, 0.0026), alem, (x, y, z) => -0.0030 - alem(x, y, z)), 0.0004);   // bainhas
+add(3, inter(0.0008, mais(mao, 0.0025), janela, (x, y, z) => -0.0024 - janela(x, y, z)), 0.0004);   // debrum do recorte
+for (const s of [1, -1]) add(3, inter(0.0007, mais(mao, 0.0024), janela, (x, y, z) => abs((y - CY) * 0.76 + s * (z - CZ) * 0.65) - 0.0027), 0.0003);   // tiras em xis
+add(2, inter(0.0006, mais(mao, 0.0037), (x, y, z) => hypot(y - CY, z - CZ) - 0.0042, (x, y, z) => 0.028 - x), 0.0002);   // rebite
+// couro da palma e da base dos dedos
+const dentro = (x, y, z) => x - 0.0215 - 0.10 * max(0, z - 0.09), vinco = [(x, y, z) => hypot(y - 0.0110, z - 0.1080) - 0.0400, (x, y, z) => z - 0.0615 + (y + 0.02) * 0.10, (x, y, z) => (z < 0.0615 ? 1 : y + 0.0290 - (z - 0.06) * 0.12)];
+add(4, risca(inter(0.0014, mais(mao, 0.0019), dentro, (x, y, z) => z - 0.1130, (x, y, z) => 0.0360 - z - max(0, -y - 0.045) * 0.6, (x, y, z) => y - 0.0230 + (z < 0.06 ? 0.006 : 0)), vinco, 0.0008, 0.0014));
+// guarda dos nós: placa facetada baixa, um gomo por dedo, com um fio de luz
+CAD.slice(0, 4).forEach(({ p, r }, i) => {
+  const c = p[0], gomo = (g, h) => inter(0.0005, mais(mao, h), xDorso, (x, y, z) => { const a = abs(y - c[1]) , b = z - c[2] - 0.0035; return max(a - r[0] * 0.80 + g, abs(b) - 0.0098 + g, (a * 0.8 + abs(b) * 0.62) - 0.0112 + g); }, (x, y, z) => x - (c[0] + r[0] + h * 0.72) - (y - c[1]) * 0.10);
+  add(3, gomo(0, 0.0040), 0.0004); add(9, inter(0.0003, mais(mao, 0.0046), xDorso, (x, y, z) => max(abs(z - c[2] - 0.0035 - abs(y - c[1]) * 0.55) - 0.0013, abs(y - c[1]) - r[0] * 0.62)), 0.0002);
+});
+// punho: faixa enrolada em duas voltas, ponta solta com etiqueta viva
+const faixaP = (z0, inc, larg, alt) => inter(0.0009, mais(mao, alt), (x, y, z) => abs(z - z0 - (y + 0.0235) * inc) - larg);
+add(3, faixaP(0.1160, 0.16, 0.0062, 0.0026)); add(4, faixaP(0.1255, -0.12, 0.0068, 0.0032)); add(3, faixaP(0.1360, 0.06, 0.0048, 0.0024));
+add(1, inter(0.0009, mais(mao, 0.0048), (x, y, z) => max(abs(z - 0.1250 + (y + 0.0235) * 0.12) - 0.0056, 0.030 - x, y - 0.0040, -0.0400 - y)));
+add(9, inter(0.0005, mais(mao, 0.0057), (x, y, z) => max(abs(z - 0.1250 + (y + 0.0235) * 0.12) - 0.0036, 0.030 - x, abs(y + 0.0330) - 0.0022)), 0.0003);
 
 // ---------- pesos: palma 0, dedo i nos ossos 1+3i..3+3i, polegar 13..15
 function pesos(p) {
@@ -83,7 +87,7 @@ await MS.ready;
 const C = (+process.env.PASSO || 0.00078) * E, { Vs, Is } = esculpe(P, C, [-0.045 * E, -0.085 * E, -0.085 * E], [0.105 * E, 0.150 * E, 0.245 * E]);
 for (const v of Vs) v.p = v.p.map(c => c / E);
 const n = Vs.length, pos = new Float32Array(n * 3), at = new Float32Array(n * 4); Vs.forEach((v, i) => { pos.set(v.p, i * 3); at.set([...v.n, v.ao], i * 4); });
-const [T] = MS.simplifyWithAttributes(Uint32Array.from(Is), pos, 3, at, 4, [0.35, 0.35, 0.35, 0.2], null, (+process.env.ALVO || 13000) * 3, 0.02, []);
+const [T] = MS.simplifyWithAttributes(Uint32Array.from(Is), pos, 3, at, 4, [0.35, 0.35, 0.35, 0.2], null, (+process.env.ALVO || 16000) * 3, 0.02, []);
 const usa = new Map(), t = Uint16Array.from(T, i => { let k = usa.get(i); if (k === undefined) usa.set(i, k = usa.size); return k; }), m = usa.size; if (m > 65535) throw Error('vertices demais');
 const p = new Int16Array(m * 3), nn = new Int8Array(m * 3), z = new Uint8Array(m), o = new Uint8Array(m), bi = new Uint8Array(m * 4), bw = new Uint8Array(m * 4);
 for (const [i, k] of usa) {
